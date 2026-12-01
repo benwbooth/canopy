@@ -121,6 +121,12 @@ impl ksni::Tray for CanopyTray {
         };
         format!("canopy-tray-{base}-{}", if dark_bar() { "dark" } else { "light" })
     }
+    // NeedsAttention (error, signed out) shows AttentionIconName, and
+    // Quickshell doesn't fall back to IconName when it's empty: the bar drew
+    // its missing-icon checker. The icon already says error.
+    fn attention_icon_name(&self) -> String {
+        self.icon_name()
+    }
     fn status(&self) -> ksni::Status {
         let state = self.s.upgrade().map(|s| s.overall()).unwrap_or_default();
         if state == "error" || state == "signed_out" {
