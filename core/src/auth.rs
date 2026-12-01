@@ -201,6 +201,22 @@ fn token_file(account: &str) -> std::path::PathBuf {
     paths::account_dir(account).join("token")
 }
 
+/// Open the keyring. `oo7::Keyring::new()` asks ashpd whether the app is
+/// sandboxed, and ashpd also answers yes when `GTK_USE_PORTAL=1` is set,
+/// which Hearth sets session-wide for GTK 3's portal file chooser. oo7 then
+/// opens the portal-backed file keyring instead of the Secret Service and
+/// fails with "Incorrect secret". Only a real Flatpak or Snap gets the
+/// portal path; everything else talks to the Secret Service directly.
+async fn open_keyring() -> oo7::Result<oo7::Keyring> {
+    let really_sandboxed = std::path::Path::new("/.flatpak-info").exists()
+        || std::env::var_os("SNAP").is_some();
+    if really_sandboxed {
+        return oo7::Keyring::new().await;
+    }
+    let service = oo7::dbus::Service::new().await?;
+    Ok(oo7::Keyring::DBus(service.default_collection().await?))
+}
+
 fn keyring_disabled() -> bool {
     std::env::var_os("CANOPY_NO_KEYRING").is_some()
 }
@@ -208,7 +224,7 @@ fn keyring_disabled() -> bool {
 pub fn store_token(account: &str, email: &str, token: &str) -> Result<()> {
     if !keyring_disabled() {
         let r: Result<()> = futures_lite::future::block_on(async {
-            let k = oo7::Keyring::new().await?;
+            let k = open_keyring().await?;
             k.create_item(&format!("canopy: Google Drive ({email})"), &attrs(account), token, true).await?;
             Ok(())
         });
@@ -236,7 +252,7 @@ pub fn load_token(account: &str) -> Result<String> {
         bail!("not signed in");
     }
     futures_lite::future::block_on(async {
-        let k = oo7::Keyring::new().await?;
+        let k = open_keyring().await?;
         let items = k.search_items(&attrs(account)).await?;
         let it = items.first().ok_or_else(|| anyhow!("not signed in (no keyring entry)"))?;
         let s = it.secret().await?;
@@ -248,7 +264,7 @@ pub fn forget_token(account: &str) {
     let _ = std::fs::remove_file(token_file(account));
     if !keyring_disabled() {
         let _: Result<()> = futures_lite::future::block_on(async {
-            let k = oo7::Keyring::new().await?;
+            let k = open_keyring().await?;
             k.delete(&attrs(account)).await?;
             Ok(())
         });
