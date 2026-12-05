@@ -116,8 +116,7 @@ pub fn call(cmd: &str, args: Value) -> Result<Value> {
 /// Start canopyd in the background: the systemd user unit when there is
 /// one, else the binary next to ours.
 pub fn start_daemon() -> Result<()> {
-    let unit = std::process::Command::new("systemctl").args(["--user", "start", "canopyd.service"]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
-    if matches!(unit, Ok(s) if s.success()) {
+    if crate::desktop::start_unit("canopyd.service") {
         return Ok(());
     }
     let exe = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("canopyd"))).filter(|p| p.exists()).unwrap_or_else(|| "canopyd".into());

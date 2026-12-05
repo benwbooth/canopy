@@ -180,7 +180,7 @@ pub fn run(cmd: &str, mut args: Vec<String>) -> Result<()> {
                     std::io::stdin().lock().read_line(&mut line)?;
                     c.call("login_paste", json!({"login": login, "text": line.trim()}))?
                 } else {
-                    let _ = std::process::Command::new("xdg-open").arg(url).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
+                    canopy_core::desktop::open_uri(url);
                     println!("Waiting for the browser… (no browser here? run `canopy account add --paste`)");
                     c.call("login_wait", json!({"login": login}))?
                 };
@@ -291,7 +291,7 @@ pub fn run(cmd: &str, mut args: Vec<String>) -> Result<()> {
             if cmd == "share-link" {
                 println!("{url}");
             } else {
-                std::process::Command::new("xdg-open").arg(url).spawn()?;
+                if !canopy_core::desktop::open_uri(url) { bail!("couldn't open {url}"); }
             }
         }
         "config" => {

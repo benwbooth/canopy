@@ -48,8 +48,7 @@ fn open_window() {
             }
         }
         let exe = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("canopy"))).filter(|p| p.exists()).unwrap_or_else(|| PathBuf::from("canopy"));
-        let run = std::process::Command::new("systemd-run").args(["--user", "--quiet", "--collect", "--slice=app.slice", "--"]).arg(&exe).status();
-        if !run.is_ok_and(|s| s.success()) {
+        if !crate::desktop::run_in_unit(&exe) {
             if let Ok(mut child) = std::process::Command::new(exe).spawn() {
                 let _ = child.wait();
             }
@@ -84,7 +83,7 @@ pub fn sign_in_again(s: &Arc<Shared>) {
 }
 
 fn open_path(p: &std::path::Path) {
-    let _ = std::process::Command::new("xdg-open").arg(p).spawn();
+    crate::desktop::show_folder(p);
 }
 
 fn label(state: &str, transfers: usize) -> String {
