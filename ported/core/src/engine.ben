@@ -1,0 +1,1175 @@
+## Auto-ported from engine.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+import libc
+
+## The sync engine for one root: compare the cloud (from the mirror), the
+## disk and the last agreed state ("base") for every path, and make the
+## two sides match.
+## 
+## A pass:
+## 1. builds the cloud tree under the root (selected, not ignored, local
+## names for Google files and duplicates),
+## 2. scans the local tree,
+## 3. turns moves on either side into renames on the other (by Drive id or
+## inode), so nothing is transferred again,
+## 4. merges each path three ways into actions,
+## 5. runs them: folders, renames and link files in order; transfers in
+## parallel; deletions last, deepest first, always into a trash.
+## 
+## The base row of a path is written as soon as its action succeeds, so an
+## interrupted pass picks up where it stopped.
+# use crate::cloud::{Cloud,CloudItem}
+# use crate::config::{ConflictPolicy,ExportOption,Mode,Resolution,Root}
+# use crate::db::{Base,Db}
+# use crate::gdocs::{self,LocalasGLocal}
+# use crate::ignore::{Ignore,PART_DIR}
+# use crate::local::{self,LocalItem}
+# use anyhow::{anyhow,bail,Result}
+# use md5::{Digest,Md5}
+# use parking_lot::Mutex
+# use serde::Serialize
+# use std::collections::{BTreeMap,HashMap,HashSet}
+# use std::io::Read
+# use std::path::{Path,PathBuf}
+# use std::sync::atomic::{AtomicBool,Ordering}
+# use std::sync::Arc
+## Per-account settings a pass needs.
+# rs:engine.rs:35
+struct Ctx
+  email: String
+  export: ExportOption
+  conflicts: ConflictPolicy
+  ignore: Ignore
+  trash_dir: Option[Path]
+  transfers: i64
+  sync_deletions: bool
+  host: String
+
+def Ctx_default -> Ctx
+  Ctx
+    email: ""
+    trash_dir: None
+    transfers: 0
+    sync_deletions: false
+    host: ""
+
+## Things a pass tells the daemon as it goes.
+# rs:engine.rs:51
+enum Event
+  Transfer { root: String, path: String, up: bool, done: i64, total: i64 }
+  TransferDone { root: String, path: String, up: bool, ok: bool }
+  Activity { root: String, kind: String, path: String, detail: String }
+  Status { root: String, path: String, state: String }
+
+# type Sink = Any
+# rs:engine.rs:64
+struct PassOptions
+  forced: Map[String, Resolution]
+  confirm_deletes: bool
+  allow_empty: bool
+  confirm_first: bool
+  dry_run: bool
+
+def PassOptions_default -> PassOptions
+  PassOptions
+    confirm_deletes: false
+    allow_empty: false
+    confirm_first: false
+    dry_run: false
+
+# rs:engine.rs:80
+struct Report
+  uploads: i64
+  downloads: i64
+  moves: i64
+  deletes: i64
+  conflicts: i64
+  errors: i64
+  held: Option[String]
+  unsynced: Array[String]
+  pending: i64
+  plan: Array[String]
+  review: Option[Value]
+
+def Report_default -> Report
+  Report
+    uploads: 0
+    downloads: 0
+    moves: 0
+    deletes: 0
+    conflicts: 0
+    errors: 0
+    held: None
+    unsynced: []
+    pending: 0
+    plan: []
+    review: None
+
+# rs:engine.rs:102
+struct CEntry
+  item: CloudItem
+  kind: String
+
+def CEntry_default -> CEntry
+  CEntry
+    kind: ""
+
+# rs:engine.rs:109
+enum Op
+  LocalMkdir(String, CloudItem)
+  CloudMkdir(String)
+  SetAside(String, String)
+  Download(String, CloudItem, Option[LocalItem])
+  WriteLink(String, CloudItem)
+  Export(String, CloudItem, String, Option[LocalItem])
+  Upload(String, Option[CloudItem], bool)
+  CopyCloud(String, String)
+  Record(Base)
+  Forget(String)
+  TrashLocal(String)
+  TrashCloud(String, String)
+  Unsync(String)
+
+# rs:engine.rs:130
+struct Engine
+  cloud: Cloud
+  db: Db
+  ctx: Ctx
+  root: Root
+  root_id: String
+  sink: Sink
+  cancel: AtomicBool
+  busy: Array[String]
+  dry: AtomicBool
+  checked: Array[String]
+
+def Engine_default -> Engine
+  Engine
+    root_id: ""
+    busy: []
+    checked: []
+
+# rs:engine.rs:147
+def parent_of p:String -> String
+  ((p.rs_compat.str_rfind "/") |> map (fn (i) = p[0:i])) ?? ""
+
+# rs:engine.rs:151
+def name_of p:String -> String
+  (p.rsplit "/").next ?? p
+
+# rs:engine.rs:155
+def join dir:String name:String -> String
+  if dir.is_empty
+    name
+  else
+    "$dir/$name"
+
+# rs:engine.rs:163
+def under p:String dir:String -> bool
+  ((p.length > dir.length) and p.starts_with dir) and (p[dir.length] == "/")
+
+## Drive names can hold '/', Linux names can't: shown as '∕' (U+2215).
+# rs:engine.rs:168
+def local_safe name:String -> String
+  mut n = (name.replace ["/", "\u{2215}"]).replace ["\0", ""]
+  _m0 = n
+  match _m0
+    "" -> "_"
+    "." -> "._"
+    _ ->
+      if (_m0 >= " and _m0 < ")
+        ".._"
+    _ -> n
+
+# rs:engine.rs:178
+def cloud_name local:String -> String
+  local.replace ["\u{2215}", "/"]
+
+# rs:engine.rs:182
+def split_ext name:String -> Array[String]
+  _m1 = name.rs_compat.str_rfind "."
+  match _m1
+    Some ->
+      mut i = _m1.unwrap
+      if i > 0
+        [name[0:i], name[rs_compat.range_from i]]
+    _ -> [name, ""]
+
+# rs:engine.rs:189
+def md5_file path:Path -> Result[String]
+  mut f = open path?
+  mut h = Md5_new
+  mut buf = array_repeat 0 (1 << 16)
+  while true
+    mut n = f.read buf?
+    if n == 0
+      break
+    h.update buf[0:n]
+  Ok "${h.finalize}"
+
+# rs:engine.rs:203
+def rewrite_prefix inout m:Map[String, V] r_from:String to:String -> i64
+  mut keys = m.keys |> filter (fn (k) = (k == r_from) or under k r_from)
+  mut moved = keys |> map (fn (k) = ["$to${k[rs_compat.range_from r_from.length]}", (m.remove k).unwrap])
+  for _for2 in moved
+    mut k = _for2[0]
+    mut v = _for2[1]
+    m.insert k v
+
+# --- impl Engine (rs:engine.rs:211) ---
+# rs:engine.rs:212
+def Engine_local_path self:Engine rel:String -> Path
+  if rel.is_empty
+    self.root.local
+  else
+    self.root.local.join rel
+
+# rs:engine.rs:220
+def Engine_part_dir self:Engine -> Path
+  self.root.local.join PART_DIR
+
+# rs:engine.rs:224
+def Engine_up self:Engine -> bool
+  self.root.mode != Mode.CloudToLocal
+
+# rs:engine.rs:228
+def Engine_down self:Engine -> bool
+  self.root.mode != Mode.LocalToCloud
+
+# rs:engine.rs:234
+def Engine_note self:Engine item:CloudItem -> i64
+  if not (self.dry.load 0)
+    self.db.put_items (from_ref item)
+
+# rs:engine.rs:240
+def Engine_note_trashed self:Engine id:String -> i64
+  _if3 = self.db.item id
+  if _if3.is_some
+    it.trashed = true
+    self.db.put_items [it]
+
+# rs:engine.rs:247
+def Engine_emit self:Engine e:Event -> i64
+  (self.sink) e
+
+# rs:engine.rs:251
+def Engine_activity self:Engine kind:String path:String detail:String -> i64
+  self.db.log self.root.id kind path detail
+  self.emit (Event.Activity
+    root: self.root.id
+    kind: kind
+    path: path
+    detail: detail)
+
+# rs:engine.rs:256
+def Engine_error self:Engine path:String e:Error -> i64
+  mut msg = "$e"
+  print "canopy: ${self.root.name}: $path: $msg"
+  self.db.issue self.root.id path "error" "retry" msg
+  self.emit (Event.Status { root: self.root.id, path: path, state: "E" })
+
+# rs:engine.rs:263
+def Engine_ok self:Engine path:String -> i64
+  self.db.clear_issue self.root.id path "error"
+  self.db.clear_issue self.root.id path "conflict"
+  self.emit (Event.Status { root: self.root.id, path: path, state: "S" })
+
+# rs:engine.rs:270
+def Engine_cloud_tree self:Engine base:Map[String, Base] -> Result[Map[String, CEntry]]
+  mut out = Dict {}
+  mut stack = [[self.root_id, ""]]
+  mut seen: Array[String] = Set {}
+  while true
+    _wl4 = stack.pop
+    if _wl4.is_none
+      break
+    _wt5 = _wl4.unwrap
+    mut id = _wt5[0]
+    mut rel = _wt5[1]
+    if not (seen.insert id)
+      continue
+    mut kids = self.db.children id?
+    kids.sort_by (fn (a, b) = ((a.created.partial_cmp b.created) ?? Equal).then_with (fn () = a.id.cmp b.id))
+    mut taken: Map[String, i64] = Dict {}
+    for it in kids
+      mut kind = rs_compat.if_else it.is_folder "d" (rs_compat.if_else it.is_google_format "g" "f")
+      mut name = rs_compat.if_else (kind == "g") (local_safe (gdocs_local_name it self.ctx.export)) (local_safe it.name)
+      mut n = (taken.entry name).or_insert 0
+      n += 1
+      if n > 1
+        _tup6 = split_ext name
+        mut stem = _tup6[0]
+        mut ext = _tup6[1]
+        name = "$stem ($n)$ext"
+      mut path = join rel name
+      mut known = base.contains_key path
+      if self.ctx.ignore.ignored path (kind == "d") and not known
+        continue
+      if kind == "d"
+        if known or self.root.selected_below path
+          stack.push [it.id, path]
+          if (known or self.root.selected path) or self.root.selected_below path
+            out.insert path (CEntry { item: it, kind: kind })
+      elif known or self.root.selected path
+        out.insert path (CEntry { item: it, kind: kind })
+  Ok out
+
+# rs:engine.rs:319
+def Engine_content_differs planned:CloudItem now:CloudItem -> bool
+  _m7 = [planned.hash, now.hash]
+  match _m7
+    _ ->
+      mut a = _m7[0].unwrap
+      mut b = _m7[1].unwrap
+      if (_m7[0].is_some) and (_m7[1].is_some)
+        a != b
+    _ -> planned.version != now.version
+
+# rs:engine.rs:330
+def Engine_local_changed self:Engine p:String b:Base l:LocalItem -> bool
+  if l.is_dir
+    return false
+  if l.size != b.l_size
+    return true
+  if b.l_mtime < 0.0
+    if (l.mtime + b.l_mtime).abs > 0.0005
+      return true
+    return match_expr b.c_hash
+  (l.mtime - b.l_mtime).abs > 0.0005
+
+# rs:engine.rs:349
+def Engine_cloud_changed b:Base c:CEntry -> bool
+  if b.cl_id != c.item.id
+    return true
+  _m8 = c.kind
+  match _m8
+    "d" -> false
+    "f" ->
+      if c.item.hash.is_some
+        c.item.hash != b.c_hash
+    _ -> c.item.version != b.c_version
+
+# rs:engine.rs:360
+def Engine_base_for path:String kind:String c:CloudItem l:LocalItem -> Base
+  mut racy = l.mtime > (crate_db_now - 2.0)
+  Base
+    path: path
+    kind: kind
+    cl_id: c.id
+    ino: l.ino
+    l_mtime: (rs_compat.if_else racy -l.mtime l.mtime)
+    l_size: l.size
+    c_hash: c.hash
+    c_version: c.version
+
+# rs:engine.rs:369
+def Engine_conflict_name self:Engine path:String -> String
+  _tup9 = split_ext (name_of path)
+  mut stem = _tup9[0]
+  mut ext = _tup9[1]
+  mut stamp = chrono_Local_now.format "%Y-%m-%d %H.%M"
+  for n in 1..rs_compat.if_else (self.local_path (join (parent_of path) "$stem (conflict ${self.ctx.host} $stamp$extra)$ext")).symlink_metadata.is_none 0 0
+  unreachable_macro
+
+# rs:engine.rs:384
+def Engine_pass self:Engine opts:PassOptions -> Result[Report]
+  self.dry.store opts.dry_run 0
+  self.checked.lock.clear
+  mut rep = Report_default
+  mut rid = self.root.id
+  mut base: Map[String, Base] = (self.db.base_all rid?) |> map (fn (b) = [b.path, b])
+  mut root_path = self.root.local
+  if not root_path.is_dir
+    if base.is_empty
+      create_dir_all root_path?
+    else
+      mut msg = "The folder ${root_path.display} is missing. Plug in its disk or choose where it went (Locate…)."
+      self.db.issue rid "" "attention" "missing_root" msg?
+      rep.held = Some msg
+      return Ok rep
+  self.db.clear_issue rid "" "attention"?
+  create_dir_all self.part_dir
+  mut cloud = self.cloud_tree base?
+  mut scan = local_scan root_path self.ctx.ignore
+  mut localm = scan.items
+  for _for10 in scan.unreadable
+    mut p = _for10[0]
+    mut e = _for10[1]
+    self.db.issue rid p "error" "read" "Can't read this: $e"?
+  if not scan.symlinks.is_empty
+    self.db.issue rid scan.symlinks[0] "attention" "symlink" "${scan.symlinks.length} symbolic link(s) aren't synced (${self.cloud.label} can't hold links). Sync the folders they point to instead."?
+  self.db.clear_issues_sub rid "case_clash"?
+  if self.cloud.case_insensitive
+    mut taken: Map[String, String] = (cloud.keys |> filter (fn (k) = not (base.contains_key k))) |> map (fn (k) = [k.to_lower, k])
+    mut keys: Array[String] = localm.keys
+    keys.sort_by_key (fn (k) = [not (base.contains_key k), k])
+    mut clash: Array[Array[String]] = []
+    for k in keys
+      if clash.any (fn (c, _) = under k c)
+        continue
+      _m11 = taken.get k.to_lower
+      match _m11
+        Some ->
+          mut o = _m11.unwrap
+          if (o != k) and not (base.contains_key k)
+            clash.push [k, o]
+        _ ->
+          taken.insert k.to_lower k
+    for _for12 in clash
+      mut k = _for12[0]
+      mut o = _for12[1]
+      localm.retain (fn (p, _) = (p != k) and not (under p k))
+      mut msg = "Not synced: ${self.cloud.label} can't hold both \"${name_of k}\" and \"${name_of o}\" (names that differ only in capital letters are the same name there). Rename one."
+      self.db.issue rid k "attention" "case_clash" msg?
+  if ((localm.is_empty and ((base.values |> filter (fn (b) = b.kind != "d")).count > 0)) and not opts.allow_empty) and self.up
+    mut msg = "${root_path.display} is empty, but it had synced files. If you meant to delete them all, confirm; otherwise check the disk."
+    self.db.issue rid "" "attention" "empty_root" msg?
+    rep.held = Some msg
+    return Ok rep
+  mut guard = 0
+  mut skip: Array[String] = Set {}
+  mut moved: Array[String] = Set {}
+  mut limit = base.length + 10
+  while true
+    guard += 1
+    if (guard > limit) or self.cancel.load 0
+      break
+    mut ids = cloud |> map (fn (p, c) = [c.item.id, p])
+    mut inos = (localm |> filter (fn (p, _) = not (base.contains_key p))) |> map (fn (p, l) = [l.ino, p])
+    mut found: Option[Tuple[bool, String, String]] = None
+    for b in base.values
+      if (b.path.is_empty or skip.contains b.path) or moved.contains b.cl_id
+        continue
+      if self.down and not (cloud.contains_key b.path)
+        _if13 = ids.get b.cl_id
+        if _if13.is_some
+          mut np = _if13.unwrap
+          if (((np != b.path) and not (base.contains_key np)) and localm.contains_key b.path) and not (localm.contains_key np)
+            found = Some [true, b.path, np]
+            break
+      if (self.up and not (localm.contains_key b.path)) and (b.ino != 0)
+        _if14 = inos.get b.ino
+        if _if14.is_some
+          mut np = _if14.unwrap
+          mut l = localm[np]
+          mut same_kind = l.is_dir == (b.kind == "d")
+          mut cloud_here = ((cloud.get b.path) |> map (fn (c) = c.item.id == b.cl_id)) ?? false
+          if (same_kind and cloud_here) and not (cloud.contains_key np)
+            found = Some [false, b.path, np]
+            break
+    _opt15 = found
+    if _opt15.is_none
+      break
+    _tu16 = _opt15.unwrap
+    mut from_cloud = _tu16[0]
+    mut r_from = _tu16[1]
+    mut to = _tu16[2]
+    _if17 = base.get r_from
+    if _if17.is_some
+      mut b = _if17.unwrap
+      moved.insert b.cl_id
+    mut dry = self.dry.load 0
+    mut done = rs_compat.if_else dry (Ok ) (rs_compat.if_else from_cloud (self.apply_cloud_move r_from to) (self.apply_local_move r_from to base cloud))
+    _m18 = done
+    match _m18
+      Ok ->
+        _mb19 = _m18.unwrap
+        rep.moves += 1
+        if not dry
+          self.db.base_move_tree rid r_from to?
+        rewrite_prefix base r_from to
+        for _for20 in base.iter_mut
+          mut k = _for20[0]
+          mut b = _for20[1]
+          b.path = k
+        if from_cloud
+          rewrite_prefix localm r_from to
+        else
+          rewrite_prefix cloud r_from to
+        if not dry
+          self.activity (rs_compat.if_else (parent_of r_from == parent_of to) "rename" "move") to ("from $r_from" + (rs_compat.if_else from_cloud " (in the cloud)" "") + "")
+      Err ->
+        mut e = _m18.unwrap
+        self.error to e
+        skip.insert r_from
+  mut ops: Array[Op] = []
+  mut paths: Array[String] = (base.keys.chain localm.keys).chain cloud.keys
+  paths.sort
+  paths.dedup
+  mut gone_dirs: Array[String] = []
+  for p in paths
+    if p.is_empty or gone_dirs.any (fn (d) = under p d)
+      continue
+    mut b = base.get p
+    mut l = localm.get p
+    mut c = cloud.get p
+    mut forced = opts.forced.get p
+    self.merge_one p b l c forced base localm cloud ops gone_dirs rep
+  mut cloud_trash = (ops |> filter (fn (o) = o == Op.TrashCloud)).count
+  mut files = base.length.rs_compat.max_i64 1
+  if ((cloud_trash > 50) and ((cloud_trash * 2) > files)) and not opts.confirm_deletes
+    mut msg = "$cloud_trash items would be deleted from ${self.cloud.label}. Confirm if that's what you meant."
+    self.db.issue rid "" "attention" "mass_delete" msg?
+    rep.held = Some msg
+    ops.retain (fn (o) = not (o == Op.TrashCloud))
+  mut need = (ops |> map (fn (o) = match_expr o)).sum
+  if need > 0
+    _if21 = free_space root_path
+    if _if21.is_some
+      mut free = _if21.unwrap
+      if (need + (1 << 30)) > free
+        mut msg = "Not enough room on this disk: downloading needs ${need >> 20} MB, ${free >> 20} MB is free. Make room, or untick folders in My Drive."
+        if not opts.dry_run
+          self.db.issue rid "" "attention" "disk_full" msg?
+        rep.held = Some msg
+        ops.retain (fn (o) = not (rs_compat.matches_pat o))
+  if opts.dry_run
+    _tup22 = [self.cloud.label, self.cloud.trash_label]
+    mut cl = _tup22[0]
+    mut tr = _tup22[1]
+    rep.plan.extend (ops |> map (fn (o) = describe o cl tr))
+    return Ok rep
+  if base.is_empty and not opts.confirm_first
+    mut uploads = (ops |> filter (fn (o) = rs_compat.matches_pat o)).count
+    mut asides = (ops |> filter (fn (o) = o == Op.SetAside)).count
+    if ((asides > 0) or (rep.conflicts > 0)) or ((uploads > 0) and not cloud.is_empty)
+      mut matched = (ops |> filter (fn (o) = o == Op.Record)).count
+      mut downloads = (ops |> filter (fn (o) = rs_compat.matches_pat o)).count
+      mut msg = "Before the first sync of ${root_path.display}: $matched item(s) already match ${self.cloud.label}, $uploads will be uploaded, $downloads downloaded, and ${rep.conflicts.rs_compat.max_i64 asides} differ on both sides (both versions are kept). Review, then Start."
+      self.db.issue rid "" "attention" "first_sync" msg?
+      rep.review = Some (json_macro (rep.conflicts.rs_compat.max_i64 asides))
+      rep.held = Some msg
+      return Ok rep
+  self.run ops rep
+  Ok rep
+
+# rs:engine.rs:616
+def Engine_merge_one self:Engine p:String b:Option[Base] l:Option[LocalItem] c:Option[CEntry] forced:Option[Resolution] base:Map[String, Base] localm:Map[String, LocalItem] cloud:Map[String, CEntry] inout ops:Array[Op] inout gone_dirs:Array[String] inout rep:Report -> i64
+  _tup23 = [self.up, self.down]
+  mut up = _tup23[0]
+  mut down = _tup23[1]
+  mut pol = self.ctx.conflicts
+  _m24 = [b, l, c]
+  match _m24
+    _ ->
+      mut l = _m24[1].unwrap
+      if (_m24[0].is_none) and (_m24[1].is_some) and (_m24[2].is_none)
+        if not up
+          return 0
+        if l.is_dir
+          ops.push (Op.CloudMkdir p)
+        elif self.cloud.is_google and gdocs_is_link_name p
+          _m25 = gdocs_read_link (self.local_path p)
+          match _m25
+            Some ->
+              mut link = _m25.unwrap
+              ops.push (Op.CopyCloud p link.file_id)
+            None -> ops.push (Op.Upload p None false)
+        else
+          ops.push (Op.Upload p None false)
+    _ ->
+      mut c = _m24[2].unwrap
+      if (_m24[0].is_none) and (_m24[1].is_none) and (_m24[2].is_some)
+        if down
+          self.push_download p c None ops
+    _ ->
+      mut l = _m24[1].unwrap
+      mut c = _m24[2].unwrap
+      if (_m24[0].is_none) and (_m24[1].is_some) and (_m24[2].is_some)
+        _m26 = [l.is_dir, c.kind]
+        match _m26
+          _ ->
+            if (_m26[0] == true) and (_m26[1] == "d")
+              ops.push (Op.Record (Engine_base_for p "d" c.item l))
+          _ ->
+            if (_m26[0] == false) and (_m26[1] == "f")
+              mut same = (c.item.hash.as_ref |> map (fn (m) = (self.cloud.hash_local (self.local_path p)).ok.as_ref == Some m)) ?? false
+              if same
+                ops.push (Op.Record (Engine_base_for p "f" c.item l))
+              else
+                self.conflict p "edit_edit" (forced ?? pol.edit_edit) (Some l) (Some c) ops rep
+          _ ->
+            if (_m26[0] == false) and (_m26[1] == "g")
+              mut matched = match_expr (gdocs_local_form c.item self.ctx.export)
+              if matched
+                ops.push (Op.Record (Engine_base_for p "g" c.item l))
+              else
+                self.conflict p "edit_edit" (forced ?? pol.edit_edit) (Some l) (Some c) ops rep
+          _ -> self.conflict p "edit_edit" (forced ?? pol.edit_edit) (Some l) (Some c) ops rep
+    _ ->
+      if (_m24[0].is_some) and (_m24[1].is_none) and (_m24[2].is_none)
+        ops.push (Op.Forget p)
+    _ ->
+      mut b = _m24[0].unwrap
+      mut c = _m24[2].unwrap
+      if (_m24[0].is_some) and (_m24[1].is_none) and (_m24[2].is_some)
+        if not up or (self.root.mode == Mode.CloudToLocal)
+          self.push_download p c None ops
+          return 0
+        if Engine_cloud_changed b c and (c.kind != "d")
+          self.conflict p "local_delete_cloud_edit" (forced ?? pol.local_delete_cloud_edit) None (Some c) ops rep
+          return 0
+        if not self.ctx.sync_deletions
+          ops.push (Op.Unsync p)
+          gone_dirs.push p
+          return 0
+        if c.kind == "d"
+          mut clean = (cloud |> filter (fn (k, _) = under k p)).all (fn (k, ce) = ((base.get k) |> map (fn (bb) = not (Engine_cloud_changed bb ce))) ?? false) and not (localm.keys.any (fn (k) = under k p))
+          if not clean
+            self.push_download p c None ops
+            return 0
+          gone_dirs.push p
+        ops.push (Op.TrashCloud p c.item.id)
+    _ ->
+      mut b = _m24[0].unwrap
+      mut l = _m24[1].unwrap
+      if (_m24[0].is_some) and (_m24[1].is_some) and (_m24[2].is_none)
+        if not down
+          ops.push (rs_compat.if_else l.is_dir (Op.CloudMkdir p) (Op.Upload p None false))
+          return 0
+        if self.local_changed p b l and (b.kind != "g")
+          self.conflict p "local_edit_cloud_delete" (forced ?? pol.local_edit_cloud_delete) (Some l) None ops rep
+          return 0
+        if l.is_dir
+          mut clean = (localm |> filter (fn (k, _) = under k p)).all (fn (k, li) = ((base.get k) |> map (fn (bb) = not (self.local_changed k bb li))) ?? false)
+          if not clean
+            ops.push (Op.CloudMkdir p)
+            return 0
+          gone_dirs.push p
+        ops.push (Op.TrashLocal p)
+    _ ->
+      mut b = _m24[0].unwrap
+      mut l = _m24[1].unwrap
+      mut c = _m24[2].unwrap
+      if (_m24[0].is_some) and (_m24[1].is_some) and (_m24[2].is_some)
+        if l.is_dir != (c.kind == "d")
+          self.conflict p "edit_edit" (forced ?? pol.edit_edit) (Some l) (Some c) ops rep
+          return 0
+        if l.is_dir
+          if (b.cl_id != c.item.id) or (b.ino != l.ino)
+            ops.push (Op.Record (Engine_base_for p "d" c.item l))
+          return 0
+        mut lc = self.local_changed p b l
+        mut cc = Engine_cloud_changed b c
+        mut link = (c.kind == "g") and rs_compat.matches_pat (gdocs_local_form c.item self.ctx.export)
+        _m27 = [lc, cc]
+        match _m27
+          _ ->
+            if (_m27[0] == false) and (_m27[1] == false)
+              if (b.ino != l.ino) or (b.l_mtime < 0.0)
+                ops.push (Op.Record (Engine_base_for p b.kind c.item l))
+          _ ->
+            if (_m27[0] == true) and (_m27[1] == false)
+              if link
+                ops.push (Op.WriteLink p c.item)
+              elif (c.kind == "g") and not (gdocs_can_upload_back c.item)
+                ops.push (Op.Record (Engine_base_for p "g" c.item l))
+              elif up and (self.root.mode != Mode.CloudToLocal)
+                ops.push (Op.Upload p (Some c.item) false)
+          _ ->
+            if (_m27[0] == false) and (_m27[1] == true)
+              if link
+                ops.push (Op.WriteLink p c.item)
+              elif down
+                self.push_download p c (Some l) ops
+              else
+                ops.push (Op.Upload p (Some c.item) false)
+          _ ->
+            if (_m27[0] == true) and (_m27[1] == true)
+              if link
+                ops.push (Op.WriteLink p c.item)
+                return 0
+              mut same = (c.kind == "f") and (c.item.hash.as_ref |> map (fn (m) = (self.cloud.hash_local (self.local_path p)).ok.as_ref == Some m)) ?? false
+              if same
+                ops.push (Op.Record (Engine_base_for p "f" c.item l))
+              elif self.root.mode == Mode.CloudToLocal
+                self.push_download p c (Some l) ops
+              elif self.root.mode == Mode.LocalToCloud
+                ops.push (Op.Upload p (Some c.item) false)
+              else
+                self.conflict p "edit_edit" (forced ?? pol.edit_edit) (Some l) (Some c) ops rep
+    _ ->
+      if (_m24[0].is_none) and (_m24[1].is_none) and (_m24[2].is_none)
+        0
+
+# rs:engine.rs:791
+def Engine_push_download self:Engine p:String c:CEntry l:Option[LocalItem] inout ops:Array[Op] -> i64
+  _m28 = c.kind
+  match _m28
+    "d" -> ops.push (Op.LocalMkdir p c.item)
+    "f" -> ops.push (Op.Download p c.item l)
+    _ -> match_expr (gdocs_local_form c.item self.ctx.export)
+
+# rs:engine.rs:803
+def Engine_conflict self:Engine p:String sub:String how:Resolution l:Option[LocalItem] c:Option[CEntry] inout ops:Array[Op] inout rep:Report -> i64
+  rep.conflicts += 1
+  _m29 = [sub, how]
+  match _m29
+    _ ->
+      mut cl = self.cloud.label
+      mut msg = match_expr sub
+      if not (self.dry.load 0)
+        self.db.issue self.root.id p "conflict" sub msg
+        self.emit (Event.Status { root: self.root.id, path: p, state: "C" })
+    _ ->
+      if (_m29[0] == "edit_edit")
+        mut aside = self.conflict_name p
+        ops.push (Op.SetAside p aside)
+        _if30 = c
+        if _if30.is_some
+          mut c = _if30.unwrap
+          self.push_download p c None ops
+        if (l |> map (fn (l) = l.is_dir)) ?? false
+          ops.push (Op.CloudMkdir aside)
+        else
+          ops.push (Op.Upload aside None false)
+        if not (self.dry.load 0)
+          self.activity "conflict" p "kept both versions"
+    _ ->
+      if (_m29[0] == "edit_edit")
+        _if31 = c
+        if _if31.is_some
+          mut c = _if31.unwrap
+          if (c.kind == "d") or (l |> map (fn (l) = l.is_dir)) ?? false
+            ops.push (Op.TrashCloud p c.item.id)
+            ops.push (Op.Upload p None false)
+          else
+            ops.push (Op.Upload p (Some c.item) true)
+    _ ->
+      if (_m29[0] == "edit_edit")
+        _if32 = c
+        if _if32.is_some
+          mut c = _if32.unwrap
+          mut aside = self.conflict_name p
+          ops.push (Op.SetAside p aside)
+          ops.push (Op.TrashLocal aside)
+          self.push_download p c None ops
+    _ ->
+      if (_m29[0] == "local_edit_cloud_delete")
+        ops.push (Op.TrashLocal p)
+    _ ->
+      if (_m29[0] == "local_edit_cloud_delete")
+        if (l |> map (fn (l) = l.is_dir)) ?? false
+          ops.push (Op.CloudMkdir p)
+        else
+          ops.push (Op.Upload p None false)
+    _ ->
+      if (_m29[0] == "local_delete_cloud_edit")
+        _if33 = c
+        if _if33.is_some
+          mut c = _if33.unwrap
+          ops.push (Op.TrashCloud p c.item.id)
+    _ ->
+      _if34 = c
+      if _if34.is_some
+        mut c = _if34.unwrap
+        self.push_download p c None ops
+
+# rs:engine.rs:875
+def Engine_apply_cloud_move self:Engine r_from:String to:String -> Result[i64]
+  mut dest = self.local_path to
+  _if35 = dest.parent
+  if _if35.is_some
+    mut d = _if35.unwrap
+    create_dir_all d?
+  if dest.symlink_metadata.is_some
+    bail_macro "{to} already exists here"
+  rename_new (self.local_path r_from) dest?
+  Ok 
+
+# rs:engine.rs:887
+def Engine_apply_local_move self:Engine r_from:String to:String base:Map[String, Base] cloud:Map[String, CEntry] -> Result[i64]
+  mut b = base[r_from]
+  mut c = (cloud.get r_from).ok_or_else (fn () = anyhow_macro "not in the cloud")?
+  mut new_parent = self.cloud_parent (parent_of to) base?
+  mut old_parent = c.item.parents.first.unwrap_or_default
+  mut new_name = cloud_name (name_of to)
+  if b.kind == "g"
+    mut ext = gdocs_local_name c.item self.ctx.export
+    mut ext = (split_ext ext)[1]
+    _if36 = new_name.rs_compat.str_strip_suffix ext
+    if _if36.is_some
+      mut s = _if36.unwrap
+      new_name = s
+  mut rename = (new_name != c.item.name).then_some new_name
+  mut mv = (new_parent != old_parent).then_some [old_parent, new_parent]
+  if rename.is_some or mv.is_some
+    mut now = (self.cloud.get b.cl_id?).ok_or_else (fn () = anyhow_macro "gone from {} meanwhile" self.cloud.label)?
+    if (now.trashed or (now.parents.first != Some old_parent)) or (now.name != c.item.name)
+      bail_macro "moved or renamed in {} meanwhile; it will be compared again" self.cloud.label
+    if mv.is_some
+      self.live_folder new_parent (parent_of to)?
+    mut it = self.cloud.update_meta b.cl_id rename mv?
+    self.note it
+  Ok 
+
+# rs:engine.rs:920
+def Engine_cloud_parent self:Engine dir:String base:Map[String, Base] -> Result[String]
+  if dir.is_empty
+    return Ok self.root_id
+  _m37 = base.get dir
+  match _m37
+    Some ->
+      mut b = _m37.unwrap
+      if b.kind == "d"
+        Ok b.cl_id
+    _ -> bail_macro "its folder {dir} isn't in {} yet" self.cloud.label
+
+# rs:engine.rs:930
+def Engine_cloud_parent_now self:Engine dir:String -> Result[String]
+  if dir.is_empty
+    return Ok self.root_id
+  mut id = (((self.db.base_get self.root.id dir?) |> filter (fn (b) = b.kind == "d")) |> map (fn (b) = b.cl_id)).ok_or_else (fn () = anyhow_macro "its folder {dir} isn't in {} yet" self.cloud.label)?
+  self.live_folder id dir?
+  Ok id
+
+# rs:engine.rs:942
+def Engine_live_folder self:Engine id:String dir:String -> Result[i64]
+  if (id == self.root_id) or self.checked.lock.contains id
+    return Ok 
+  _m38 = self.cloud.get id?
+  match _m38
+    Some ->
+      mut f = _m38.unwrap
+      if not f.trashed
+        self.checked.lock.insert id
+        Ok 
+    _ -> bail_macro "its folder {dir} was deleted in {} meanwhile; it will be compared again" self.cloud.label
+
+# rs:engine.rs:957
+def Engine_run self:Engine ops:Array[Op] inout rep:Report -> i64
+  _tup39 = [[], [], []]
+  mut seq = _tup39[0]
+  mut par = _tup39[1]
+  mut del = _tup39[2]
+  for o in ops
+    _m40 = o
+    match _m40
+      Op.Download -> par.push o
+      Op.TrashLocal -> del.push o
+      _ -> seq.push o
+  rep.pending = (seq.length + par.length) + del.length
+  seq.sort_by_key (fn (o) = not (o == Op.SetAside))
+  for o in seq
+    if self.cancel.load 0
+      return 0
+    self.do_op o rep
+    rep.pending -= 1
+  mut queue = rs_compat.mutex_new par
+  mut shared = rs_compat.mutex_new (take rep)
+  mut n = self.ctx.transfers.rs_compat.max_i64 1
+  scope fn (s)
+    for _ in 0..n
+      s.spawn (fn () = loop)
+      if true
+        if self.cancel.load 0
+          return 0
+        _opt41 = queue.lock.pop
+        if _opt41.is_none
+          return 0
+        mut o = _opt41.unwrap
+        mut r = Report_default
+        self.do_op o r
+        mut sh = shared.lock
+        sh.uploads += r.uploads
+        sh.downloads += r.downloads
+        sh.errors += r.errors
+        sh.pending -= 1
+      )
+  rep = shared.into_inner
+  del.sort_by fn (a, b)
+    mut pa = match_expr a
+    mut pb = match_expr b
+    pb.cmp pa
+  for o in del
+    if self.cancel.load 0
+      return 0
+    self.do_op o rep
+    rep.pending -= 1
+
+# rs:engine.rs:1020
+def Engine_do_op self:Engine o:Op inout rep:Report -> i64
+  mut path = match_expr o
+  mut quiet = rs_compat.matches_pat o
+  if not quiet
+    self.busy.lock.insert path
+    self.emit (Event.Status { root: self.root.id, path: path, state: "P" })
+  mut r = self.op o rep
+  self.busy.lock.remove path
+  _m42 = r
+  match _m42
+    Ok ->
+      _mb43 = _m42.unwrap
+      if not quiet
+        self.ok path
+    Err ->
+      mut e = _m42.unwrap
+      rep.errors += 1
+      self.error path e
+
+# rs:engine.rs:1045
+def Engine_op self:Engine o:Op inout rep:Report -> Result[i64]
+  mut rid = self.root.id
+  _m44 = o
+  match _m44
+    Op.Record(b) -> self.db.base_put rid b
+    Op.Forget(p) -> self.db.base_remove_tree rid p
+    Op.LocalMkdir(p, item) ->
+      mut lp = self.local_path p
+      create_dir_all lp?
+      mut l = (local_stat lp).ok_or_else (fn () = anyhow_macro "couldn't make the folder")?
+      self.db.base_put rid (Engine_base_for p "d" item l)?
+      self.activity "add" p "folder from ${self.cloud.label}"
+      Ok 
+    Op.CloudMkdir(p) ->
+      mut parent = self.cloud_parent_now (parent_of p)?
+      mut item = self.cloud.create_folder parent (cloud_name (name_of p))?
+      self.note item
+      mut l = (local_stat (self.local_path p)).ok_or_else (fn () = anyhow_macro "the folder is gone")?
+      self.db.base_put rid (Engine_base_for p "d" item l)?
+      self.activity "add" p "folder to ${self.cloud.label}"
+      Ok 
+    Op.SetAside(p, aside) ->
+      rename_new (self.local_path p) (self.local_path aside)?
+      self.db.base_remove_tree rid p?
+      Ok 
+    Op.WriteLink(p, item) ->
+      mut lp = self.local_path p
+      write lp (gdocs_link_contents item self.ctx.email)?
+      filetime_set_file_mtime lp (filetime_FileTime_from_unix_time item.mtime ((item.mtime.fract) * 1e9))
+      mut l = (local_stat lp).ok_or_else (fn () = anyhow_macro "couldn't write the link")?
+      self.db.base_put rid (Engine_base_for p "g" item l)?
+      Ok 
+    Op.Download(p, item, expect) ->
+      mut tmp = self.part_dir.join item.id
+      mut total = item.size ?? 0
+      _tup45 = [rid, p]
+      mut root = _tup45[0]
+      mut path = _tup45[1]
+      mut sink = self.sink
+      mut prog = fn (done)
+        sink (Event.Transfer
+          root: root
+          path: path
+          up: false
+          done: done
+          total: total)
+      mut r = self.cloud.download item.id tmp prog
+      self.emit (Event.TransferDone
+        root: rid
+        path: p
+        up: false
+        ok: r.is_some)
+      r?
+      _if46 = item.hash
+      if _if46.is_some
+        mut m = _if46.unwrap
+        mut got = self.cloud.hash_local tmp?
+        if got != m
+          remove_file tmp
+          bail_macro "the download was damaged (checksum mismatch); it will be tried again"
+      self.place p tmp item expect.as_ref "f"?
+      rep.downloads += 1
+      self.activity "download" p ""
+      Ok 
+    Op.Export(p, item, mime, expect) ->
+      mut tmp = self.part_dir.join "${item.id}.export"
+      self.cloud.export item.id mime tmp?
+      self.place p tmp item expect.as_ref "g"?
+      rep.downloads += 1
+      self.activity "download" p "converted from Google format"
+      Ok 
+    Op.Upload(p, existing, pin) ->
+      mut lp = self.local_path p
+      mut before = (local_stat lp).ok_or_else (fn () = anyhow_macro "the file is gone")?
+      _if47 = existing
+      if _if47.is_some
+        mut e = _if47.unwrap
+        mut now = self.cloud.get e.id?
+        _m48 = now
+        match _m48
+          None -> bail_macro "deleted in {} meanwhile; it will be compared again" self.cloud.label
+          Some ->
+            mut n = _m48.unwrap
+            if n.trashed
+              bail_macro "moved to {} meanwhile; it will be compared again" self.cloud.trash_label
+          Some ->
+            mut n = _m48.unwrap
+            if Engine_content_differs e n
+              bail_macro "changed in {} meanwhile; it will be compared again" self.cloud.label
+          _ ->
+            0
+        if pin
+          match self.cloud.keep_revision e.id
+            Err e ->
+              print "canopy: couldn't pin the replaced version of $p: $e"
+            _ -> 0
+      mut parent = match_expr existing
+      _tup49 = match_expr existing
+      mut mime = _tup49[0]
+      mut kind = _tup49[1]
+      mut name = match_expr existing
+      _tup50 = [rid, p]
+      mut root = _tup50[0]
+      mut path = _tup50[1]
+      mut sink = self.sink
+      mut total = before.size
+      mut prog = fn (done)
+        sink (Event.Transfer
+          root: root
+          path: path
+          up: true
+          done: done
+          total: total)
+      mut r = self.cloud.upload parent name (existing.as_ref |> map (fn (e) = e.id)) lp mime before.mtime prog
+      self.emit (Event.TransferDone
+        root: rid
+        path: p
+        up: true
+        ok: r.is_some)
+      mut item = r?
+      self.note item
+      mut after = (local_stat lp) ?? before
+      mut l = rs_compat.if_else (after == before) after before
+      self.db.base_put rid (Engine_base_for p kind item l)?
+      rep.uploads += 1
+      self.activity (rs_compat.if_else existing.is_some "edit" "upload") p ""
+      Ok 
+    Op.CopyCloud(p, from_id) ->
+      mut parent = self.cloud_parent_now (parent_of p)?
+      mut src = (self.cloud.get from_id?).ok_or_else (fn () = anyhow_macro "the file this link points to is gone")?
+      mut name = (split_ext (cloud_name (name_of p)))[0]
+      mut item = self.cloud.copy from_id parent name?
+      self.note item
+      mut lp = self.local_path p
+      write lp (gdocs_link_contents item self.ctx.email)?
+      mut l = (local_stat lp).ok_or_else (fn () = anyhow_macro "couldn't write the link")?
+      self.db.base_put rid (Engine_base_for p "g" item l)?
+      self.activity "upload" p "copy of ${src.name}"
+      Ok 
+    Op.TrashLocal(p) ->
+      mut lp = self.local_path p
+      if lp.symlink_metadata.is_some
+        (crate_trash_trash lp self.ctx.trash_dir.as_deref).map_err (fn (e) = anyhow_macro e)?
+      self.db.base_remove_tree rid p?
+      rep.deletes += 1
+      self.activity "local_delete" p "moved to the Trash (deleted in ${self.cloud.label})"
+      Ok 
+    Op.TrashCloud(p, id) ->
+      _if51 = self.db.base_get rid p?
+      if _if51.is_some
+        mut b = _if51.unwrap
+        _m52 = self.cloud.get id?
+        match _m52
+          None ->
+            self.db.base_remove_tree rid p?
+            return Ok 
+          Some ->
+            mut n = _m52.unwrap
+            if n.trashed
+              self.db.base_remove_tree rid p?
+              return Ok 
+          Some ->
+            mut n = _m52.unwrap
+            if (b.kind != "d") and ((n.hash.is_some and (n.hash != b.c_hash)) or (n.hash.is_none and (n.version != b.c_version)))
+              bail_macro "changed in {} since; kept there and downloaded again" self.cloud.label
+          _ ->
+            0
+      self.cloud.trash id?
+      self.note_trashed id
+      self.db.base_remove_tree rid p?
+      rep.deletes += 1
+      self.activity "delete" p "moved to ${self.cloud.trash_label}"
+      Ok 
+    Op.Unsync(p) ->
+      self.db.base_remove_tree rid p?
+      rep.unsynced.push p
+      self.activity "unsync" p "deleted while canopy wasn't running; kept in ${self.cloud.label}"
+      Ok 
+
+# rs:engine.rs:1220
+def Engine_place self:Engine p:String tmp:Path item:CloudItem expect:Option[LocalItem] kind:String -> Result[i64]
+  mut lp = self.local_path p
+  mut now = local_stat lp
+  if now.as_ref != expect
+    remove_file tmp
+    bail_macro "changed here while downloading; it will be compared again"
+  if expect.is_some and (kind == "f")
+    _if53 = self.db.base_get self.root.id p?
+    if _if53.is_some
+      mut b = _if53.unwrap
+      _if54 = b.c_hash
+      if _if54.is_some
+        mut m = _if54.unwrap
+        if (self.cloud.hash_local lp).ok.as_ref != Some m
+          mut aside = self.conflict_name p
+          rename_new lp (self.local_path aside)?
+          self.activity "conflict" p "this computer's version kept as ${name_of aside}"
+  mut ft = filetime_FileTime_from_unix_time item.mtime (item.mtime.fract * 1e9)
+  filetime_set_file_mtime tmp ft?
+  _if55 = lp.parent
+  if _if55.is_some
+    mut d = _if55.unwrap
+    create_dir_all d?
+  rename tmp lp?
+  mut l = (local_stat lp).ok_or_else (fn () = anyhow_macro "the file vanished")?
+  self.db.base_put self.root.id (Engine_base_for p kind item l)?
+  Ok 
+
+# rs:engine.rs:1254
+def Engine_unsync self:Engine rel:String -> Result[i64]
+  mut lp = self.local_path rel
+  if lp.symlink_metadata.is_some
+    (crate_trash_trash lp self.ctx.trash_dir.as_deref).map_err (fn (e) = anyhow_macro e)?
+  self.db.base_remove_tree self.root.id rel?
+  self.activity "unsync" rel "removed from this computer, kept in ${self.cloud.label}"
+  Ok 
+
+## Free bytes for this user on the disk holding `p`.
+# rs:engine.rs:1266
+def free_space p:Path -> Option[i64]
+  mut c = (rs_compat.default_new p.as_os_str.as_encoded_bytes).ok?
+  mut st: statvfs = rs_compat.zeroed
+  if libc.statvfs c.as_ptr st != 0
+    return None
+  Some (st.f_bavail * st.f_frsize)
+
+## One planned action in words (dry runs).
+# rs:engine.rs:1276
+def describe o:Op cl:String trash:String -> String
+  _m56 = o
+  match _m56
+    Op.LocalMkdir(p, _) -> "make folder here: $p"
+    Op.CloudMkdir(p) -> "make folder in $cl: $p"
+    Op.SetAside(p, a) -> "keep this computer's $p as $a"
+    Op.Download(p, it, l) -> "" + (rs_compat.if_else l.is_some "download newer" "download") + " $p (${it.size ?? 0} bytes)"
+    Op.WriteLink(p, _) -> "write link file $p"
+    Op.Export(p, _, m, _) -> "convert and download $p ($m)"
+    Op.Upload(p, e, _) -> "" + (rs_compat.if_else e.is_some "upload changes to" "upload") + " $p"
+    Op.CopyCloud(p, _) -> "copy the Google file for $p"
+    Op.Record(b) -> "matches already: ${b.path}"
+    Op.Forget(p) -> "forget $p (gone on both sides)"
+    Op.TrashLocal(p) -> "move to this computer's Trash: $p"
+    Op.TrashCloud(p, _) -> "move to $trash: $p"
+    Op.Unsync(p) -> "stop syncing $p (kept in $cl)"
+
+## Rename that never replaces an existing file (renameat2 NOREPLACE; on a
+## filesystem without it, check first).
+# rs:engine.rs:1296
+def rename_new r_from:Path to:Path -> Result[i64]
+  mut f = rs_compat.default_new r_from.as_os_str?
+  mut t = rs_compat.default_new to.as_os_str?
+  mut r = libc.renameat2 libc.AT_FDCWD f.as_ptr libc.AT_FDCWD t.as_ptr libc.RENAME_NOREPLACE
+  if r == 0
+    return Ok 
+  mut e = last_os_error
+  if (e.raw_os_error == Some libc.EINVAL) or (e.raw_os_error == Some libc.ENOSYS)
+    if to.symlink_metadata.is_some
+      return Err (rs_compat.default_new AlreadyExists "${to.display} already exists")
+    return rename r_from to
+  Err e
+

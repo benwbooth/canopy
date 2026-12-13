@@ -1,0 +1,370 @@
+## Auto-ported from fake.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+## An in-memory Drive for tests: folders, files with content, Google Docs,
+## trash, duplicate names and a changes feed, all behind the `Cloud` trait.
+# use crate::cloud::*
+# use anyhow::{anyhow,bail,Result}
+# use md5::{Digest,Md5}
+# use parking_lot::Mutex
+# use std::collections::HashMap
+# use std::path::Path
+# rs:fake.rs:12
+struct State
+  items: Map[String, CloudItem]
+  content: Map[String, Array[i64]]
+  log: Array[String]
+  removed: Array[bool]
+  next_id: i64
+  clock: f64
+  calls: Array[String]
+
+def State_default -> State
+  State
+    log: []
+    removed: []
+    next_id: 0
+    clock: 0.0
+    calls: []
+
+# rs:fake.rs:24
+struct FakeCloud
+  s: State
+
+# rs:fake.rs:28
+def ROOT -> String
+  "root-id"
+# --- impl FakeCloud (rs:fake.rs:30) ---
+# rs:fake.rs:31
+def FakeCloud_default -> FakeCloud
+  FakeCloud_new
+
+# --- impl FakeCloud (rs:fake.rs:36) ---
+# rs:fake.rs:37
+def FakeCloud_new -> FakeCloud
+  mut s = State { clock: 1700000000.0 }
+  s.items.insert ROOT (CloudItem
+    id: ROOT
+    name: "My Drive"
+    mime: FOLDER_MIME
+    can_edit: true
+    owned_by_me: true)
+  FakeCloud { s: (rs_compat.mutex_new s) }
+
+# rs:fake.rs:43
+def FakeCloud_touch inout s:State id:String -> i64
+  s.clock += 1.0
+  mut clock = s.clock
+  _if0 = s.items.get_mut id
+  if _if0.is_some
+    mut it = _if0.unwrap
+    it.version += 1
+    it.mtime = clock
+  s.log.push id
+  s.removed.push false
+
+# rs:fake.rs:54
+def FakeCloud_new_id inout s:State -> String
+  s.next_id += 1
+  "f${s.next_id}"
+
+# rs:fake.rs:61
+def FakeCloud_mkdir self:FakeCloud parent:String name:String -> String
+  (self.create_folder parent name).unwrap.id
+
+# rs:fake.rs:65
+def FakeCloud_put self:FakeCloud parent:String name:String data:Array[i64] -> String
+  mut s = self.s.lock
+  mut id = FakeCloud_new_id s
+  mut clock = s.clock
+  s.items.insert id (CloudItem
+    id: id
+    name: name
+    mime: "application/octet-stream"
+    parents: [parent]
+    hash: (Some (hex_md5 data))
+    size: (Some data.length)
+    created: clock
+    can_edit: true
+    owned_by_me: true)
+  s.content.insert id data.to_vec
+  FakeCloud_touch s id
+  id
+
+# rs:fake.rs:75
+def FakeCloud_put_gdoc self:FakeCloud parent:String name:String mime:String -> String
+  mut s = self.s.lock
+  mut id = FakeCloud_new_id s
+  mut clock = s.clock
+  s.items.insert id (CloudItem
+    id: id
+    name: name
+    mime: mime
+    parents: [parent]
+    created: clock
+    can_edit: true
+    owned_by_me: true
+    web_link: (Some "https://docs.google.com/document/d/$id/edit"))
+  s.content.insert id "exported $name".into_bytes
+  FakeCloud_touch s id
+  id
+
+# rs:fake.rs:85
+def FakeCloud_edit self:FakeCloud id:String data:Array[i64] -> i64
+  mut s = self.s.lock
+  mut it = (s.items.get_mut id).expect "no such item"
+  it.hash = Some (hex_md5 data)
+  it.size = Some data.length
+  s.content.insert id data.to_vec
+  FakeCloud_touch s id
+
+# rs:fake.rs:94
+def FakeCloud_rename self:FakeCloud id:String name:String -> i64
+  (self.update_meta id (Some name) None).unwrap
+
+# rs:fake.rs:98
+def FakeCloud_mv self:FakeCloud id:String to:String -> i64
+  mut r_from = self.s.lock.items[id].parents[0]
+  (self.update_meta id None (Some [r_from, to])).unwrap
+
+# rs:fake.rs:103
+def FakeCloud_remove_forever self:FakeCloud id:String -> i64
+  mut s = self.s.lock
+  s.items.remove id
+  s.content.remove id
+  s.log.push id
+  s.removed.push true
+
+# rs:fake.rs:111
+def FakeCloud_content self:FakeCloud id:String -> Option[Array[i64]]
+  self.s.lock.content.get id
+
+# rs:fake.rs:115
+def FakeCloud_item self:FakeCloud id:String -> Option[CloudItem]
+  self.s.lock.items.get id
+
+# rs:fake.rs:120
+def FakeCloud_child self:FakeCloud parent:String name:String -> Option[CloudItem]
+  self.s.lock.items.values.rs_compat.str_find (fn (i) = (not i.trashed and (i.name == name)) and i.parents.any (fn (p) = p == parent))
+
+# rs:fake.rs:124
+def FakeCloud_children self:FakeCloud parent:String -> Array[CloudItem]
+  mut v: Array[_] = self.s.lock.items.values |> filter (fn (i) = not i.trashed and i.parents.any (fn (p) = p == parent))
+  v.sort_by (fn (a, b) = a.name.cmp b.name)
+  v
+
+# rs:fake.rs:131
+def FakeCloud_all_contents self:FakeCloud -> Array[Array[i64]]
+  self.s.lock.content.values
+
+# rs:fake.rs:135
+def FakeCloud_calls self:FakeCloud -> Array[String]
+  take self.s.lock.calls
+
+# rs:fake.rs:140
+def hex_md5 data:Array[i64] -> String
+  mut h = Md5_new
+  h.update data
+  "${h.finalize}"
+
+# --- impl FakeCloud (rs:fake.rs:146) ---
+# rs:fake.rs:147
+def FakeCloud_about self:FakeCloud -> Result[About]
+  Ok (About { email: "test@example.com", name: "Test", root_id: ROOT })
+
+# rs:fake.rs:151
+def FakeCloud_shared_drives self:FakeCloud -> Result[Array[SharedDrive]]
+  Ok []
+
+# rs:fake.rs:155
+def FakeCloud_start_token self:FakeCloud _drive:Option[String] -> Result[String]
+  Ok self.s.lock.log.length
+
+# rs:fake.rs:159
+def FakeCloud_changes self:FakeCloud _drive:Option[String] token:String -> Result[ChangePage]
+  mut s = self.s.lock
+  mut r_from = token.parse.map_err (fn (_) = anyhow_macro "bad token")?
+  mut seen = Set {}
+  mut changes = []
+  for i in (r_from..s.log.length).rev
+    mut id = s.log[i]
+    if not (seen.insert id)
+      continue
+    _m1 = s.items.get id
+    match _m1
+      Some ->
+        mut it = _m1.unwrap
+        if not s.removed[i]
+          changes.push (Change.Item it)
+      _ -> changes.push (Change.Removed id)
+  changes.reverse
+  Ok (ChangePage { changes: changes, next: None, new_start: (Some s.log.length) })
+
+# rs:fake.rs:179
+def FakeCloud_list_all self:FakeCloud _drive:Option[String] -> Result[Array[CloudItem]]
+  Ok (self.s.lock.items.values |> filter (fn (i) = not i.trashed))
+
+# rs:fake.rs:183
+def FakeCloud_get self:FakeCloud id:String -> Result[Option[CloudItem]]
+  Ok (self.s.lock.items.get id)
+
+# rs:fake.rs:187
+def FakeCloud_create_folder self:FakeCloud parent:String name:String -> Result[CloudItem]
+  mut s = self.s.lock
+  if not (s.items.contains_key parent)
+    bail_macro "parent {parent} not found"
+  mut id = FakeCloud_new_id s
+  s.calls.push "mkdir $name"
+  mut clock = s.clock
+  s.items.insert id (CloudItem
+    id: id
+    name: name
+    mime: FOLDER_MIME
+    parents: [parent]
+    created: clock
+    can_edit: true
+    owned_by_me: true)
+  FakeCloud_touch s id
+  Ok s.items[id]
+
+# rs:fake.rs:200
+def FakeCloud_upload self:FakeCloud parent:String name:String existing:Option[String] src:Path mime:Option[String] mtime:f64 progress:Progress -> Result[CloudItem]
+  mut data = read src?
+  progress data.length
+  mut s = self.s.lock
+  mut id = match_expr existing
+  mut it = (s.items.get_mut id).ok_or_else (fn () = anyhow_macro "no such file {id}")?
+  if it.is_google_format
+    s.content.insert id data
+  else
+    it.hash = Some (hex_md5 data)
+    it.size = Some data.length
+    s.content.insert id data
+  FakeCloud_touch s id
+  mut it = (s.items.get_mut id).unwrap
+  it.mtime = mtime
+  Ok it
+
+# rs:fake.rs:232
+def FakeCloud_download self:FakeCloud id:String dest:Path progress:Progress -> Result[i64]
+  mut s = self.s.lock
+  mut name = ((s.items.get id) |> map (fn (i) = i.name)).unwrap_or_default
+  s.calls.push "download $name"
+  mut data = (s.content.get id).ok_or_else (fn () = anyhow_macro "no content for {id}")?
+  progress data.length
+  write dest data?
+  Ok 
+
+# rs:fake.rs:244
+def FakeCloud_export self:FakeCloud id:String mime:String dest:Path -> Result[i64]
+  mut s = self.s.lock
+  mut name = ((s.items.get id) |> map (fn (i) = i.name)).unwrap_or_default
+  s.calls.push "export $name $mime"
+  mut data = (s.content.get id).unwrap_or_default
+  write dest data?
+  Ok 
+
+# rs:fake.rs:255
+def FakeCloud_update_meta self:FakeCloud id:String name:Option[String] move_from_to:Option[Array[String]] -> Result[CloudItem]
+  mut s = self.s.lock
+  mut old = ((s.items.get id) |> map (fn (i) = i.name)).ok_or_else (fn () = anyhow_macro "no such item {id}")?
+  _if2 = name
+  if _if2.is_some
+    mut n = _if2.unwrap
+    s.calls.push "rename $old $n"
+  _if3 = move_from_to
+  if _if3.is_some
+    _tu4 = _if3.unwrap
+    mut r_from = _tu4[0]
+    mut to = _tu4[1]
+    s.calls.push "move $old"
+    if not (s.items.contains_key to)
+      bail_macro "parent {to} not found"
+    if not (s.items[id].parents.any (fn (p) = p == r_from))
+      bail_macro "Increasing the number of parents is not allowed"
+    mut cur = Some to
+    while true
+      _wl5 = cur
+      if _wl5.is_none
+        break
+      mut c = _wl5.unwrap
+      if c == id
+        bail_macro "A folder can't be moved into itself"
+      cur = (s.items.get c).and_then (fn (i) = i.parents.first)
+  mut it = (s.items.get_mut id).unwrap
+  _if6 = name
+  if _if6.is_some
+    mut n = _if6.unwrap
+    it.name = n
+  _if7 = move_from_to
+  if _if7.is_some
+    _tu8 = _if7.unwrap
+    mut r_from = _tu8[0]
+    mut to = _tu8[1]
+    it.parents.retain (fn (p) = p != r_from)
+    it.parents.push to
+  FakeCloud_touch s id
+  Ok s.items[id]
+
+# rs:fake.rs:292
+def FakeCloud_trash self:FakeCloud id:String -> Result[i64]
+  mut s = self.s.lock
+  mut name = ((s.items.get id) |> map (fn (i) = i.name)).ok_or_else (fn () = anyhow_macro "no such item {id}")?
+  s.calls.push "trash $name"
+  mut stack = [id]
+  while true
+    _wl9 = stack.pop
+    if _wl9.is_none
+      break
+    mut i = _wl9.unwrap
+    mut kids = (s.items.values |> filter (fn (c) = c.parents.contains i)) |> map (fn (c) = c.id)
+    stack.extend kids
+    _if10 = s.items.get_mut i
+    if _if10.is_some
+      mut it = _if10.unwrap
+      it.trashed = true
+    FakeCloud_touch s i
+  Ok 
+
+# rs:fake.rs:309
+def FakeCloud_copy self:FakeCloud id:String parent:String name:String -> Result[CloudItem]
+  mut s = self.s.lock
+  mut src = (s.items.get id).ok_or_else (fn () = anyhow_macro "no such item {id}")?
+  s.calls.push "copy ${src.name} $name"
+  mut nid = FakeCloud_new_id s
+  mut content = s.content.get id
+  mut clock = s.clock
+  s.items.insert nid (CloudItem
+    id: nid
+    name: name
+    parents: [parent]
+    version: 0
+    created: clock)
+  _if11 = content
+  if _if11.is_some
+    mut c = _if11.unwrap
+    s.content.insert nid c
+  FakeCloud_touch s nid
+  Ok s.items[nid]
+
+# rs:fake.rs:324
+def FakeCloud_keep_revision self:FakeCloud id:String -> Result[i64]
+  mut s = self.s.lock
+  mut name = ((s.items.get id) |> map (fn (i) = i.name)).unwrap_or_default
+  s.calls.push "pin $name"
+  Ok 
+
+# rs:fake.rs:331
+def FakeCloud_set_starred self:FakeCloud id:String starred:bool -> Result[i64]
+  mut s = self.s.lock
+  _if12 = s.items.get_mut id
+  if _if12.is_some
+    mut it = _if12.unwrap
+    it.starred = starred
+  FakeCloud_touch s id
+  Ok 
+

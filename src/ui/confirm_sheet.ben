@@ -1,0 +1,43 @@
+## Direct 1-to-1 port of canopy/qml/ConfirmSheet.qml
+import ui
+import controller
+import ui_theme
+
+def qml_canopy_confirm inout t:UiTree ctl:CanopyController th:CanopyTheme -> i64
+  bd = ui.ui_sheet_backdrop t
+  ui.ui_set_action t bd "sheet:close"
+
+  card = ui.ui_card t 20 12 0 0 14
+  ui.ui_set_bg t card (Color { r: 30, g: 32, b: 38, a: 235 })
+  ui.ui_set_border t card (Color { r: 255, g: 255, b: 255, a: 42 })
+  mut card_n = t.nodes[card]
+  card_n.fixed_w = 440
+  card_n.fixed_h = 200
+  t.nodes.set card card_n
+
+  tl = ui.ui_label t ctl.confirm_title 0 24 0
+  ui.ui_set_font t tl 16 true
+  ui.ui_set_fg t tl th.fg
+  ui.ui_append t card tl
+
+  ml = ui.ui_wrap_label t ctl.confirm_msg 0 0
+  ui.ui_set_fg t ml th.fg_muted
+  ui.ui_append t card ml
+
+  ui.ui_append t card (ui.ui_spacer t 1)
+  ftr = ui.ui_row t 8 0 34 0
+  ui.ui_append t ftr (ui.ui_spacer t 1)
+  cb = ui.ui_pill_button t "Cancel" 84 30 false true "sheet:close"
+  ui.ui_set_bg t cb th.field_bg
+  ui.ui_set_radius t cb 8
+  mut ok_act = ctl.confirm_action
+  if ok_act.is_empty
+    ok_act = "sheet:close"
+  ob = ui.ui_pill_button t ctl.confirm_ok 120 30 true true ok_act
+  ui.ui_set_radius t ob 8
+  ui.ui_append t ftr cb
+  ui.ui_append t ftr ob
+  ui.ui_append t card ftr
+
+  ui.ui_append t bd card
+  bd

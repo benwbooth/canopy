@@ -1,0 +1,59 @@
+## Direct 1-to-1 port of canopy/qml/Theme.qml
+import ui
+
+struct CanopyTheme
+  dark: bool
+  bg: Color
+  header_bg: Color
+  sidebar_bg: Color
+  field_bg: Color
+  divider: Color
+  accent: Color
+  green: Color
+  amber: Color
+  purple: Color
+  danger: Color
+  fg: Color
+  fg_muted: Color
+  fg_dim: Color
+
+def canopy_theme_dark -> CanopyTheme
+  CanopyTheme {
+    dark: true,
+    bg: ui.color_rgb 30 30 32,
+    header_bg: ui.color_rgb 30 30 32,
+    sidebar_bg: ui.color_rgb 49 50 54,
+    field_bg: ui.color_rgb 48 49 53,
+    divider: ui.color_rgb 51 52 56,
+    accent: ui.color_rgb 10 132 255,
+    green: ui.color_rgb 48 209 88,
+    amber: ui.color_rgb 246 116 0,
+    purple: ui.color_rgb 155 89 182,
+    danger: ui.color_rgb 255 69 58,
+    fg: ui.color_rgb 245 245 247,
+    fg_muted: ui.color_rgb 154 155 160,
+    fg_dim: ui.color_rgb 102 103 108
+  }
+
+def canopy_theme_light -> CanopyTheme
+  CanopyTheme {
+    dark: false,
+    bg: ui.color_rgb 255 255 255,
+    header_bg: ui.color_rgb 255 255 255,
+    sidebar_bg: ui.color_rgb 242 242 245,
+    field_bg: ui.color_rgb 235 236 240,
+    divider: ui.color_rgb 224 225 230,
+    accent: ui.color_rgb 0 122 255,
+    green: ui.color_rgb 40 205 65,
+    amber: ui.color_rgb 255 149 0,
+    purple: ui.color_rgb 175 82 222,
+    danger: ui.color_rgb 255 59 48,
+    fg: ui.color_rgb 29 29 31,
+    fg_muted: ui.color_rgb 115 117 124,
+    fg_dim: ui.color_rgb 165 167 174
+  }
+
+def canopy_theme_for appearance:String -> CanopyTheme
+  if appearance == "light"
+    return canopy_theme_light
+  canopy_theme_dark

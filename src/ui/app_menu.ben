@@ -1,0 +1,51 @@
+## Direct 1-to-1 port of canopy/qml/AppMenu.qml (Hearth/Arbor Liquid Glass menu)
+import ui
+import controller
+import ui_theme
+
+def app_menu_item inout t:UiTree label:String act:String th:CanopyTheme -> i64
+  b = ui.ui_pill_button t "  ${label}" 216 28 false true act
+  ui.ui_set_bg t b ui.color_none
+  ui.ui_set_fg t b th.fg
+  ui.ui_set_radius t b 7
+  ui.ui_set_align t b 0
+  b
+
+def qml_canopy_app_menu inout t:UiTree ctl:CanopyController win_w:i64 th:CanopyTheme -> i64
+  mw: i64 = 230
+  mx = win_w - mw - 110
+  pop = ui.ui_add_node t "popup" "" fixed_w=mw fixed_h=0 flex=0 padding=mx spacing=58 radius=0
+  ui.ui_set_action t pop "menu:close"
+
+  card = ui.ui_card t 6 2 0 0 12
+  ui.ui_set_bg t card (Color { r: 28, g: 30, b: 36, a: 220 })
+  ui.ui_set_border t card (Color { r: 255, g: 255, b: 255, a: 44 })
+
+  ui.ui_append t card (app_menu_item t "About Canopy" "action:about" th)
+  d1 = ui.ui_divider t false
+  ui.ui_set_bg t d1 th.divider
+  ui.ui_append t card d1
+  ui.ui_append t card (app_menu_item t "Settings…" "sheet:settings" th)
+  ui.ui_append t card (app_menu_item t "Account Settings…" "sheet:account" th)
+  ui.ui_append t card (app_menu_item t "Add Account…" "action:add_account" th)
+  d2 = ui.ui_divider t false
+  ui.ui_set_bg t d2 th.divider
+  ui.ui_append t card d2
+  mut p_lbl = "Pause Syncing"
+  if ctl.cfg.paused
+    p_lbl = "Resume Syncing"
+  ui.ui_append t card (app_menu_item t p_lbl "action:toggle_pause" th)
+  ui.ui_append t card (app_menu_item t "Look for Changes Now" "action:sync_now" th)
+  ui.ui_append t card (app_menu_item t "Sync a Folder…" "action:sync_folder" th)
+  d3 = ui.ui_divider t false
+  ui.ui_set_bg t d3 th.divider
+  ui.ui_append t card d3
+  ui.ui_append t card (app_menu_item t "Canopy Help" "action:help" th)
+  ui.ui_append t card (app_menu_item t "Keyboard Shortcuts" "action:shortcuts" th)
+  d4 = ui.ui_divider t false
+  ui.ui_set_bg t d4 th.divider
+  ui.ui_append t card d4
+  ui.ui_append t card (app_menu_item t "Quit Canopy" "action:quit" th)
+
+  ui.ui_append t pop card
+  pop

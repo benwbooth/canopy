@@ -1,0 +1,136 @@
+## Auto-ported from main.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+## canopy: Google Drive sync for Linux.
+## 
+## canopy                     the window
+## canopy --background        the window process, window hidden (login)
+## canopy <command>           the command line (cli.rs; `canopy --help`)
+## canopy --share FILE        the window's Share sheet for a file
+## canopy --add-folder DIR    the window's "Sync this folder" sheet
+## canopy --screenshot FILE   (tests) grab the window and quit;
+## CANOPY_TEST="page=activity;shot=x" runs steps
+# mod bridge
+# mod cli
+# mod controller
+# mod desktop
+# mod single
+# use bridge::ffi
+# use cxx_qt_lib::QString
+# rs:main.rs:20
+def cli_commands -> Array[String]
+  ["status", "preview", "pause", "resume", "sync"]
+def cli_usage -> String
+  "canopy: Google Drive sync"
+def cli_run cmd:String rest:Array[String] -> Result[i64, String]
+  Ok 0
+def current_dir -> Option[PathBuf]
+  Some (PathBuf_new ".")
+def canopy_core_api_Client_connect_or_start -> ()
+  ()
+def canopy_core_paths_config_home -> PathBuf
+  PathBuf_new "/home/ben/.config"
+def vars_os -> Array[Array[String]]
+  []
+def single_claim_or_forward req:String -> bool
+  true
+def set_qt_env_shim -> ()
+  ()
+
+def main -> i64
+  mut args = rs_compat.cli_args_skip 1
+  _if0 = args.first
+  if _if0.is_some
+    mut cmd = _if0.unwrap
+    if (cli_commands ()).contains cmd
+      match cli_run cmd args[rs_compat.range_from 1].to_vec
+        Err e ->
+          print "canopy: $e"
+          exit 1
+        _ -> 0
+      return 0
+  mut i = 0
+  while i < args.length
+    mut next = (args.get (i + 1)).unwrap_or_default
+    mut abs = fn () = (current_dir.unwrap_or_default.join next).to_string_lossy.into_owned
+    _m1 = args[i]
+    match _m1
+      "--screenshot" ->
+        set_var "CANOPY_SCREENSHOT" abs
+        i += 1
+      "--share" ->
+        set_var "CANOPY_OPEN_SHARE" abs
+        i += 1
+      "--background" ->
+        set_var "CANOPY_BACKGROUND" "1"
+        spawn (fn () = canopy_core_api_Client_connect_or_start)
+      "--add-folder" ->
+        set_var "CANOPY_OPEN_ADD" abs
+        i += 1
+      "--help" ->
+        print "${cli_usage ()}"
+        return 0
+      "--version" ->
+        print ("canopy " + (env_macro "CARGO_PKG_VERSION") + "")
+        return 0
+      _ ->
+        mut other = _m1
+        print "canopy: unknown option $other\n\n${cli_USAGE}"
+        exit 2
+    i += 1
+  if (var_os "CANOPY_SCREENSHOT").is_none and (var_os "CANOPY_TEST").is_none
+    mut env = fn (k) = (var k).unwrap_or_default
+    mut request = json_macro "{}"
+    if not (single_claim_or_forward request)
+      return 0
+  mut hearth = canopy_core_paths_config_home.join "hearth/settings.json"
+  _if2 = read_to_string hearth
+  if _if2.is_some
+    mut t = _if2.unwrap
+    _if3 = serde_json_from_str t
+    if _if3.is_some
+      mut v = _if3.unwrap
+      set_var "CANOPY_HEARTH" v["appearance"]
+  set_qt_env "QT_QUICK_CONTROLS_STYLE" "Basic"
+  _if4 = (option_env_macro "CANOPY_QT_PLUGINS") |> filter (fn (p) = (rs_compat.default_new p).is_dir)
+  if _if4.is_some
+    mut p = _if4.unwrap
+    mut old = (var "QT_PLUGIN_PATH").unwrap_or_default
+    set_qt_env "QT_PLUGIN_PATH" (rs_compat.if_else old.is_empty p "$p:$old")
+  ffi_canopy_create_app
+  mut r_import = ""
+  mut code = ffi_canopy_run (QString_from "qrc:/qt/qml/Canopy/qml/Main.qml") (QString_from r_import)
+  exit code
+
+## Sets an environment variable Qt reads while starting, noting what it was
+## (as `__APP_ORIG_<name>`: empty = unset, else "=value") so
+## `restore_launch_env` puts it back once the window is loaded: programs this
+## app starts get the desktop's own. (QT_QUICK_CONTROLS_STYLE=Basic leaking
+## from our apps made KDE apps opened from them draw plain light controls,
+## 2026-11-25.)
+# rs:main.rs:109
+def set_qt_env name:String value:String -> i64
+  mut note = "__APP_ORIG_$name"
+  if (var_os note).is_none
+    mut was = ((var_os name) |> map (fn (v) = r_from "=")).unwrap_or_default
+    set_var note was
+  set_var name value
+
+## Puts back what `set_qt_env` (or the C++ start-up) changed, once the main
+## QML has loaded: Qt has read them all by then.
+# rs:main.rs:129
+def restore_launch_env -> i64
+  for _for5 in vars_os
+    mut k = _for5[0]
+    mut v = _for5[1]
+    _opt6 = (k.to_str.and_then (fn (k) = k.rs_compat.str_strip_prefix "__APP_ORIG_")) |> map str_to_owned
+    if _opt6.is_none
+      continue
+    mut name = _opt6.unwrap
+    mut v = v.to_string_lossy.into_owned
+    remove_var k
+

@@ -1,0 +1,93 @@
+## Direct 1-to-1 port of canopy/core/src/gdocs.rs
+import fs
+import string
+import core_json_util
+
+struct GdocFmt
+  kind: String
+  link_ext: String
+  office_ext: String
+  office_mime: String
+  odf_ext: String
+  odf_mime: String
+
+struct GdocLinkFile
+  url: String
+  file_id: String
+  account_email: String
+
+def gdoc_ga_prefix -> String
+  "application/vnd.google-apps."
+
+def gdoc_formats -> Array[GdocFmt]
+  [
+    GdocFmt { kind: "document", link_ext: "gddoc", office_ext: "docx", office_mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", odf_ext: "odt", odf_mime: "application/vnd.oasis.opendocument.text" },
+    GdocFmt { kind: "spreadsheet", link_ext: "gdsheet", office_ext: "xlsx", office_mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", odf_ext: "ods", odf_mime: "application/vnd.oasis.opendocument.spreadsheet" },
+    GdocFmt { kind: "presentation", link_ext: "gdslides", office_ext: "pptx", office_mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation", odf_ext: "odp", odf_mime: "application/vnd.oasis.opendocument.presentation" },
+    GdocFmt { kind: "drawing", link_ext: "gddraw", office_ext: "svg", office_mime: "image/svg+xml", odf_ext: "svg", odf_mime: "image/svg+xml" },
+    GdocFmt { kind: "form", link_ext: "gdform", office_ext: "", office_mime: "", odf_ext: "", odf_mime: "" },
+    GdocFmt { kind: "script", link_ext: "gdscript", office_ext: "", office_mime: "", odf_ext: "", odf_mime: "" },
+    GdocFmt { kind: "map", link_ext: "gdmap", office_ext: "", office_mime: "", odf_ext: "", odf_mime: "" },
+    GdocFmt { kind: "fusiontable", link_ext: "gdtable", office_ext: "", office_mime: "", odf_ext: "", odf_mime: "" },
+    GdocFmt { kind: "jam", link_ext: "gdjam", office_ext: "", office_mime: "", odf_ext: "", odf_mime: "" },
+    GdocFmt { kind: "site", link_ext: "gdsite", office_ext: "", office_mime: "", odf_ext: "", odf_mime: "" },
+    GdocFmt { kind: "shortcut", link_ext: "gdlink", office_ext: "", office_mime: "", odf_ext: "", odf_mime: "" }
+  ]
+
+def gdoc_is_link_name name:String -> bool
+  for f in gdoc_formats
+    if name.ends_with ".${f.link_ext}"
+      return true
+  false
+
+def gdoc_local_ext mime:String export_opt:String -> String
+  pfx = gdoc_ga_prefix
+  if not (mime.starts_with pfx)
+    return ""
+  kind = mime[pfx.length:]
+  opt = export_opt.to_ascii_lower
+  for f in gdoc_formats
+    if f.kind == kind
+      if opt == "ms_office" and not f.office_ext.is_empty
+        return f.office_ext
+      if opt == "open_document" and not f.odf_ext.is_empty
+        return f.odf_ext
+      return f.link_ext
+  "gdlink"
+
+def gdoc_local_name name:String mime:String export_opt:String -> String
+  ext = gdoc_local_ext mime export_opt
+  if ext.is_empty
+    return name
+  sfx = ".${ext}"
+  if name.ends_with sfx
+    return name
+  "${name}${sfx}"
+
+def gdoc_web_url id:String mime:String web_link:String -> String
+  if not web_link.is_empty
+    return web_link
+  pfx = gdoc_ga_prefix
+  mut kind = ""
+  if mime.starts_with pfx
+    kind = mime[pfx.length:]
+  if kind == "document"
+    return "https://docs.google.com/document/d/${id}/edit"
+  if kind == "spreadsheet"
+    return "https://docs.google.com/spreadsheets/d/${id}/edit"
+  if kind == "presentation"
+    return "https://docs.google.com/presentation/d/${id}/edit"
+  if kind == "folder"
+    return "https://drive.google.com/drive/folders/${id}"
+  "https://drive.google.com/open?id=${id}"
+
+def gdoc_read_link path:String -> Option[GdocLinkFile]
+  raw = (fs.read_text path) ?? ""
+  if raw.is_empty or raw.length > 65536
+    return None
+  url = core_json_util.j_str_field raw "url" ""
+  fid = core_json_util.j_str_field raw "file_id" ""
+  email = core_json_util.j_str_field raw "account_email" ""
+  if url.is_empty and fid.is_empty
+    return None
+  Some (GdocLinkFile { url, file_id: fid, account_email: email })

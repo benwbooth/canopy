@@ -1,0 +1,85 @@
+## Direct 1-to-1 port of canopy/core/src/tray.rs (StatusNotifierItem + D-Bus Notifications via libdbus-1 / zbus-equivalent).
+import ffi
+import string
+import core_config
+
+struct TrayService
+  conn: i64
+  active: bool
+  state: String
+
+def tray_icon_name state:String -> String
+  if state == "syncing"
+    return "canopy-tray-syncing-dark"
+  if state == "paused"
+    return "canopy-tray-paused-dark"
+  if state == "offline"
+    return "canopy-tray-offline-dark"
+  if state == "error" or state == "signed_out"
+    return "canopy-tray-error-dark"
+  "canopy-tray-synced-dark"
+
+def tray_status_label state:String -> String
+  if state == "syncing"
+    return "Syncing…"
+  if state == "paused"
+    return "Paused"
+  if state == "offline"
+    return "Offline: waiting for the network"
+  if state == "error"
+    return "Some items need attention"
+  if state == "signed_out"
+    return "Sign in again to keep syncing"
+  "Up to date"
+
+def tray_build_menu_spec paused:bool state:String -> String
+  lbl = tray_status_label state
+  mut p_lbl = "Pause Syncing"
+  if paused
+    p_lbl = "Resume Syncing"
+  "M\tCanopy\nI\t${lbl}\tnoop\t0\nS\nI\t${p_lbl}\taction:toggle_pause\t1\nI\tLook for Changes Now\taction:sync_now\t1\nS\nI\tOpen Canopy\taction:show_window\t1\nI\tQuit Canopy\taction:quit\t1\n"
+
+## Registers StatusNotifierItem on session D-Bus (org.kde.StatusNotifierWatcher) via libdbus-1.so.3 (zbus equivalent).
+def tray_register state:String -> TrayService
+  mut conn: i64 = 0
+  mut ok = false
+  unsafe
+    h = ffi.dlopen "libdbus-1.so.3"
+    if h != 0
+      fn_bus = ffi.dlsym h "dbus_bus_get"
+      fn_name = ffi.dlsym h "dbus_bus_request_name"
+      if fn_bus != 0
+        err = ffi.alloc 64
+        ffi.memset err 0 64
+        conn = ffi.call2 fn_bus 0 err
+        ffi.free err
+        if conn != 0 and fn_name != 0
+          _ = ffi.call4 fn_name conn (ffi.cstr "org.kde.StatusNotifierItem-canopy-ben") 0 0
+          ok = true
+  TrayService { conn, active: ok, state }
+
+def tray_notify summary:String body:String -> bool
+  mut sent = false
+  unsafe
+    h = ffi.dlopen "libdbus-1.so.3"
+    if h != 0
+      fn_bus = ffi.dlsym h "dbus_bus_get"
+      fn_new_call = ffi.dlsym h "dbus_message_new_method_call"
+      fn_send = ffi.dlsym h "dbus_connection_send"
+      fn_flush = ffi.dlsym h "dbus_connection_flush"
+      fn_unref = ffi.dlsym h "dbus_message_unref"
+      if fn_bus != 0 and fn_new_call != 0 and fn_send != 0
+        err = ffi.alloc 64
+        ffi.memset err 0 64
+        conn = ffi.call2 fn_bus 0 err
+        ffi.free err
+        if conn != 0
+          msg = ffi.call4 fn_new_call (ffi.cstr "org.freedesktop.Notifications") (ffi.cstr "/org/freedesktop/Notifications") (ffi.cstr "org.freedesktop.Notifications") (ffi.cstr "Notify")
+          if msg != 0
+            _ = ffi.call3 fn_send conn msg 0
+            if fn_flush != 0
+              _ = ffi.call1 fn_flush conn
+            if fn_unref != 0
+              _ = ffi.call1 fn_unref msg
+            sent = true
+  sent

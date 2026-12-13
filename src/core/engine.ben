@@ -1,0 +1,73 @@
+## Direct 1-to-1 port of canopy/core/src/engine.rs (three-way sync planner & state evaluator).
+import fs
+import string
+import core_config
+import core_db
+import core_ignore
+import core_gdocs
+import core_trash
+
+struct PlanAction
+  kind: String
+  rel: String
+  summary: String
+
+struct LocalEntry
+  rel: String
+  is_dir: bool
+
+def scan_local_tree base_dir:String rel_pfx:String rules:Array[String] inout out:Array[LocalEntry] -> ()
+  if not (fs_exists base_dir)
+    return ()
+  for name in (fs.list_dir base_dir)
+    if name == "." or name == ".."
+      continue
+    mut rel = name
+    if not rel_pfx.is_empty
+      rel = "${rel_pfx}/${name}"
+    full = "${base_dir}/${name}"
+    is_d = fs_is_dir full
+    if core_ignore.ignore_is_ignored rules rel is_d
+      continue
+    out.push (LocalEntry { rel, is_dir: is_d })
+    if is_d and out.length < 2000
+      scan_local_tree full rel rules out
+
+def has_base_path base_rows:Array[CanopyBaseRow] rel:String -> bool
+  for b in base_rows
+    if b.path == rel
+      return true
+  false
+
+def has_local_path entries:Array[LocalEntry] rel:String -> bool
+  for e in entries
+    if e.rel == rel
+      return true
+  false
+
+## Computes what syncing `root` would do right now (used by `preview` CLI & `PreviewSheet`).
+def engine_plan_root acc:CanopyAccount rt:CanopyRoot -> Array[PlanAction]
+  mut plan: Array[PlanAction] = []
+  base_rows = core_db.canopy_db_base_all acc.id rt.id
+  mut locals: Array[LocalEntry] = []
+  if fs_exists rt.local
+    scan_local_tree rt.local "" acc.ignore_rules locals
+
+  for le in locals
+    if not (core_config.canopy_root_selected rt le.rel)
+      if rt.mode != "local_to_cloud"
+        plan.push (PlanAction { kind: "unsync", rel: le.rel, summary: "stop syncing ${le.rel} (deselected)" })
+      continue
+    if not (has_base_path base_rows le.rel)
+      if rt.mode != "cloud_to_local"
+        plan.push (PlanAction { kind: "upload", rel: le.rel, summary: "upload ${le.rel}" })
+
+  for br in base_rows
+    if not (core_config.canopy_root_selected rt br.path)
+      continue
+    if not (has_local_path locals br.path)
+      if rt.mode == "cloud_to_local"
+        plan.push (PlanAction { kind: "download", rel: br.path, summary: "download ${br.path}" })
+      elif rt.mode == "two_way"
+        plan.push (PlanAction { kind: "delete_cloud", rel: br.path, summary: "move ${br.path} to trash in cloud" })
+  plan

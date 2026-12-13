@@ -1,0 +1,71 @@
+## Auto-ported from mirror.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+## Keeping the database's copy of the cloud's metadata current: a full
+## listing the first time, then the changes feed from the stored token.
+# use crate::cloud::{Change,Cloud}
+# use crate::db::Db
+# use anyhow::Result
+## What changed in the cloud since the last refresh (item ids).
+# rs:mirror.rs:10
+struct Refresh
+  changed: Array[String]
+  removed: Array[String]
+  full: bool
+
+def Refresh_default -> Refresh
+  Refresh
+    changed: []
+    removed: []
+    full: false
+
+# --- impl Refresh (rs:mirror.rs:16) ---
+# rs:mirror.rs:17
+def Refresh_is_empty self:Refresh -> bool
+  (self.changed.is_empty and self.removed.is_empty) and not self.full
+
+## `drive`: None for the user's own corpus, or a shared drive's id.
+# rs:mirror.rs:23
+def refresh cloud:Cloud db:Db drive:Option[String] -> Result[Refresh]
+  mut key = drive ?? ""
+  mut out = Refresh_default
+  _opt0 = db.token key?
+  if _opt0.is_none
+    mut start = cloud.start_token drive?
+    mut items = cloud.list_all drive?
+    if drive.is_none
+      db.clear_items?
+    db.put_items items?
+    db.set_token key start?
+    out.full = true
+    return Ok out
+  mut token = _opt0.unwrap
+  while true
+    mut page = cloud.changes drive token?
+    mut put = []
+    for c in page.changes
+      _m1 = c
+      match _m1
+        Change.Item(it) ->
+          out.changed.push it.id
+          put.push it
+        Change.Removed(id) -> out.removed.push id
+    db.put_items put?
+    db.remove_items out.removed?
+    _if2 = page.new_start
+    if _if2.is_some
+      mut n = _if2.unwrap
+      db.set_token key n?
+      break
+    _m3 = page.next
+    match _m3
+      Some ->
+        mut n = _m3.unwrap
+        token = n
+      None -> break
+  Ok out
+

@@ -1,0 +1,261 @@
+## Auto-ported from config.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+## Settings (app-wide and per account) and sync roots, as JSON files in
+## ~/.config/canopy. Edited through the window or `canopy config`; nobody
+## has to touch the files.
+# use crate::paths
+# use anyhow::Result
+# use serde::{Deserialize,Serialize}
+# use std::collections::BTreeMap
+# use std::path::PathBuf
+# rs:config.rs:13
+enum Mode
+  TwoWay
+  CloudToLocal
+  LocalToCloud
+
+# rs:config.rs:26
+enum ExportOption
+  Link
+  MsOffice
+  OpenDocument
+
+## What to do in each kind of conflict (Insync's four cases).
+# rs:config.rs:37
+enum Resolution
+  KeepBoth
+  Ask
+  KeepLocal
+  KeepCloud
+
+# rs:config.rs:50
+struct ConflictPolicy
+  edit_edit: Resolution
+  local_edit_cloud_delete: Resolution
+  local_delete_cloud_edit: Resolution
+
+# rs:config.rs:60
+enum RootKind
+  MyDrive
+  SharedWithMe
+  SharedDrive
+  Custom
+
+## A cloud folder kept in step with a local folder.
+# rs:config.rs:72
+struct Root
+  id: String
+  kind: RootKind
+  local: Path
+  cloud_id: String
+  drive_id: Option[String]
+  name: String
+  mode: Mode
+  selection: Map[String, bool]
+  paused: bool
+
+def Root_default -> Root
+  Root
+    id: ""
+    local: ""
+    cloud_id: ""
+    drive_id: None
+    name: ""
+    paused: false
+
+# --- impl Root (rs:config.rs:89) ---
+# rs:config.rs:91
+def Root_selected self:Root rel:String -> bool
+  mut p = rel
+  while true
+    _if0 = self.selection.get p
+    if _if0.is_some
+      mut v = _if0.unwrap
+      return v
+    if p.is_empty
+      return true
+    p = match_expr (p.rs_compat.str_rfind "/")
+
+# rs:config.rs:109
+def Root_selected_below self:Root rel:String -> bool
+  if self.selected rel
+    return true
+  mut prefix = "$rel/"
+  self.selection.any (fn (k, v) = v and (rel.is_empty or k.starts_with prefix))
+
+# rs:config.rs:120
+struct Account
+  id: String
+  email: String
+  name: String
+  photo: Option[String]
+  base: Path
+  roots: Array[Root]
+  export: ExportOption
+  conflicts: ConflictPolicy
+  ignore_rules: Array[String]
+  paused: bool
+  sync_shared_with_me: bool
+  sync_shared_drives: bool
+  hearth_id: Option[String]
+  rclone: Option[String]
+
+def Account_default -> Account
+  Account
+    id: ""
+    email: ""
+    name: ""
+    photo: None
+    base: ""
+    roots: []
+    ignore_rules: []
+    paused: false
+    sync_shared_with_me: false
+    sync_shared_drives: false
+    hearth_id: None
+    rclone: None
+
+# rs:config.rs:146
+struct Proxy
+  mode: String
+  url: String
+
+def Proxy_default -> Proxy
+  Proxy
+    mode: ""
+    url: ""
+
+# --- impl Proxy (rs:config.rs:153) ---
+# rs:config.rs:154
+def Proxy_default -> Proxy
+  Proxy { mode: "system", url: "" }
+
+# rs:config.rs:161
+struct Settings
+  paused: bool
+  notifications: bool
+  symlink_warnings: bool
+  sync_offline_deletions: bool
+  upload_limit: i64
+  download_limit: i64
+  transfers: i64
+  proxy: Proxy
+  client_id: String
+  client_secret: String
+  poll_seconds: i64
+  appearance: String
+  start_at_login: bool
+
+def Settings_default -> Settings
+  Settings
+    paused: false
+    notifications: false
+    symlink_warnings: false
+    sync_offline_deletions: false
+    upload_limit: 0
+    download_limit: 0
+    transfers: 0
+    client_id: ""
+    client_secret: ""
+    poll_seconds: 0
+    appearance: ""
+    start_at_login: false
+
+# --- impl Settings (rs:config.rs:184) ---
+# rs:config.rs:185
+def Settings_default -> Settings
+  Settings
+    paused: false
+    notifications: true
+    symlink_warnings: true
+    sync_offline_deletions: true
+    upload_limit: 0
+    download_limit: 0
+    transfers: 4
+    proxy: Proxy_default
+    client_id: ""
+    client_secret: ""
+    poll_seconds: 20
+    appearance: "auto"
+    start_at_login: true
+
+# rs:config.rs:204
+def load name:String -> T
+  mut p = paths_config_dir.join name
+  _m1 = read_to_string p
+  match _m1
+    Ok ->
+      mut t = _m1.unwrap
+      (serde_json_from_str t).unwrap_or_else fn (e)
+      print "canopy: ${p.display} is damaged ($e); using defaults"
+      T_default
+    Err -> T_default
+
+## Write atomically (a crash never leaves half a file).
+# rs:config.rs:216
+def save_json path:Path v:T -> Result[i64]
+  _if2 = path.parent
+  if _if2.is_some
+    mut d = _if2.unwrap
+    create_dir_all d?
+  mut tmp = path.with_extension "json.tmp"
+  write tmp (serde_json_to_vec_pretty v?)?
+  rename tmp path?
+  Ok 
+
+# --- impl Settings (rs:config.rs:226) ---
+# rs:config.rs:227
+def Settings_load -> Settings
+  mut s: Settings = load "settings.json"
+  if s.client_id.is_empty
+    _if3 = var "CANOPY_CLIENT_ID"
+    if _if3.is_some
+      mut id = _if3.unwrap
+      s.client_id = id
+      s.client_secret = (var "CANOPY_CLIENT_SECRET").unwrap_or_default
+  s
+
+# rs:config.rs:238
+def Settings_save self:Settings -> Result[i64]
+  save_json (paths_config_dir.join "settings.json") self
+
+# rs:config.rs:245
+struct Accounts
+  accounts: Array[Account]
+
+def Accounts_default -> Accounts
+  Accounts
+    accounts: []
+
+# --- impl Accounts (rs:config.rs:249) ---
+# rs:config.rs:250
+def Accounts_load -> Accounts
+  load "accounts.json"
+
+# rs:config.rs:253
+def Accounts_save self:Accounts -> Result[i64]
+  save_json (paths_config_dir.join "accounts.json") self
+
+# --- mod tests (rs:config.rs:259) ---
+# use super::*
+# rs:config.rs:263
+def selection_nearest_rule_wins -> i64
+  mut r = Root_default
+  assert_macro (r.selected "a/b")
+  r.selection.insert "" false
+  r.selection.insert "Photos" true
+  r.selection.insert "Photos/Raw" false
+  assert_macro (not (r.selected "Docs/x"))
+  assert_macro (r.selected "Photos")
+  assert_macro (r.selected "Photos/2024/a.jpg")
+  assert_macro (not (r.selected "Photos/Raw/a.cr2"))
+  assert_macro (r.selected_below "")
+  assert_macro (not (r.selected_below "Docs"))
+  r.selection.insert "Docs/Keep" true
+  assert_macro (r.selected_below "Docs")
+

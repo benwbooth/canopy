@@ -1,0 +1,45 @@
+## Auto-ported from lib.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+## canopy-core: an open-source Google Drive sync engine for Linux.
+## 
+## The design follows what Insync does (see DESIGN.md):
+## - `mirror`: a local copy of the cloud's metadata, kept current with the
+## Drive changes feed (one token per drive).
+## - `db`: the last state both sides agreed on ("base"), per root.
+## - `engine`: compares local, cloud and base three ways for each path and
+## plans uploads, downloads, moves, deletions and conflicts.
+## - `cloud`: the operations the engine needs, as a trait (`drive` is
+## Google's REST API; `rclone` any of rclone's services; `fake` is an
+## in-memory Drive for tests).
+## 
+## The daemon (`canopyd`) runs one engine per sync root, watches the disk
+## with inotify, polls the changes feed, serves a unix socket (the window,
+## the `canopy` command and grove's badges talk to it) and shows the tray
+## icon.
+# mod api
+# mod auth
+# mod cloud
+# mod config
+# mod daemon
+# mod desktop
+# mod db
+# mod drive
+# mod engine
+# mod fake
+# mod gdocs
+# mod handlers
+# mod hearth
+# mod ignore
+# mod local
+# mod mirror
+# mod paths
+# mod rclone
+# mod throttle
+# mod tray
+# mod trash
+# mod watch

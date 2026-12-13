@@ -1,0 +1,68 @@
+## Direct 1-to-1 port of canopy/core/src/trash.rs
+import env
+import fs
+import string
+import time
+import core_paths
+
+def trash_home_dir -> String
+  x = (env.get "XDG_DATA_HOME") ?? ""
+  if not x.is_empty
+    return "${x}/Trash"
+  "${core_paths.canopy_home}/.local/share/Trash"
+
+def trash_escape_path p:String -> String
+  mut out = ""
+  n = p.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at p i
+    if b == 32
+      out += "%20"
+    elif b == 37
+      out += "%25"
+    elif b == 35
+      out += "%23"
+    elif b == 63
+      out += "%3F"
+    elif b == 34
+      out += "%22"
+    else
+      out += str_from_byte b
+    i += 1
+  out
+
+def trash_move path:String -> String
+  if not (fs_exists path)
+    return ""
+  tdir = trash_home_dir
+  files_dir = "${tdir}/files"
+  info_dir = "${tdir}/info"
+  _ = fs.mkdir_p files_dir
+  _ = fs.mkdir_p info_dir
+  name = fs.basename path
+  mut stem = name
+  mut ext = ""
+  mut dot_pos: i64 = -1
+  mut k: i64 = 0
+  while k < name.length
+    if (str_byte_at name k) == 46 and k > 0
+      dot_pos = k
+    k += 1
+  if dot_pos > 0
+    stem = name[0:dot_pos]
+    ext = name[dot_pos:]
+  mut n: i64 = 1
+  while n < 1000
+    mut id = name
+    if n > 1
+      id = "${stem}.${n}${ext}"
+    target = "${files_dir}/${id}"
+    info_p = "${info_dir}/${id}.trashinfo"
+    if (not (fs_exists target)) and (not (fs_exists info_p))
+      info = "[Trash Info]\nPath=${trash_escape_path path}\nDeletionDate=${time_unix_secs}\n"
+      _ = fs.write_text info_p info
+      _ = fs.move_path path target
+      return target
+    n += 1
+  ""

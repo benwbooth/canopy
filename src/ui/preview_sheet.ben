@@ -1,0 +1,55 @@
+## Direct 1-to-1 port of canopy/qml/PreviewSheet.qml
+import ui
+import controller
+import ui_theme
+
+def qml_canopy_preview inout t:UiTree ctl:CanopyController th:CanopyTheme -> i64
+  bd = ui.ui_sheet_backdrop t
+  ui.ui_set_action t bd "sheet:close"
+
+  card = ui.ui_card t 20 12 0 0 14
+  ui.ui_set_bg t card (Color { r: 30, g: 32, b: 38, a: 235 })
+  ui.ui_set_border t card (Color { r: 255, g: 255, b: 255, a: 42 })
+  mut card_n = t.nodes[card]
+  card_n.fixed_w = 600
+  card_n.fixed_h = 420
+  t.nodes.set card card_n
+
+  hdr = ui.ui_row t 10 0 28 0
+  tl = ui.ui_label t "What Syncing Would Do" 0 24 1
+  ui.ui_set_font t tl 17 true
+  ui.ui_set_fg t tl th.fg
+  xb = ui.ui_add_node t "button" "@icon:window-close-symbolic|window-close" fixed_w=28 fixed_h=28 flex=0 padding=6 spacing=0 radius=14
+  ui.ui_set_fg t xb th.fg
+  ui.ui_set_bg t xb th.field_bg
+  ui.ui_set_action t xb "sheet:close"
+  ui.ui_append t hdr tl
+  ui.ui_append t hdr xb
+  ui.ui_append t card hdr
+
+  sub = ui.ui_label t "Nothing has been changed yet." 0 18 0
+  ui.ui_set_font t sub 12 false
+  ui.ui_set_fg t sub th.fg_muted
+  ui.ui_append t card sub
+
+  sv = ui.ui_scroll t 0 4 4 1
+  for ln in ctl.preview_lines
+    pl = ui.ui_label t ln 0 18 0
+    ui.ui_set_font t pl 12 false
+    ui.ui_set_fg t pl th.fg
+    ui.ui_append t sv pl
+  if ctl.preview_lines.length == 0
+    el = ui.ui_label t "Everything is up to date." 0 22 0
+    ui.ui_set_fg t el th.fg_muted
+    ui.ui_append t sv el
+  ui.ui_append t card sv
+
+  ftr = ui.ui_row t 8 0 34 0
+  ui.ui_append t ftr (ui.ui_spacer t 1)
+  db = ui.ui_pill_button t "Done" 88 32 true true "sheet:close"
+  ui.ui_set_radius t db 8
+  ui.ui_append t ftr db
+  ui.ui_append t card ftr
+
+  ui.ui_append t bd card
+  bd

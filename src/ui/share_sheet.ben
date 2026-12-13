@@ -1,0 +1,90 @@
+## Direct 1-to-1 port of canopy/qml/ShareSheet.qml
+import fs
+import ui
+import controller
+import ui_theme
+
+def share_role_btn inout t:UiTree label:String val:String cur:String th:CanopyTheme w:i64=88 -> i64
+  b = ui.ui_pill_button t label w 24 (val == cur) true "share_role:${val}"
+  ui.ui_set_radius t b 12
+  if val == cur
+    ui.ui_set_bg t b (ui.color_rgb 82 84 90)
+    ui.ui_set_fg t b th.fg
+  else
+    ui.ui_set_bg t b ui.color_none
+    ui.ui_set_fg t b th.fg_muted
+  b
+
+def qml_canopy_share inout t:UiTree ctl:CanopyController th:CanopyTheme -> i64
+  bd = ui.ui_sheet_backdrop t
+  ui.ui_set_action t bd "sheet:close"
+
+  card = ui.ui_card t 20 12 0 0 14
+  ui.ui_set_bg t card (Color { r: 30, g: 32, b: 38, a: 235 })
+  ui.ui_set_border t card (Color { r: 255, g: 255, b: 255, a: 42 })
+  mut card_n = t.nodes[card]
+  card_n.fixed_w = 540
+  card_n.fixed_h = 410
+  t.nodes.set card card_n
+
+  mut title = "Share"
+  if not ctl.share_path.is_empty
+    title = "Share “${fs.basename ctl.share_path}”"
+
+  hdr = ui.ui_row t 10 0 28 0
+  tl = ui.ui_label t title 0 24 1
+  ui.ui_set_font t tl 17 true
+  ui.ui_set_fg t tl th.fg
+  xb = ui.ui_add_node t "button" "@icon:window-close-symbolic|window-close" fixed_w=28 fixed_h=28 flex=0 padding=6 spacing=0 radius=14
+  ui.ui_set_fg t xb th.fg
+  ui.ui_set_bg t xb th.field_bg
+  ui.ui_set_action t xb "sheet:close"
+  ui.ui_append t hdr tl
+  ui.ui_append t hdr xb
+  ui.ui_append t card hdr
+
+  lrow = ui.ui_row t 8 0 36 0
+  lf = ui.ui_textfield t "https://drive.google.com/open?id=canopy" "" false ""
+  mut lf_n = t.nodes[lf]
+  lf_n.flex = 1
+  t.nodes.set lf lf_n
+  cp = ui.ui_pill_button t "Copy Link" 96 32 false true "share:copy"
+  ui.ui_set_bg t cp th.field_bg
+  ui.ui_set_radius t cp 8
+  ui.ui_append t lrow lf
+  ui.ui_append t lrow cp
+  ui.ui_append t card lrow
+
+  ui.ui_append t card (ui.ui_checkbox t "Anyone with the link can view" ctl.share_anyone "share:toggle_anyone")
+
+  al = ui.ui_label t "Add people" 0 20 0
+  ui.ui_set_font t al 13 true
+  ui.ui_set_fg t al th.fg
+  ui.ui_append t card al
+  ef = ui.ui_textfield t ctl.share_email "name@example.com" (ctl.focused_field == "share_email") "focus:share_email"
+  ui.ui_append t card ef
+
+  rrow = ui.ui_row t 10 0 32 0
+  rseg = ui.ui_row t 2 3 30 0
+  ui.ui_set_bg t rseg th.bg
+  ui.ui_set_radius t rseg 15
+  ui.ui_append t rseg (share_role_btn t "Viewer" "reader" ctl.share_role th 82)
+  ui.ui_append t rseg (share_role_btn t "Commenter" "commenter" ctl.share_role th 106)
+  ui.ui_append t rseg (share_role_btn t "Editor" "writer" ctl.share_role th 82)
+  ui.ui_append t rrow rseg
+  ui.ui_append t rrow (ui.ui_spacer t 1)
+  shb = ui.ui_pill_button t "Share" 84 30 true true "share:add_person"
+  ui.ui_set_radius t shb 8
+  ui.ui_append t rrow shb
+  ui.ui_append t card rrow
+
+  ui.ui_append t card (ui.ui_spacer t 1)
+  ftr = ui.ui_row t 8 0 34 0
+  ui.ui_append t ftr (ui.ui_spacer t 1)
+  db = ui.ui_pill_button t "Done" 88 32 true true "sheet:close"
+  ui.ui_set_radius t db 8
+  ui.ui_append t ftr db
+  ui.ui_append t card ftr
+
+  ui.ui_append t bd card
+  bd

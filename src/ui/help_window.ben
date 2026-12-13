@@ -1,0 +1,117 @@
+## Direct 1-to-1 port of canopy/qml/HelpWindow.qml & Help.qml
+import ui
+import controller
+import ui_theme
+
+def help_seg_btn inout t:UiTree label:String idx:i64 active:i64 th:CanopyTheme -> i64
+  b = ui.ui_pill_button t label 150 26 (idx == active) true "help_tab:${idx}"
+  ui.ui_set_radius t b 13
+  if idx == active
+    ui.ui_set_bg t b (ui.color_rgb 82 84 90)
+    ui.ui_set_fg t b th.fg
+  else
+    ui.ui_set_bg t b ui.color_none
+    ui.ui_set_fg t b th.fg_muted
+  b
+
+def help_topic_btn inout t:UiTree label:String idx:i64 active:i64 th:CanopyTheme -> i64
+  b = ui.ui_pill_button t label 190 28 (idx == active) true "help_topic:${idx}"
+  ui.ui_set_radius t b 7
+  ui.ui_set_align t b 0
+  if idx == active
+    ui.ui_set_bg t b th.accent
+    ui.ui_set_fg t b (ui.color_rgb 255 255 255)
+  else
+    ui.ui_set_bg t b ui.color_none
+    ui.ui_set_fg t b th.fg
+  b
+
+def qml_canopy_help inout t:UiTree ctl:CanopyController th:CanopyTheme -> i64
+  bd = ui.ui_sheet_backdrop t
+  ui.ui_set_action t bd "sheet:close"
+
+  card = ui.ui_card t 20 12 0 0 14
+  ui.ui_set_bg t card (Color { r: 30, g: 32, b: 38, a: 235 })
+  ui.ui_set_border t card (Color { r: 255, g: 255, b: 255, a: 42 })
+  mut card_n = t.nodes[card]
+  card_n.fixed_w = 700
+  card_n.fixed_h = 460
+  t.nodes.set card card_n
+
+  hdr = ui.ui_row t 10 0 28 0
+  tl = ui.ui_label t "Canopy Help" 0 24 1
+  ui.ui_set_font t tl 17 true
+  ui.ui_set_fg t tl th.fg
+  xb = ui.ui_add_node t "button" "@icon:window-close-symbolic|window-close" fixed_w=28 fixed_h=28 flex=0 padding=6 spacing=0 radius=14
+  ui.ui_set_fg t xb th.fg
+  ui.ui_set_bg t xb th.field_bg
+  ui.ui_set_action t xb "sheet:close"
+  ui.ui_append t hdr tl
+  ui.ui_append t hdr xb
+  ui.ui_append t card hdr
+
+  seg = ui.ui_row t 2 3 32 0
+  ui.ui_set_bg t seg th.bg
+  ui.ui_set_radius t seg 16
+  ui.ui_append t seg (help_seg_btn t "Help" 0 ctl.help_tab th)
+  ui.ui_append t seg (help_seg_btn t "Keyboard Shortcuts" 1 ctl.help_tab th)
+  ui.ui_append t card seg
+
+  body = ui.ui_row t 12 0 0 1
+  if ctl.help_tab == 0
+    lp = ui.ui_column t 4 8 205 0
+    ui.ui_set_bg t lp th.bg
+    ui.ui_set_radius t lp 10
+    ui.ui_append t lp (help_topic_btn t "How Canopy Syncs" 0 ctl.help_topic th)
+    ui.ui_append t lp (help_topic_btn t "Selective Sync" 1 ctl.help_topic th)
+    ui.ui_append t lp (help_topic_btn t "Google Docs & Export" 2 ctl.help_topic th)
+    ui.ui_append t lp (help_topic_btn t "Conflicts & Trash" 3 ctl.help_topic th)
+    ui.ui_append t lp (help_topic_btn t "Command Line (canopy)" 4 ctl.help_topic th)
+    ui.ui_append t body lp
+
+    rp = ui.ui_column t 8 10 0 1
+    mut h_title = "How Canopy Syncs"
+    mut h_body = "Canopy keeps ~/Canopy in sync with Google Drive and rclone remotes via canopyd, an SQLite state database, and Linux inotify watches."
+    if ctl.help_topic == 1
+      h_title = "Selective Sync"
+      h_body = "Untick any folder in My Drive to keep it only in Google Drive. Existing local copies move safely to the freedesktop Trash."
+    elif ctl.help_topic == 2
+      h_title = "Google Docs & Export"
+      h_body = "Choose Link files (.gddoc, .gdsheet, .gdslides), Microsoft Office (.docx, .xlsx, .pptx), or OpenDocument (.odt, .ods, .odp) in Account Settings."
+    elif ctl.help_topic == 3
+      h_title = "Conflicts & Trash"
+      h_body = "When a file changes in two places, Canopy either keeps both versions or asks you under Conflicts. Deleted files move to your system Trash."
+    elif ctl.help_topic == 4
+      h_title = "Command Line (canopy)"
+      h_body = "Run `canopy status`, `canopy preview`, `canopy pause`, `canopy resume`, `canopy activity`, `canopy selective-sync`, or `canopy add-folder`."
+    ht = ui.ui_label t h_title 0 24 0
+    ui.ui_set_font t ht 16 true
+    ui.ui_set_fg t ht th.fg
+    hb = ui.ui_wrap_label t h_body 0 0
+    ui.ui_set_font t hb 13 false
+    ui.ui_set_fg t hb th.fg_muted
+    ui.ui_append t rp ht
+    ui.ui_append t rp hb
+    ui.ui_append t body rp
+  else
+    sc = ui.ui_column t 6 8 0 1
+    ui.ui_append t sc (ui.ui_label t "Ctrl+1..5  Switch views (Activity, Attention, Conflicts, Drive, Folders)" 0 22 0)
+    ui.ui_append t sc (ui.ui_label t "Ctrl+F     Focus search" 0 22 0)
+    ui.ui_append t sc (ui.ui_label t "Ctrl+P     Pause or Resume syncing" 0 22 0)
+    ui.ui_append t sc (ui.ui_label t "Ctrl+R     Look for changes now" 0 22 0)
+    ui.ui_append t sc (ui.ui_label t "Ctrl+,     Open Settings" 0 22 0)
+    ui.ui_append t sc (ui.ui_label t "Ctrl+\\     Toggle sidebar" 0 22 0)
+    ui.ui_append t sc (ui.ui_label t "Ctrl+Q     Quit Canopy" 0 22 0)
+    ui.ui_append t body sc
+
+  ui.ui_append t card body
+
+  ftr = ui.ui_row t 8 0 34 0
+  ui.ui_append t ftr (ui.ui_spacer t 1)
+  db = ui.ui_pill_button t "Done" 88 32 true true "sheet:close"
+  ui.ui_set_radius t db 8
+  ui.ui_append t ftr db
+  ui.ui_append t card ftr
+
+  ui.ui_append t bd card
+  bd

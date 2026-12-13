@@ -1,0 +1,102 @@
+## Auto-ported from trash.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+import libc
+
+## Moving local files to the freedesktop.org Trash (the home trash, or
+## $topdir/.Trash-$uid on other disks), as grove does, so a file deleted
+## in the cloud can be got back from any file manager's Trash.
+# use std::fs::OpenOptions
+# use std::io::Write
+# use std::os::unix::fs::{MetadataExt,PermissionsExt}
+# use std::path::{Path,PathBuf}
+# rs:trash.rs:10
+def uid -> i64
+  libc.getuid
+
+# rs:trash.rs:14
+def home_trash -> Path
+  ((((var_os "XDG_DATA_HOME") |> filter (fn (v) = not v.is_empty)) |> map Path).unwrap_or_else (fn () = crate_paths_home.join ".local/share")).join "Trash"
+
+# rs:trash.rs:18
+def mount_top path:Path -> Path
+  mut dev = match_expr (symlink_metadata path)
+  mut cur = path.to_path_buf
+  while true
+    _wl0 = cur.parent
+    if _wl0.is_none
+      break
+    mut parent = _wl0.unwrap
+    _m1 = metadata parent
+    match _m1
+      Ok ->
+        mut m = _m1.unwrap
+        if m.dev == dev
+          cur = parent.to_path_buf
+      _ -> break
+  cur
+
+## (trash dir, top the Path= is relative to).
+# rs:trash.rs:34
+def trash_for path:Path -> Result[Tuple[Path, Option[Path]]]
+  mut home = home_trash
+  create_dir_all (home.join "files")
+  create_dir_all (home.join "info")
+  mut home_dev = ((metadata home) |> map (fn (m) = m.dev)).ok
+  if home_dev == Some (symlink_metadata path?).dev
+    return Ok [home, None]
+  mut top = mount_top path
+  mut shared = top.join ".Trash"
+  _if2 = symlink_metadata shared
+  if _if2.is_some
+    mut m = _if2.unwrap
+    if (m.is_dir and not m.file_type.is_symlink) and ((m.mode & 0o1000) != 0)
+      mut d = shared.join uid
+      if (create_dir_all (d.join "files")).is_some and (create_dir_all (d.join "info")).is_some
+        set_permissions d (from_mode 0o700)
+        return Ok [d, Some top]
+  mut own = top.join ".Trash-$uid"
+  create_dir_all (own.join "files")?
+  create_dir_all (own.join "info")?
+  set_permissions own (from_mode 0o700)
+  Ok [own, Some top]
+
+# rs:trash.rs:60
+def escape_path p:Path -> String
+  # rs:trash.rs:62
+  SET = (((((((((CONTROLS.add " ").add "%").add "#").add "?").add "\"").add "<").add ">").add "`").add "{").add "}"
+  utf8_percent_encode p.to_string_lossy SET
+
+## Move `path` to the trash: the real one, or `dir` (tests).
+# rs:trash.rs:67
+def trash path:Path dir:Option[Path] -> Result[Path, String]
+  _tup3 = match_expr dir
+  mut dir = _tup3[0]
+  mut top = _tup3[1]
+  mut name = (path.file_name |> map (fn (n) = n.to_string_lossy.into_owned)).unwrap_or_else (fn () = "item")
+  mut rel = match_expr top
+  mut info = "[Trash Info]\nPath=${escape_path rel}\nDeletionDate=" + (chrono_Local_now.format "%Y-%m-%dT%H:%M:%S") + "\n"
+  _tup4 = match_expr (name.rs_compat.str_rfind ".")
+  mut stem = _tup4[0]
+  mut ext = _tup4[1]
+  for n in 1..10000
+    mut id = rs_compat.if_else (n == 1) name "$stem.$n$ext"
+    mut info_path = (dir.join "info").join "$id.trashinfo"
+    mut f = match_expr (((OpenOptions_new.write true).create_new true).open info_path)
+    mut target = (dir.join "files").join id
+    if target.symlink_metadata.is_some
+      remove_file info_path
+      continue
+    mut done = (f.write_all info).and_then (fn (_) = rename path target)
+    match done
+      Err e ->
+        remove_file info_path
+        return Err "${path.display}: $e"
+      _ -> 0
+    remove_file (dir.join "directorysizes")
+    return Ok target
+  Err "no free name in the Trash for $name"
+

@@ -1,0 +1,198 @@
+## Auto-ported from ShareSheet.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Controls . Basic
+# qml:ShareSheet.qml:6 (Sheet)
+ui.Sheet
+  id = sh
+  mut win: Any = None
+  mut target: Any = ({ }
+  mut item: Any = null
+  mut perms: Any = []
+  mut busy: bool = false
+  mut error: String = ""
+  anyone: Any = perms.find(p => p.type == = "anyone") or null
+  people: Any = perms.filter(p => p.type != = "anyone")
+  roles: Any = [{ v : "reader", t : "Viewer" }
+  ,:
+    v = "commenter", t : "Commenter"
+  ,:
+    v = "writer", t : "Editor"
+  title = item ? "Share “" + item.name + "”" : "Share"
+  width = Math.min(parent ? parent.width - 40 : 600, Math.round(540 * Theme.pt))
+  # qml:ShareSheet.qml:20
+  def openFor t:Any -> Any
+    { target = t; item = null; perms =[]; error = "" open() load() }
+  # qml:ShareSheet.qml:25
+  def load -> Any
+    { busy = true win.api("share_info", target, r => { sh.item = r.item; sh.perms = r.permissions or[]; sh.busy = false }, e => { sh.error = e; sh.busy = false }) }
+  # qml:ShareSheet.qml:29
+  def act o:Any -> Any
+    { busy = true win.api("share", Object.assign({ }, target, o), r => { sh.perms = r.permissions or[]; sh.busy = false }, e => { sh.error = e; sh.busy = false }) }
+  # qml:ShareSheet.qml:33
+  def roleIndex r:Any -> Any
+    { return Math.max(0, roles.findIndex(x => x.v == = r)) }
+  # qml:ShareSheet.qml:35 (BusyDots)
+  ui.BusyDots
+    running = sh.busy
+    visible = sh.busy and !sh.item
+  # qml:ShareSheet.qml:37 (Column)
+  ui.Column
+    visible = sh.item != = null
+    width = parent.width
+    spacing = 12
+    # qml:ShareSheet.qml:43 (Row)
+    ui.Row
+      width = parent.width
+      spacing = 8
+      # qml:ShareSheet.qml:46 (GField)
+      ui.GField
+        id = link
+        width = parent.width - copy.width - 8
+        readOnly = true
+        text = sh.item ? sh.item.web : ""
+        tip = "This file's address on Google Drive"
+      # qml:ShareSheet.qml:47 (PushButton)
+      ui.PushButton
+        id = copy
+        text = "Copy Link"
+        tip = "Copy the address"
+        onClicked = { sh.win.cn.copyText(link.text); sh.win.toast.show("Link copied.") }
+    # qml:ShareSheet.qml:51 (GLabel)
+    ui.GLabel
+      text = "General access"
+      font.weight = Font.DemiBold
+    # qml:ShareSheet.qml:52 (Row)
+    ui.Row
+      spacing = 8
+      # qml:ShareSheet.qml:54 (GCombo)
+      ui.GCombo
+        width = Math.round(220 * Theme.pt)
+        model = ["Only people added below", "Anyone with the link"]
+        currentIndex = sh.anyone ? 1 : 0
+        tip = "Who can open it with just the link"
+        onActivated = i => sh.act({ action : "anyone", role : i == = 1 ? "reader" : "" }
+      # qml:ShareSheet.qml:61 (GCombo)
+      ui.GCombo
+        visible = sh.anyone != = null
+        width = Math.round(130 * Theme.pt)
+        model = sh.roles.map(r => r.t)
+        currentIndex = sh.anyone ? sh.roleIndex(sh.anyone.role) : 0
+        tip = "What people with the link can do"
+        onActivated = i => sh.act({ action : "anyone", role : sh.roles[i].v }
+    # qml:ShareSheet.qml:72 (GLabel)
+    ui.GLabel
+      text = "People with access"
+      font.weight = Font.DemiBold
+    # qml:ShareSheet.qml:73 (Repeater)
+    ui.List
+      model = sh.people
+      delegate:
+        # qml:ShareSheet.qml:75 (Row)
+        ui.Row
+          mut modelData: Any = None
+          p: Any = modelData
+          width = parent.width
+          spacing = 8
+          # qml:ShareSheet.qml:80 (Rectangle)
+          ui.Rect
+            width = 28
+            height = 28
+            radius = 14
+            color = Theme.accent
+            anchors.verticalCenter = parent.verticalCenter
+            # qml:ShareSheet.qml:83 (GLabel)
+            ui.GLabel
+              anchors.centerIn = parent
+              text = (p.displayName or p.emailAddress or "?").charAt(0).toUpperCase()
+              color = "white"
+              font.bold = true
+          # qml:ShareSheet.qml:85 (Column)
+          ui.Column
+            width = parent.width - 28 - 150 - 40 - 24
+            anchors.verticalCenter = parent.verticalCenter
+            # qml:ShareSheet.qml:88 (GLabel)
+            ui.GLabel
+              width = parent.width
+              text = p.displayName or p.emailAddress or p.domain or ""
+            # qml:ShareSheet.qml:89 (GLabel)
+            ui.GLabel
+              width = parent.width
+              text = p.emailAddress or ""
+              color = Theme.fgSecondary
+              font.pixelSize = Theme.small
+          # qml:ShareSheet.qml:91 (GLabel)
+          ui.GLabel
+            visible = p.role == = "owner"
+            width = 150
+            text = "Owner"
+            color = Theme.fgSecondary
+            anchors.verticalCenter = parent.verticalCenter
+          # qml:ShareSheet.qml:92 (GCombo)
+          ui.GCombo
+            visible = p.role != = "owner"
+            width = 150
+            model = sh.roles.map(r => r.t)
+            currentIndex = sh.roleIndex(p.role)
+            tip = "What this person can do"
+            anchors.verticalCenter = parent.verticalCenter
+            onActivated = i => sh.act({ action : "role", perm : p.id, role : sh.roles[i].v }
+          # qml:ShareSheet.qml:101 (GButton)
+          ui.GButton
+            visible = p.role != = "owner"
+            iconName = "list-remove|edit-delete"
+            tip = "Remove their access"
+            anchors.verticalCenter = parent.verticalCenter
+            onClicked = sh.act({ action : "remove", perm : p.id }
+    # qml:ShareSheet.qml:112 (GLabel)
+    ui.GLabel
+      text = "Add people"
+      font.weight = Font.DemiBold
+    # qml:ShareSheet.qml:113 (Row)
+    ui.Row
+      width = parent.width
+      spacing = 8
+      # qml:ShareSheet.qml:116 (GField)
+      ui.GField
+        id = email
+        width = parent.width - 150 - 8
+        placeholderText = "name@example.com"
+        tip = "Their Google account's email address"
+      # qml:ShareSheet.qml:117 (GCombo)
+      ui.GCombo
+        id = newRole
+        width = 150
+        model = sh.roles.map(r => r.t)
+        currentIndex = 0
+        tip = "What they can do"
+    # qml:ShareSheet.qml:119 (GField)
+    ui.GField
+      id = msg
+      width = parent.width
+      placeholderText = "Message (optional)"
+      tip = "Sent with the email Google sends them"
+    # qml:ShareSheet.qml:120 (Row)
+    ui.Row
+      spacing = 12
+      # qml:ShareSheet.qml:122 (GCheck)
+      ui.GCheck
+        id = notify
+        checked = true
+        text = "Notify them by email"
+        tip = "Google emails them a link"
+      # qml:ShareSheet.qml:123 (PushButton)
+      ui.PushButton
+        primary = true
+        text = "Share"
+        enabled = /.+ @.+ \ .. + /.test(email.text.trim()) and !sh.busy
+        onClicked = { sh.act({ action : "add", email : email.text.trim(), role : sh.roles[newRole.currentIndex].v, notify : notify.checked, message : msg.text }); email.text = ""; msg.text = "" }
+  # qml:ShareSheet.qml:131 (GLabel)
+  ui.GLabel
+    visible = sh.error != = ""
+    width = parent.width
+    text = sh.error
+    color = Theme.danger
+    wrapMode = Text.Wrap
+    elide = Text.ElideNone
+  buttons = [PushButton { primary : true; text : "Done"; onClicked : sh.close() }

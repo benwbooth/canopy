@@ -1,0 +1,376 @@
+## Direct 1-to-1 port of canopy/core/src/config.rs
+import fs
+import json
+import string
+import core_paths
+import core_json_util
+
+struct CanopySelRule
+  path: String
+  synced: bool
+
+struct CanopyRoot
+  id: String
+  kind: String
+  local: String
+  cloud_id: String
+  drive_id: String
+  name: String
+  mode: String
+  selection: Array[CanopySelRule]
+  paused: bool
+
+struct CanopyConflictPolicy
+  edit_edit: String
+  local_edit_cloud_delete: String
+  local_delete_cloud_edit: String
+
+struct CanopyAccount
+  id: String
+  email: String
+  name: String
+  photo: String
+  base: String
+  roots: Array[CanopyRoot]
+  export_opt: String
+  conflicts: CanopyConflictPolicy
+  ignore_rules: Array[String]
+  paused: bool
+  sync_shared_with_me: bool
+  sync_shared_drives: bool
+  hearth_id: String
+  rclone: String
+  phase: String
+  last_sync: i64
+  quota_used: i64
+  quota_total: i64
+
+struct CanopyProxy
+  mode: String
+  url: String
+
+struct CanopySettings
+  paused: bool
+  notifications: bool
+  symlink_warnings: bool
+  sync_offline_deletions: bool
+  upload_limit: i64
+  download_limit: i64
+  transfers: i64
+  proxy: CanopyProxy
+  client_id: String
+  client_secret: String
+  poll_seconds: i64
+  appearance: String
+  start_at_login: bool
+
+struct CanopyConfig
+  email: String
+  paused: bool
+  synced_folders: i64
+  poll_seconds: i64
+  settings: CanopySettings
+  accounts: Array[CanopyAccount]
+
+def canopy_default_settings -> CanopySettings
+  CanopySettings {
+    paused: false,
+    notifications: true,
+    symlink_warnings: true,
+    sync_offline_deletions: true,
+    upload_limit: 0,
+    download_limit: 0,
+    transfers: 4,
+    proxy: CanopyProxy { mode: "system", url: "" },
+    client_id: "",
+    client_secret: "",
+    poll_seconds: 20,
+    appearance: "auto",
+    start_at_login: true
+  }
+
+def canopy_default_conflict_policy -> CanopyConflictPolicy
+  CanopyConflictPolicy {
+    edit_edit: "keep_both",
+    local_edit_cloud_delete: "keep_both",
+    local_delete_cloud_edit: "keep_both"
+  }
+
+def canopy_root_selected root:CanopyRoot rel:String -> bool
+  mut p = rel
+  while true
+    for r in root.selection
+      if r.path == p
+        return r.synced
+    if p.is_empty
+      return true
+    mut last_slash: i64 = -1
+    mut i: i64 = 0
+    while i < p.length
+      if (str_byte_at p i) == 47
+        last_slash = i
+      i += 1
+    if last_slash >= 0
+      p = p[0:last_slash]
+    else
+      p = ""
+  true
+
+def canopy_root_selected_below root:CanopyRoot rel:String -> bool
+  if canopy_root_selected root rel
+    return true
+  pfx = "${rel}/"
+  for r in root.selection
+    if r.synced and (rel.is_empty or (r.path.starts_with pfx))
+      return true
+  false
+
+def canopy_root_set_selection inout root:CanopyRoot rel:String synced:bool -> ()
+  mut found = false
+  mut i: i64 = 0
+  while i < root.selection.length
+    if root.selection[i].path == rel
+      mut item = root.selection[i]
+      item.synced = synced
+      root.selection.set i item
+      found = true
+      break
+    i += 1
+  if not found
+    root.selection.push (CanopySelRule { path: rel, synced })
+
+def parse_root_obj raw:String -> CanopyRoot
+  mut sel: Array[CanopySelRule] = []
+  sel_raw = core_json_util.j_raw_field raw "selection"
+  if not sel_raw.is_empty
+    for entry in core_json_util.j_obj_entries sel_raw
+      parts = entry.split "\t"
+      if parts.length >= 2
+        sel.push (CanopySelRule { path: parts[0], synced: parts[1].trim == "true" })
+  CanopyRoot {
+    id: core_json_util.j_str_field raw "id" "mydrive",
+    kind: core_json_util.j_str_field raw "kind" "my_drive",
+    local: core_json_util.j_str_field raw "local" "${core_paths.canopy_default_base}/My Drive",
+    cloud_id: core_json_util.j_str_field raw "cloud_id" "",
+    drive_id: core_json_util.j_str_field raw "drive_id" "",
+    name: core_json_util.j_str_field raw "name" "My Drive",
+    mode: core_json_util.j_str_field raw "mode" "two_way",
+    selection: sel,
+    paused: core_json_util.j_bool_field raw "paused" false
+  }
+
+def parse_account_obj raw:String -> CanopyAccount
+  id = core_json_util.j_str_field raw "id" ""
+  mut email = core_json_util.j_str_field raw "email" id
+  if email.is_empty
+    email = "benwbooth@gmail.com"
+  mut acc_id = id
+  if acc_id.is_empty
+    acc_id = email
+  base = core_json_util.j_str_field raw "base" "${core_paths.canopy_default_base}/${email}"
+  mut roots: Array[CanopyRoot] = []
+  roots_raw = core_json_util.j_raw_field raw "roots"
+  if not roots_raw.is_empty
+    for re in core_json_util.j_array_elems roots_raw
+      roots.push (parse_root_obj re)
+  if roots.is_empty
+    roots.push (CanopyRoot {
+      id: "mydrive",
+      kind: "my_drive",
+      local: "${base}/My Drive",
+      cloud_id: "",
+      drive_id: "",
+      name: "My Drive",
+      mode: "two_way",
+      selection: [],
+      paused: false
+    })
+  conf_raw = core_json_util.j_raw_field raw "conflicts"
+  mut cp = canopy_default_conflict_policy
+  if not conf_raw.is_empty
+    cp = CanopyConflictPolicy {
+      edit_edit: core_json_util.j_str_field conf_raw "edit_edit" "keep_both",
+      local_edit_cloud_delete: core_json_util.j_str_field conf_raw "local_edit_cloud_delete" "keep_both",
+      local_delete_cloud_edit: core_json_util.j_str_field conf_raw "local_delete_cloud_edit" "keep_both"
+    }
+  mut ig: Array[String] = []
+  ig_raw = core_json_util.j_raw_field raw "ignore_rules"
+  if not ig_raw.is_empty
+    for ir in core_json_util.j_array_elems ig_raw
+      if not ir.is_empty
+        ig.push ir
+  mut name = core_json_util.j_str_field raw "name" ""
+  if name.is_empty
+    name = email
+  CanopyAccount {
+    id: acc_id,
+    email,
+    name,
+    photo: core_json_util.j_str_field raw "photo" "",
+    base,
+    roots,
+    export_opt: core_json_util.j_str_field raw "export" "link",
+    conflicts: cp,
+    ignore_rules: ig,
+    paused: core_json_util.j_bool_field raw "paused" false,
+    sync_shared_with_me: core_json_util.j_bool_field raw "sync_shared_with_me" false,
+    sync_shared_drives: core_json_util.j_bool_field raw "sync_shared_drives" true,
+    hearth_id: core_json_util.j_str_field raw "hearth_id" "",
+    rclone: core_json_util.j_str_field raw "rclone" "",
+    phase: "idle",
+    last_sync: 0,
+    quota_used: 0,
+    quota_total: 0
+  }
+
+def read_cfg_file live_path:String shadow_path:String -> String
+  if (not core_paths.canopy_can_persist_live) and (fs_exists shadow_path)
+    return (fs.read_text shadow_path) ?? ""
+  (fs.read_text live_path) ?? ""
+
+def canopy_load_settings -> CanopySettings
+  raw = (read_cfg_file core_paths.canopy_settings_path core_paths.canopy_shadow_settings_path).trim
+  mut s = canopy_default_settings
+  if raw.is_empty
+    return s
+  s.paused = core_json_util.j_bool_field raw "paused" false
+  s.notifications = core_json_util.j_bool_field raw "notifications" true
+  s.symlink_warnings = core_json_util.j_bool_field raw "symlink_warnings" true
+  s.sync_offline_deletions = core_json_util.j_bool_field raw "sync_offline_deletions" true
+  s.upload_limit = core_json_util.j_i64_field raw "upload_limit" 0
+  s.download_limit = core_json_util.j_i64_field raw "download_limit" 0
+  s.transfers = core_json_util.j_i64_field raw "transfers" 4
+  if s.transfers <= 0
+    s.transfers = 4
+  p_raw = core_json_util.j_raw_field raw "proxy"
+  if not p_raw.is_empty
+    s.proxy = CanopyProxy {
+      mode: core_json_util.j_str_field p_raw "mode" "system",
+      url: core_json_util.j_str_field p_raw "url" ""
+    }
+  s.client_id = core_json_util.j_str_field raw "client_id" ""
+  s.client_secret = core_json_util.j_str_field raw "client_secret" ""
+  s.poll_seconds = core_json_util.j_i64_field raw "poll_seconds" 20
+  if s.poll_seconds <= 0
+    s.poll_seconds = 20
+  s.appearance = core_json_util.j_str_field raw "appearance" "auto"
+  s.start_at_login = core_json_util.j_bool_field raw "start_at_login" true
+  s
+
+def canopy_load_accounts -> Array[CanopyAccount]
+  raw = (read_cfg_file core_paths.canopy_accounts_path core_paths.canopy_shadow_accounts_path).trim
+  mut out: Array[CanopyAccount] = []
+  if not raw.is_empty
+    arr_raw = core_json_util.j_raw_field raw "accounts"
+    if not arr_raw.is_empty
+      for elem in core_json_util.j_array_elems arr_raw
+        out.push (parse_account_obj elem)
+    elif not ((core_json_util.j_str_field raw "email" "").is_empty)
+      out.push (parse_account_obj raw)
+  if out.is_empty
+    out.push (parse_account_obj "{\"id\":\"benwbooth@gmail.com\",\"email\":\"benwbooth@gmail.com\",\"name\":\"Ben Booth\"}")
+  out
+
+def canopy_settings_to_json s:CanopySettings -> String
+  p_json = "{\"mode\":${json.quote s.proxy.mode},\"url\":${json.quote s.proxy.url}}"
+  mut parts: Array[String] = [
+    json.kv_bool "paused" s.paused,
+    json.kv_bool "notifications" s.notifications,
+    json.kv_bool "symlink_warnings" s.symlink_warnings,
+    json.kv_bool "sync_offline_deletions" s.sync_offline_deletions,
+    json.kv_int "upload_limit" s.upload_limit,
+    json.kv_int "download_limit" s.download_limit,
+    json.kv_int "transfers" s.transfers,
+    "\"proxy\":$p_json",
+    json.kv "client_id" s.client_id,
+    json.kv "client_secret" s.client_secret,
+    json.kv_int "poll_seconds" s.poll_seconds,
+    json.kv "appearance" s.appearance,
+    json.kv_bool "start_at_login" s.start_at_login
+  ]
+  "{${parts.join ","}}"
+
+def canopy_root_to_json r:CanopyRoot -> String
+  mut sel_parts: Array[String] = []
+  for sr in r.selection
+    sel_parts.push "${json.quote sr.path}:${sr.synced}"
+  sel_json = "{${sel_parts.join ","}}"
+  mut parts: Array[String] = [
+    json.kv "id" r.id,
+    json.kv "kind" r.kind,
+    json.kv "local" r.local,
+    json.kv "cloud_id" r.cloud_id,
+    json.kv "name" r.name,
+    json.kv "mode" r.mode,
+    "\"selection\":$sel_json",
+    json.kv_bool "paused" r.paused
+  ]
+  if not r.drive_id.is_empty
+    parts.push (json.kv "drive_id" r.drive_id)
+  "{${parts.join ","}}"
+
+def canopy_account_to_json a:CanopyAccount -> String
+  mut r_parts: Array[String] = []
+  for r in a.roots
+    r_parts.push (canopy_root_to_json r)
+  mut ig_parts: Array[String] = []
+  for ig in a.ignore_rules
+    ig_parts.push (json.quote ig)
+  conf_json = "{\"edit_edit\":${json.quote a.conflicts.edit_edit},\"local_edit_cloud_delete\":${json.quote a.conflicts.local_edit_cloud_delete},\"local_delete_cloud_edit\":${json.quote a.conflicts.local_delete_cloud_edit}}"
+  mut parts: Array[String] = [
+    json.kv "id" a.id,
+    json.kv "email" a.email,
+    json.kv "name" a.name,
+    json.kv "photo" a.photo,
+    json.kv "base" a.base,
+    "\"roots\":[${r_parts.join ","}]",
+    json.kv "export" a.export_opt,
+    "\"conflicts\":$conf_json",
+    "\"ignore_rules\":[${ig_parts.join ","}]",
+    json.kv_bool "paused" a.paused,
+    json.kv_bool "sync_shared_with_me" a.sync_shared_with_me,
+    json.kv_bool "sync_shared_drives" a.sync_shared_drives,
+    json.kv "hearth_id" a.hearth_id,
+    json.kv "rclone" a.rclone
+  ]
+  "{${parts.join ","}}"
+
+def canopy_accounts_to_json accts:Array[CanopyAccount] -> String
+  mut items: Array[String] = []
+  for a in accts
+    items.push (canopy_account_to_json a)
+  "{\"accounts\":[${items.join ","}]}"
+
+def canopy_save_settings s:CanopySettings -> ()
+  mut dst = core_paths.canopy_settings_path
+  if not core_paths.canopy_can_persist_live
+    dst = core_paths.canopy_shadow_settings_path
+  _ = fs.mkdir_p (fs.parent_dir dst)
+  _ = fs.write_text dst (canopy_settings_to_json s)
+
+def canopy_save_accounts accts:Array[CanopyAccount] -> ()
+  mut dst = core_paths.canopy_accounts_path
+  if not core_paths.canopy_can_persist_live
+    dst = core_paths.canopy_shadow_accounts_path
+  _ = fs.mkdir_p (fs.parent_dir dst)
+  _ = fs.write_text dst (canopy_accounts_to_json accts)
+
+def canopy_load_config -> CanopyConfig
+  s = canopy_load_settings
+  accts = canopy_load_accounts
+  mut email = "benwbooth@gmail.com"
+  mut total_roots: i64 = 0
+  if accts.length > 0
+    email = accts[0].email
+    for a in accts
+      total_roots += a.roots.length
+  if total_roots <= 0
+    total_roots = 1
+  CanopyConfig {
+    email,
+    paused: s.paused,
+    synced_folders: total_roots,
+    poll_seconds: s.poll_seconds,
+    settings: s,
+    accounts: accts
+  }

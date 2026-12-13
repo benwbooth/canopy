@@ -1,0 +1,38 @@
+## Auto-ported from GlassMenu.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Controls . Basic
+# qml:GlassMenu.qml:9 (MacMenu)
+ui.MacMenu
+  id = gm
+  mut anchorItem: Item = None
+  mut model: Any = []
+  mut alignRight: bool = true
+  # signal triggered(string id)
+  # qml:GlassMenu.qml:15
+  def toggle -> Any
+    { visible ? close() : open() }
+  dark = Theme.dark
+  accent = Theme.accent
+  parent = anchorItem
+  closePolicy = Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+  x = alignRight and anchorItem ? anchorItem.width - width : 0
+  y = anchorItem ? anchorItem.height + 4 : 0
+  # qml:GlassMenu.qml:26 (Instantiator)
+  ui.Instantiator
+    model = gm.model
+    delegate:
+      # qml:GlassMenu.qml:28 (MacMenuItem)
+      ui.MacMenuItem
+        id = row
+        mut modelData: Any = None
+        text = modelData.text
+        icon.name = modelData.icon or ""
+        onTriggered = gm.triggered(modelData.id)
+        # qml:GlassMenu.qml:34 (GTip)
+        ui.GTip
+          visible = row.hovered and !!row.modelData.tip
+          text = row.modelData.tip or ""
+    onObjectAdded = (i, o) => gm.insertItem(i, o)
+    onObjectRemoved = (i, o) => gm.removeItem(o)

@@ -1,0 +1,61 @@
+## Auto-ported from PageStack.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml:PageStack.qml:4 (Item)
+ui.Box
+  id = ps
+  mut win: Any = None
+  mut searchText: String = ""
+  # qml:PageStack.qml:9
+  def reload -> Any
+    { if(activity.visible) activity.reload() if(issues.visible) issues.reload() if(browser.visible) browser.reload() if(search.visible) search.reload() }
+  # qml:PageStack.qml:15
+  def browseUp -> Any
+    { browser.up() }
+  # qml:PageStack.qml:16
+  def openNewMenu -> Any
+    { browser.openNewMenu() }
+  # qml:PageStack.qml:17
+  def openFolderNamed n:Any -> Any
+    { browser.openNamed(n) }
+  # qml:PageStack.qml:18
+  def firstItemId -> Any
+    { const f = browser.items.find(i => !i.folder) or browser.items[0]; return f ? f.id : "" }
+  # qml:PageStack.qml:20 (EmptyState)
+  ui.EmptyState
+    anchors.fill = parent
+    visible = ps.win.loaded and ps.win.accounts.length == = 0
+    win = ps.win
+  # qml:PageStack.qml:25 (ActivityView)
+  ui.ActivityView
+    id = activity
+    anchors.fill = parent
+    win = ps.win
+    visible = ps.win.accounts.length > 0 and ps.win.page == = "activity"
+  # qml:PageStack.qml:26 (IssuesView)
+  ui.IssuesView
+    id = issues
+    anchors.fill = parent
+    win = ps.win
+    conflicts = ps.win.page == = "conflicts"
+    visible = ps.win.accounts.length > 0 and(ps.win.page == = "attention" or ps.win.page == = "conflicts")
+  # qml:PageStack.qml:27 (BrowserView)
+  ui.BrowserView
+    id = browser
+    anchors.fill = parent
+    win = ps.win
+    visible = ps.win.accounts.length > 0 and ps.win.page == = "browse"
+  # qml:PageStack.qml:28 (BrowserView)
+  ui.BrowserView
+    id = search
+    anchors.fill = parent
+    win = ps.win
+    searching = true
+    query = ps.searchText
+    visible = ps.win.accounts.length > 0 and ps.win.page == = "search"
+  # qml:PageStack.qml:29 (FoldersView)
+  ui.FoldersView
+    anchors.fill = parent
+    win = ps.win
+    visible = ps.win.accounts.length > 0 and ps.win.page == = "folders"

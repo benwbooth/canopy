@@ -1,0 +1,116 @@
+## Direct 1-to-1 port of canopy/qml/IssuesView.qml
+import ui
+import controller
+import ui_theme
+
+def qml_canopy_issues inout t:UiTree ctl:CanopyController conflicts:bool scroll_y:i64 th:CanopyTheme -> i64
+  sv = ui.ui_scroll t scroll_y 24 14 1
+
+  hdr = ui.ui_row t 10 0 36 0
+  mut title = "Needs Attention"
+  if conflicts
+    title = "Conflicts"
+  tl = ui.ui_label t title 0 26 1
+  ui.ui_set_font t tl 18 true
+  ui.ui_set_fg t tl th.fg
+  ui.ui_append t hdr tl
+
+  mut shown_cnt: i64 = 0
+  for iss in ctl.issues
+    if (iss.kind == "conflict") == conflicts
+      shown_cnt += 1
+
+  if (not conflicts) and shown_cnt > 0
+    rb = ui.ui_pill_button t "Retry All" 92 28 false true "issues:retry_all"
+    ui.ui_set_bg t rb th.field_bg
+    ui.ui_set_fg t rb th.fg
+    ui.ui_set_radius t rb 8
+    db = ui.ui_pill_button t "Dismiss All" 102 28 false true "issues:dismiss_all"
+    ui.ui_set_bg t db th.field_bg
+    ui.ui_set_fg t db th.fg
+    ui.ui_set_radius t db 8
+    ui.ui_append t hdr rb
+    ui.ui_append t hdr db
+  ui.ui_append t sv hdr
+
+  if shown_cnt == 0
+    center = ui.ui_column t 8 40 0 0
+    mut msg = "Everything is syncing fine."
+    if conflicts
+      msg = "No conflicts. When a file changes in two places, you'll choose here (or canopy keeps both, as set in Account settings)."
+    lbl = ui.ui_wrap_label t msg 0 0
+    ui.ui_set_font t lbl 13 false
+    ui.ui_set_fg t lbl th.fg_muted
+    ui.ui_append t center lbl
+    ui.ui_append t sv center
+    return sv
+
+  for iss in ctl.issues
+    if (iss.kind == "conflict") == conflicts
+      card = ui.ui_card t 14 8 0 0 12
+      ui.ui_set_bg t card th.field_bg
+      ui.ui_set_border t card th.divider
+
+      r0 = ui.ui_row t 8 0 22 0
+      mut b_lbl = "!"
+      mut b_col = th.danger
+      if conflicts
+        b_lbl = "?"
+        b_col = th.purple
+      badge = ui.ui_add_node t "button" b_lbl fixed_w=18 fixed_h=18 flex=0 padding=0 spacing=0 radius=9
+      ui.ui_set_bg t badge b_col
+      ui.ui_set_fg t badge (ui.color_rgb 255 255 255)
+      ui.ui_set_font t badge 11 true
+      nl = ui.ui_label t iss.path 0 20 1
+      ui.ui_set_font t nl 13 true
+      ui.ui_set_fg t nl th.fg
+      ui.ui_append t r0 badge
+      ui.ui_append t r0 nl
+      ui.ui_append t card r0
+
+      ml = ui.ui_wrap_label t iss.message 0 0
+      ui.ui_set_font t ml 12 false
+      ui.ui_set_fg t ml th.fg
+      ui.ui_append t card ml
+
+      if not iss.local.is_empty
+        pl = ui.ui_label t iss.local 0 16 0
+        ui.ui_set_font t pl 11 false
+        ui.ui_set_fg t pl th.fg_muted
+        ui.ui_append t card pl
+
+      acts = ui.ui_row t 8 0 30 0
+      if not conflicts
+        b1 = ui.ui_pill_button t "Retry" 72 28 false true "issue_retry:${iss.id}"
+        ui.ui_set_bg t b1 (ui.color_rgb 64 66 72)
+        ui.ui_set_radius t b1 8
+        b2 = ui.ui_pill_button t "Dismiss" 80 28 false true "issue_dismiss:${iss.id}"
+        ui.ui_set_bg t b2 (ui.color_rgb 64 66 72)
+        ui.ui_set_radius t b2 8
+        ui.ui_append t acts b1
+        ui.ui_append t acts b2
+        if not iss.local.is_empty
+          b3 = ui.ui_pill_button t "Show" 68 28 false true "issue_show:${iss.id}"
+          ui.ui_set_bg t b3 (ui.color_rgb 64 66 72)
+          ui.ui_set_radius t b3 8
+          ui.ui_append t acts b3
+      else
+        b1 = ui.ui_pill_button t "Keep Both" 96 28 true true "conflict:keep_both:${iss.id}"
+        ui.ui_set_radius t b1 8
+        b2 = ui.ui_pill_button t "Keep Local" 100 28 false true "conflict:keep_local:${iss.id}"
+        ui.ui_set_bg t b2 (ui.color_rgb 64 66 72)
+        ui.ui_set_radius t b2 8
+        b3 = ui.ui_pill_button t "Keep Cloud" 100 28 false true "conflict:keep_cloud:${iss.id}"
+        ui.ui_set_bg t b3 (ui.color_rgb 64 66 72)
+        ui.ui_set_radius t b3 8
+        ui.ui_append t acts b1
+        ui.ui_append t acts b2
+        ui.ui_append t acts b3
+      ui.ui_append t card acts
+
+      if conflicts
+        chk = ui.ui_checkbox t "Do this for every conflict like this" ctl.conflict_always "conflict:toggle_always"
+        ui.ui_append t card chk
+
+      ui.ui_append t sv card
+  sv

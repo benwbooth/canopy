@@ -1,0 +1,248 @@
+## Pure-BenLang JSON parsing & formatting helpers for canopy config, DB, and IPC.
+import string
+import json
+
+def j_is_ws b:i64 -> bool
+  b == 32 or b == 9 or b == 10 or b == 13
+
+def j_skip_ws s:String pos:i64 -> i64
+  n = s.length
+  mut i = pos
+  while i < n and (j_is_ws (str_byte_at s i))
+    i += 1
+  i
+
+def j_find_matching s:String start:i64 open_b:i64 close_b:i64 -> i64
+  n = s.length
+  if start >= n or (str_byte_at s start) != open_b
+    return -1
+  mut depth: i64 = 0
+  mut in_str = false
+  mut esc = false
+  mut i = start
+  while i < n
+    b = str_byte_at s i
+    if in_str
+      if esc
+        esc = false
+      elif b == 92
+        esc = true
+      elif b == 34
+        in_str = false
+    else
+      if b == 34
+        in_str = true
+      elif b == open_b
+        depth += 1
+      elif b == close_b
+        depth -= 1
+        if depth == 0
+          return i
+    i += 1
+  -1
+
+def j_read_string s:String start:i64 -> Array[String]
+  n = s.length
+  if start >= n or (str_byte_at s start) != 34
+    return ["", "${start}"]
+  mut i = start + 1
+  mut out = ""
+  while i < n
+    b = str_byte_at s i
+    if b == 34
+      return [out, "${i + 1}"]
+    if b == 92 and i + 1 < n
+      i += 1
+      c = str_byte_at s i
+      if c == 110
+        out += "\n"
+      elif c == 114
+        out += "\r"
+      elif c == 116
+        out += "\t"
+      else
+        out += str_from_byte c
+    else
+      out += str_from_byte b
+    i += 1
+  [out, "${n}"]
+
+## Returns raw value slice for `key` in top-level JSON object `obj` (or "" if missing).
+def j_raw_field obj:String key:String -> String
+  n = obj.length
+  mut i = j_skip_ws obj 0
+  if i >= n or (str_byte_at obj i) != 123
+    return ""
+  i += 1
+  while i < n
+    i = j_skip_ws obj i
+    if i >= n or (str_byte_at obj i) == 125
+      break
+    if (str_byte_at obj i) == 44
+      i += 1
+      continue
+    if (str_byte_at obj i) != 34
+      break
+    kr = j_read_string obj i
+    k = kr[0]
+    i = kr[1].parse_i64 n
+    i = j_skip_ws obj i
+    if i >= n or (str_byte_at obj i) != 58
+      break
+    i = j_skip_ws obj (i + 1)
+    if i >= n
+      break
+    vb = str_byte_at obj i
+    mut val_start = i
+    mut val_end = i
+    if vb == 34
+      sr = j_read_string obj i
+      val_end = sr[1].parse_i64 n
+      if k == key
+        return obj[val_start:val_end]
+      i = val_end
+    elif vb == 123
+      val_end = j_find_matching obj i 123 125
+      if val_end < 0
+        break
+      val_end += 1
+      if k == key
+        return obj[val_start:val_end]
+      i = val_end
+    elif vb == 91
+      val_end = j_find_matching obj i 91 93
+      if val_end < 0
+        break
+      val_end += 1
+      if k == key
+        return obj[val_start:val_end]
+      i = val_end
+    else
+      while i < n
+        c = str_byte_at obj i
+        if c == 44 or c == 125 or (j_is_ws c)
+          break
+        i += 1
+      if k == key
+        return obj[val_start:i]
+  ""
+
+def j_str_field obj:String key:String def_val:String="" -> String
+  raw = j_raw_field obj key
+  if raw.is_empty or raw == "null"
+    return def_val
+  if (str_byte_at raw 0) == 34
+    sr = j_read_string raw 0
+    return sr[0]
+  raw
+
+def j_bool_field obj:String key:String def_val:bool=false -> bool
+  raw = (j_raw_field obj key).trim
+  if raw == "true"
+    return true
+  if raw == "false"
+    return false
+  def_val
+
+def j_i64_field obj:String key:String def_val:i64=0 -> i64
+  raw = (j_raw_field obj key).trim
+  if raw.is_empty or raw == "null"
+    return def_val
+  raw.parse_i64 def_val
+
+## Splits top-level JSON array `[...]` into raw element strings.
+def j_array_elems arr_raw:String -> Array[String]
+  mut out: Array[String] = []
+  s = arr_raw.trim
+  n = s.length
+  if n < 2 or (str_byte_at s 0) != 91
+    return out
+  mut i = j_skip_ws s 1
+  while i < n
+    i = j_skip_ws s i
+    if i >= n or (str_byte_at s i) == 93
+      break
+    if (str_byte_at s i) == 44
+      i += 1
+      continue
+    b = str_byte_at s i
+    if b == 34
+      sr = j_read_string s i
+      end_i = sr[1].parse_i64 n
+      out.push sr[0]
+      i = end_i
+    elif b == 123
+      end_i = j_find_matching s i 123 125
+      if end_i < 0
+        break
+      out.push s[i:end_i + 1]
+      i = end_i + 1
+    elif b == 91
+      end_i = j_find_matching s i 91 93
+      if end_i < 0
+        break
+      out.push s[i:end_i + 1]
+      i = end_i + 1
+    else
+      st = i
+      while i < n
+        c = str_byte_at s i
+        if c == 44 or c == 93 or (j_is_ws c)
+          break
+        i += 1
+      out.push s[st:i]
+  out
+
+## Parses top-level JSON object `{k: v, ...}` into parallel `[key, raw_val]` pairs (`String` `"k\tval"`).
+def j_obj_entries obj_raw:String -> Array[String]
+  mut out: Array[String] = []
+  s = obj_raw.trim
+  n = s.length
+  mut i = j_skip_ws s 0
+  if i >= n or (str_byte_at s i) != 123
+    return out
+  i += 1
+  while i < n
+    i = j_skip_ws s i
+    if i >= n or (str_byte_at s i) == 125
+      break
+    if (str_byte_at s i) == 44
+      i += 1
+      continue
+    if (str_byte_at s i) != 34
+      break
+    kr = j_read_string s i
+    k = kr[0]
+    i = kr[1].parse_i64 n
+    i = j_skip_ws s i
+    if i >= n or (str_byte_at s i) != 58
+      break
+    i = j_skip_ws s (i + 1)
+    if i >= n
+      break
+    vb = str_byte_at s i
+    if vb == 34
+      sr = j_read_string s i
+      out.push "${k}\t${sr[0]}"
+      i = sr[1].parse_i64 n
+    elif vb == 123
+      e = j_find_matching s i 123 125
+      if e < 0
+        break
+      out.push "${k}\t${s[i:e + 1]}"
+      i = e + 1
+    elif vb == 91
+      e = j_find_matching s i 91 93
+      if e < 0
+        break
+      out.push "${k}\t${s[i:e + 1]}"
+      i = e + 1
+    else
+      st = i
+      while i < n
+        c = str_byte_at s i
+        if c == 44 or c == 125 or (j_is_ws c)
+          break
+        i += 1
+      out.push "${k}\t${s[st:i]}"
+  out

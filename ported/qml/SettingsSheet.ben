@@ -1,0 +1,233 @@
+## Auto-ported from SettingsSheet.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Controls . Basic
+# qml:SettingsSheet.qml:6 (Sheet)
+ui.Sheet
+  id = ss
+  mut win: Any = None
+  mut tab: i64 = 0
+  mut s: Any = ({ }
+  title = "Settings"
+  width = Math.min(parent ? parent.width - 40 : 600, Math.round(560 * Theme.pt))
+  onOpened = win.api("settings", { }
+  ||:
+  # qml:SettingsSheet.qml:14
+  def put k:Any v:Any -> Any
+    { const o = { } o[k] = v s = Object.assign({ }, s, o) win.settings = Object.assign({ }, win.settings, o) win.api("set_settings", { settings : o }) }
+  Line:
+    # qml:SettingsSheet.qml:22 (Item)
+    ui.Box
+      mut label: String = ""
+      mut help: String = ""
+      mut control: Any = holder.data
+      width = parent.width
+      height = Math.max(lc.implicitHeight, holder.childrenRect.height) + 6
+      # qml:SettingsSheet.qml:28 (Column)
+      ui.Column
+        id = lc
+        width = parent.width - holder.width - 16
+        # qml:SettingsSheet.qml:31 (GLabel)
+        ui.GLabel
+          width = parent.width
+          text = parent.parent.label
+          wrapMode = Text.Wrap
+          elide = Text.ElideNone
+        # qml:SettingsSheet.qml:32 (GLabel)
+        ui.GLabel
+          width = parent.width
+          visible = text != = ""
+          text = parent.parent.help
+          font.pixelSize = Theme.small
+          color = Theme.fgSecondary
+          wrapMode = Text.Wrap
+          elide = Text.ElideNone
+      # qml:SettingsSheet.qml:34 (Item)
+      ui.Box
+        id = holder
+        anchors.right = parent.right
+        width = childrenRect.width
+        height = childrenRect.height
+  # qml:SettingsSheet.qml:37 (Segmented)
+  ui.Segmented
+    model = [{ text : "General", tip : "Start-up, notifications, appearance" }
+    ,:
+      text = "Network", tip : "Speed limits and proxy"
+    ,:
+      text = "Google Sign-In", tip : "Your Google Cloud client (needed to add accounts)"
+    current = ss.tab
+    onPicked = i => ss.tab = i
+  # qml:SettingsSheet.qml:43 (Column)
+  ui.Column
+    visible = ss.tab == = 0
+    width = parent.width
+    spacing = 10
+    # qml:SettingsSheet.qml:47 (Line)
+    ui.Line
+      label = "Start canopy when you log in"
+      help = "Syncing starts in the background (the window stays closed)."
+      # qml:SettingsSheet.qml:47 (GSwitch)
+      ui.GSwitch
+        checked = ss.s.start_at_login != = false
+        tip = "Start syncing at login"
+        onToggled = ss.put("start_at_login", checked)
+    # qml:SettingsSheet.qml:48 (Line)
+    ui.Line
+      label = "Notifications"
+      help = "Tell me about conflicts, errors and paused folders."
+      # qml:SettingsSheet.qml:48 (GSwitch)
+      ui.GSwitch
+        checked = ss.s.notifications != = false
+        tip = "Show notifications"
+        onToggled = ss.put("notifications", checked)
+    # qml:SettingsSheet.qml:49 (Line)
+    ui.Line
+      label = "Warn about symbolic links"
+      help = "Clouds can't store links; canopy lists them once under Needs Attention."
+      # qml:SettingsSheet.qml:49 (GSwitch)
+      ui.GSwitch
+        checked = ss.s.symlink_warnings != = false
+        tip = "Show symbolic link warnings"
+        onToggled = ss.put("symlink_warnings", checked)
+    # qml:SettingsSheet.qml:50 (Line)
+    ui.Line
+      label = "Deletions made while canopy wasn't running"
+      help = "Delete in the cloud too, or only stop syncing those files (safer when the folder is shared with another system, e.g. dual boot)."
+      # qml:SettingsSheet.qml:53 (GCombo)
+      ui.GCombo
+        model = ["Delete in the cloud too", "Only stop syncing them"]
+        currentIndex = ss.s.sync_offline_deletions == = false ? 1 : 0
+        tip = "What a deletion made while canopy was off means"
+        onActivated = i => ss.put("sync_offline_deletions", i == = 0)
+    # qml:SettingsSheet.qml:60 (Line)
+    ui.Line
+      label = "Appearance"
+      help = "Follows hearth's light and dark setting unless you choose."
+      # qml:SettingsSheet.qml:63 (Segmented)
+      ui.Segmented
+        model = [{ text : "Auto", tip : "Like the desktop" }
+        ,:
+          text = "Light", tip : "Always light"
+        ,:
+          text = "Dark", tip : "Always dark"
+        current = ["auto", "light", "dark"].indexOf(ss.s.appearance or "auto")
+        onPicked = i => ss.put("appearance",["auto", "light", "dark"][i])
+  # qml:SettingsSheet.qml:71 (Column)
+  ui.Column
+    visible = ss.tab == = 1
+    width = parent.width
+    spacing = 10
+    # qml:SettingsSheet.qml:75 (Line)
+    ui.Line
+      label = "Upload speed limit"
+      help = "KB per second; 0 means no limit."
+      # qml:SettingsSheet.qml:78 (GField)
+      ui.GField
+        width = 110
+        text = String(ss.s.upload_limit or 0)
+        inputMethodHints = Qt.ImhDigitsOnly
+        tip = "Limit uploads (KB/s, 0 = none)"
+        onEditingFinished = ss.put("upload_limit", Math.max(0, parseInt(text) or 0))
+    # qml:SettingsSheet.qml:80 (Line)
+    ui.Line
+      label = "Download speed limit"
+      help = "KB per second; 0 means no limit."
+      # qml:SettingsSheet.qml:83 (GField)
+      ui.GField
+        width = 110
+        text = String(ss.s.download_limit or 0)
+        inputMethodHints = Qt.ImhDigitsOnly
+        tip = "Limit downloads (KB/s, 0 = none)"
+        onEditingFinished = ss.put("download_limit", Math.max(0, parseInt(text) or 0))
+    # qml:SettingsSheet.qml:85 (Line)
+    ui.Line
+      label = "Files transferred at once"
+      help = "More is faster on a fast connection; clouds may slow down very many small files."
+      # qml:SettingsSheet.qml:88 (GCombo)
+      ui.GCombo
+        model = ["1", "2", "4", "6", "8", "12", "16"]
+        currentIndex = Math.max(0, model.indexOf(String(ss.s.transfers or 4)))
+        tip = "Parallel transfers"
+        onActivated = i => ss.put("transfers", parseInt(model[i]))
+    # qml:SettingsSheet.qml:90 (Line)
+    ui.Line
+      label = "Check the cloud for changes every"
+      help = "How quickly changes made elsewhere show up here."
+      # qml:SettingsSheet.qml:93 (GCombo)
+      ui.GCombo
+        model = ["10 seconds", "20 seconds", "1 minute", "5 minutes"]
+        secs: Any = [10, 20, 60, 300]
+        currentIndex = Math.max(0, secs.indexOf(ss.s.poll_seconds or 20))
+        tip = "Polling interval"
+        onActivated = i => ss.put("poll_seconds", secs[i])
+    # qml:SettingsSheet.qml:95 (Line)
+    ui.Line
+      label = "Proxy"
+      help = "System uses the desktop's proxy settings (http_proxy...)."
+      # qml:SettingsSheet.qml:98 (GCombo)
+      ui.GCombo
+        model = ["System", "None", "Manual"]
+        vals: Any = ["system", "none", "manual"]
+        currentIndex = Math.max(0, vals.indexOf((ss.s.proxy or { }
+        tip = "How to reach the internet"
+        onActivated = i => ss.put("proxy", { mode : vals[i], url :(ss.s.proxy or { }).url or "" }
+    # qml:SettingsSheet.qml:106 (GField)
+    ui.GField
+      visible = (ss.s.proxy or { }
+      width = parent.width
+      placeholderText = "socks5://host:1080 or http://user:password@host:3128"
+      text = (ss.s.proxy or { }
+      tip = "The proxy's address"
+      onEditingFinished = ss.put("proxy", { mode : "manual", url : text.trim() }
+  # qml:SettingsSheet.qml:116 (Column)
+  ui.Column
+    visible = ss.tab == = 2
+    width = parent.width
+    spacing = 10
+    # qml:SettingsSheet.qml:120 (GLabel)
+    ui.GLabel
+      width = parent.width
+      wrapMode = Text.Wrap
+      elide = Text.ElideNone
+      color = Theme.fgSecondary
+      text = "canopy signs in to Google through an OAuth client of your own (Google only lets apps it has reviewed use whole Drives). Make a \"Desktop app\" client once in the Google Cloud console and paste it here. Help › Setting up Google sign-in has the steps."
+    # qml:SettingsSheet.qml:127 (Row)
+    ui.Row
+      spacing = 8
+      # qml:SettingsSheet.qml:129 (GButton)
+      ui.GButton
+        text = "Open Google Cloud Console"
+        flat = false
+        iconName = "internet-web-browser"
+        tip = "console.cloud.google.com › APIs & Services › Credentials"
+        onClicked = ss.win.cn.openUrl("https://console.cloud.google.com/apis/credentials")
+      # qml:SettingsSheet.qml:130 (GButton)
+      ui.GButton
+        text = "Show the Steps"
+        flat = false
+        iconName = "help-contents"
+        tip = "Help: setting up Google sign-in"
+        onClicked = { ss.close(); ss.win.act("help") }
+    # qml:SettingsSheet.qml:132 (GLabel)
+    ui.GLabel
+      text = "Client ID"
+    # qml:SettingsSheet.qml:133 (GField)
+    ui.GField
+      width = parent.width
+      text = ss.s.client_id or ""
+      placeholderText = "1234567890-abc….apps.googleusercontent.com"
+      tip = "From Credentials › OAuth 2.0 Client IDs"
+      onEditingFinished = if(text.trim() != =(ss.s.client_id or "")) ss.put("client_id", text.trim())
+    # qml:SettingsSheet.qml:134 (GLabel)
+    ui.GLabel
+      text = "Client secret"
+    # qml:SettingsSheet.qml:135 (GField)
+    ui.GField
+      width = parent.width
+      text = ss.s.client_secret or ""
+      echoMode = TextInput.Password
+      placeholderText = "GOCSPX-…"
+      tip = "Shown next to the client ID (for desktop apps it isn't really secret)"
+      onEditingFinished = if(text.trim() != =(ss.s.client_secret or "")) ss.put("client_secret", text.trim())
+  buttons = [PushButton { primary : true; text : "Done"; onClicked : ss.close() }

@@ -1,0 +1,193 @@
+## Direct 1-to-1 port of canopy/qml/AccountSheet.qml
+import ui
+import controller
+import ui_theme
+
+def acct_tab_btn inout t:UiTree label:String key:String cur:String th:CanopyTheme -> i64
+  b = ui.ui_pill_button t label 122 26 (key == cur) true "account_tab:${key}"
+  ui.ui_set_radius t b 13
+  if key == cur
+    ui.ui_set_bg t b (ui.color_rgb 82 84 90)
+    ui.ui_set_fg t b th.fg
+  else
+    ui.ui_set_bg t b ui.color_none
+    ui.ui_set_fg t b th.fg_muted
+  b
+
+def conflict_policy_label val:String -> String
+  if val == "ask"
+    return "Ask me"
+  if val == "keep_local"
+    return "Keep local"
+  if val == "keep_cloud"
+    return "Keep cloud"
+  "Keep both"
+
+def qml_canopy_account inout t:UiTree ctl:CanopyController th:CanopyTheme -> i64
+  bd = ui.ui_sheet_backdrop t
+  ui.ui_set_action t bd "sheet:close"
+
+  mut acc = ctl.cfg.accounts[0]
+  for a in ctl.cfg.accounts
+    if a.id == ctl.active_account
+      acc = a
+      break
+
+  card = ui.ui_card t 20 14 0 0 14
+  ui.ui_set_bg t card (Color { r: 30, g: 32, b: 38, a: 235 })
+  ui.ui_set_border t card (Color { r: 255, g: 255, b: 255, a: 42 })
+  mut card_n = t.nodes[card]
+  card_n.fixed_w = 580
+  card_n.fixed_h = 460
+  t.nodes.set card card_n
+
+  hdr = ui.ui_row t 10 0 28 0
+  tl = ui.ui_label t acc.email 0 24 1
+  ui.ui_set_font t tl 17 true
+  ui.ui_set_fg t tl th.fg
+  xb = ui.ui_add_node t "button" "@icon:window-close-symbolic|window-close" fixed_w=28 fixed_h=28 flex=0 padding=6 spacing=0 radius=14
+  ui.ui_set_fg t xb th.fg
+  ui.ui_set_bg t xb th.field_bg
+  ui.ui_set_action t xb "sheet:close"
+  ui.ui_append t hdr tl
+  ui.ui_append t hdr xb
+  ui.ui_append t card hdr
+
+  seg = ui.ui_row t 2 3 32 0
+  ui.ui_set_bg t seg th.bg
+  ui.ui_set_radius t seg 16
+  ui.ui_append t seg (acct_tab_btn t "General" "general" ctl.account_tab th)
+  ui.ui_append t seg (acct_tab_btn t "Google Docs" "docs" ctl.account_tab th)
+  ui.ui_append t seg (acct_tab_btn t "Conflicts" "conflicts" ctl.account_tab th)
+  ui.ui_append t seg (acct_tab_btn t "Ignore Rules" "ignore" ctl.account_tab th)
+  ui.ui_append t card seg
+
+  body = ui.ui_column t 12 4 0 1
+  if ctl.account_tab == "general"
+    r1 = ui.ui_row t 10 0 36 0
+    l1 = ui.ui_label t "Folder: ${acc.base}" 0 20 1
+    ui.ui_set_fg t l1 th.fg
+    op_b = ui.ui_pill_button t "Open" 72 28 false true "account:open_base"
+    ui.ui_set_bg t op_b th.field_bg
+    ui.ui_set_radius t op_b 8
+    ui.ui_append t r1 l1
+    ui.ui_append t r1 op_b
+    ui.ui_append t body r1
+
+    r2 = ui.ui_row t 10 0 36 0
+    l2 = ui.ui_label t "Pause this account" 0 20 1
+    ui.ui_set_fg t l2 th.fg
+    s2 = ui.ui_switch t "" acc.paused 38 "account:toggle_pause"
+    ui.ui_append t r2 l2
+    ui.ui_append t r2 s2
+    ui.ui_append t body r2
+
+    r3 = ui.ui_row t 10 0 36 0
+    l3 = ui.ui_label t "Sync shared drives" 0 20 1
+    ui.ui_set_fg t l3 th.fg
+    s3 = ui.ui_switch t "" acc.sync_shared_drives 38 "account:toggle_shared_drives"
+    ui.ui_append t r3 l3
+    ui.ui_append t r3 s3
+    ui.ui_append t body r3
+
+    r4 = ui.ui_row t 10 0 36 0
+    l4 = ui.ui_label t "Storage" 0 20 1
+    ui.ui_set_fg t l4 th.fg
+    st_b = ui.ui_pill_button t "Manage on Google" 146 28 false true "account:open_storage"
+    ui.ui_set_bg t st_b th.field_bg
+    ui.ui_set_radius t st_b 8
+    ui.ui_append t r4 l4
+    ui.ui_append t r4 st_b
+    ui.ui_append t body r4
+
+    r5 = ui.ui_row t 10 0 36 0
+    l5 = ui.ui_label t "Remove this account" 0 20 1
+    ui.ui_set_fg t l5 th.fg
+    rm_b = ui.ui_pill_button t "Remove…" 96 28 false true "account:confirm_remove"
+    ui.ui_set_bg t rm_b th.danger
+    ui.ui_set_fg t rm_b (ui.color_rgb 255 255 255)
+    ui.ui_set_radius t rm_b 8
+    ui.ui_append t r5 l5
+    ui.ui_append t r5 rm_b
+    ui.ui_append t body r5
+
+  elif ctl.account_tab == "docs"
+    dl = ui.ui_wrap_label t "Choose how Google Docs, Sheets and Slides appear on this computer:" 0 0
+    ui.ui_set_fg t dl th.fg_muted
+    ui.ui_append t body dl
+    ui.ui_append t body (ui.ui_checkbox t "As links (.gddoc, .gdsheet, .gdslides)" (acc.export_opt == "link") "export:link")
+    ui.ui_append t body (ui.ui_checkbox t "Converted to Microsoft Office (.docx, .xlsx, .pptx)" (acc.export_opt == "ms_office") "export:ms_office")
+    ui.ui_append t body (ui.ui_checkbox t "Converted to OpenDocument (.odt, .ods, .odp)" (acc.export_opt == "open_document") "export:open_document")
+
+  elif ctl.account_tab == "conflicts"
+    cl = ui.ui_wrap_label t "When a file changes in two places before Canopy can sync it (click to cycle):" 0 0
+    ui.ui_set_fg t cl th.fg_muted
+    ui.ui_append t body cl
+
+    cr1 = ui.ui_row t 10 0 34 0
+    cl1 = ui.ui_label t "Changed here and in cloud" 0 20 1
+    ui.ui_set_fg t cl1 th.fg
+    cb1 = ui.ui_pill_button t (conflict_policy_label acc.conflicts.edit_edit) 132 28 false true "conflict_policy:edit_edit"
+    ui.ui_set_bg t cb1 th.field_bg
+    ui.ui_set_radius t cb1 8
+    ui.ui_append t cr1 cl1
+    ui.ui_append t cr1 cb1
+    ui.ui_append t body cr1
+
+    cr2 = ui.ui_row t 10 0 34 0
+    cl2 = ui.ui_label t "Changed here, deleted in cloud" 0 20 1
+    ui.ui_set_fg t cl2 th.fg
+    cb2 = ui.ui_pill_button t (conflict_policy_label acc.conflicts.local_edit_cloud_delete) 132 28 false true "conflict_policy:local_edit_cloud_delete"
+    ui.ui_set_bg t cb2 th.field_bg
+    ui.ui_set_radius t cb2 8
+    ui.ui_append t cr2 cl2
+    ui.ui_append t cr2 cb2
+    ui.ui_append t body cr2
+
+    cr3 = ui.ui_row t 10 0 34 0
+    cl3 = ui.ui_label t "Deleted here, changed in cloud" 0 20 1
+    ui.ui_set_fg t cl3 th.fg
+    cb3 = ui.ui_pill_button t (conflict_policy_label acc.conflicts.local_delete_cloud_edit) 132 28 false true "conflict_policy:local_delete_cloud_edit"
+    ui.ui_set_bg t cb3 th.field_bg
+    ui.ui_set_radius t cb3 8
+    ui.ui_append t cr3 cl3
+    ui.ui_append t cr3 cb3
+    ui.ui_append t body cr3
+
+  else
+    il = ui.ui_wrap_label t "Files matching these gitignore-style patterns are left alone:" 0 0
+    ui.ui_set_fg t il th.fg_muted
+    ui.ui_append t body il
+    ir_row = ui.ui_row t 8 0 34 0
+    ir_tf = ui.ui_textfield t ctl.ignore_rule_input "*.iso or node_modules" (ctl.focused_field == "ignore_rule") "focus:ignore_rule"
+    mut ir_n = t.nodes[ir_tf]
+    ir_n.flex = 1
+    t.nodes.set ir_tf ir_n
+    add_b = ui.ui_pill_button t "Add Rule" 86 30 true true "ignore:add"
+    ui.ui_set_radius t add_b 8
+    clr_b = ui.ui_pill_button t "Clear" 68 30 false true "ignore:clear"
+    ui.ui_set_bg t clr_b th.field_bg
+    ui.ui_set_radius t clr_b 8
+    ui.ui_append t ir_row ir_tf
+    ui.ui_append t ir_row add_b
+    ui.ui_append t ir_row clr_b
+    ui.ui_append t body ir_row
+
+    mut rtxt = "(no custom ignore rules)"
+    if acc.ignore_rules.length > 0
+      rtxt = acc.ignore_rules.join ", "
+    rl = ui.ui_wrap_label t rtxt 0 0
+    ui.ui_set_fg t rl th.fg
+    ui.ui_append t body rl
+
+  ui.ui_append t card body
+
+  ftr = ui.ui_row t 8 0 34 0
+  ui.ui_append t ftr (ui.ui_spacer t 1)
+  done_b = ui.ui_pill_button t "Done" 88 32 true true "sheet:close"
+  ui.ui_set_radius t done_b 8
+  ui.ui_append t ftr done_b
+  ui.ui_append t card ftr
+
+  ui.ui_append t bd card
+  bd

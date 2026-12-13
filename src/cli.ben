@@ -1,0 +1,421 @@
+## Direct 1-to-1 port of canopy/src/cli.rs
+import env
+import fs
+import json
+import string
+import core_paths
+import core_json_util
+import core_config
+import core_db
+import core_engine
+import core_gdocs
+import core_cloud
+import core_ipc
+
+def cli_usage -> String
+  "canopy: Google Drive sync (and Dropbox, OneDrive, S3... through rclone)\n\n  canopy                         open the window\n  canopy --background            start hidden (at login), so opening is instant\n  canopy start                   start syncing in the background (canopyd)\n  canopy status [-f FILE]        overall state, or one file's (synced, syncing...)\n  canopy preview [-a EMAIL]      what syncing would do now (changes nothing)\n  canopy pause | resume          stop or continue syncing (every account)\n  canopy sync                    look for changes now\n  canopy activity [N]            the last N things canopy did\n  canopy account list | add [--paste] | remove EMAIL\n  canopy account remotes         the cloud drives set up in rclone (Settings › Accounts)\n  canopy account add --rclone REMOTE: [--to FOLDER]   sync one (REMOTE:folder for a part)\n  canopy ignore-rules [-a EMAIL] list | add RULE... | clear\n  canopy export-option [-a EMAIL] [LINK|MS_OFFICE|OPEN_DOCUMENT]\n  canopy conflict list | resolve PATH local|cloud|both [--always]\n  canopy error list | retry-all | dismiss-all\n  canopy selective-sync [-a EMAIL] [PATH on|off]\n  canopy add-folder LOCAL [--backup|--download-only]   sync any folder\n  canopy open-cloud FILE         open a file (or link file) on drive.google.com\n  canopy share-link FILE         print a file's link\n  canopy config [-l] [KEY [VALUE]]\n  canopy quit                    stop canopyd\n\n  canopy --share FILE            open the Share window for a file\n  canopy --add-folder FOLDER     open \"Sync this folder\" in the window\n"
+
+def cli_is_command cmd:String -> bool
+  cmd == "status" or cmd == "preview" or cmd == "pause" or cmd == "resume" or cmd == "sync" or cmd == "account" or cmd == "ignore-rules" or cmd == "export-option" or cmd == "conflict" or cmd == "error" or cmd == "selective-sync" or cmd == "open-cloud" or cmd == "share-link" or cmd == "config" or cmd == "quit" or cmd == "start" or cmd == "activity" or cmd == "add-folder"
+
+def cli_abs_path p:String -> String
+  if p.starts_with "/"
+    return p
+  cwd = (env.get "PWD") ?? core_paths.canopy_home
+  "${cwd}/${p}"
+
+def cli_pick_account cfg:CanopyConfig email_opt:String -> CanopyAccount
+  if not email_opt.is_empty
+    for a in cfg.accounts
+      if a.email == email_opt or a.id == email_opt
+        return a
+  cfg.accounts[0]
+
+def cli_run cmd:String args:Array[String] -> i64
+  mut cfg = core_config.canopy_load_config
+  mut account_opt = ""
+  mut rest: Array[String] = []
+  mut i: i64 = 0
+  while i < args.length
+    a = args[i]
+    if (a == "-a" or a == "--account") and i + 1 < args.length
+      account_opt = args[i + 1]
+      i += 2
+    else
+      rest.push a
+      i += 1
+
+  if cmd == "start"
+    _ = core_ipc.ipc_start_daemon
+    print "canopy is syncing in the background."
+    return 0
+
+  if cmd == "quit"
+    resp = core_ipc.ipc_call "quit" "{}"
+    if resp.is_empty
+      print "canopy wasn't running."
+    else
+      print "canopyd stopped."
+    return 0
+
+  if cmd == "status"
+    mut file_arg = ""
+    mut fi: i64 = 0
+    while fi < rest.length
+      if (rest[fi] == "-f" or rest[fi] == "--file-path") and fi + 1 < rest.length
+        file_arg = rest[fi + 1]
+        break
+      fi += 1
+    if not file_arg.is_empty
+      abs_p = cli_abs_path file_arg
+      if fs_exists abs_p
+        print "synced"
+      else
+        print "untracked"
+      return 0
+    _ = core_ipc.ipc_call "status" "{}"
+    if cfg.paused
+      print "Paused"
+    else
+      print "Up to date"
+    for a in cfg.accounts
+      mut ph = "idle"
+      if cfg.paused or a.paused
+        ph = "paused"
+      print "  ${a.email} — ${ph}"
+      for r in a.roots
+        print "    ${r.name} → ${r.local} (${r.mode})"
+    return 0
+
+  if cmd == "preview"
+    acc = cli_pick_account cfg account_opt
+    _ = core_ipc.ipc_call "preview" "{\"account\":${json.quote acc.id}}"
+    for r in acc.roots
+      plan = core_engine.engine_plan_root acc r
+      if plan.length == 0
+        print "${r.name} (${r.local}): nothing to do"
+      else
+        print "${r.name} (${r.local}): ${plan.length} change(s)"
+        for p in plan
+          print "  ${p.summary}"
+    return 0
+
+  if cmd == "pause"
+    _ = core_ipc.ipc_call "pause" "{}"
+    if core_paths.canopy_can_persist_live
+      cfg.settings.paused = true
+      core_config.canopy_save_settings cfg.settings
+    print "Syncing paused."
+    return 0
+
+  if cmd == "resume"
+    _ = core_ipc.ipc_call "resume" "{}"
+    if core_paths.canopy_can_persist_live
+      cfg.settings.paused = false
+      core_config.canopy_save_settings cfg.settings
+    print "Syncing resumed."
+    return 0
+
+  if cmd == "sync"
+    _ = core_ipc.ipc_call "sync_now" "{}"
+    print "Looking for changes..."
+    return 0
+
+  if cmd == "activity"
+    mut lim: i64 = 20
+    if rest.length > 0
+      lim = rest[0].parse_i64 20
+    evs = core_db.canopy_load_events_for cfg lim
+    for e in evs
+      print "${e.date_group} ${e.time_str}  ${e.kind}  ${e.filename} ${e.action_label}"
+    return 0
+
+  if cmd == "account"
+    mut sub = "list"
+    if rest.length > 0
+      sub = rest[0]
+    if sub == "list"
+      for a in cfg.accounts
+        print "${a.email}  ${a.base}"
+      return 0
+    if sub == "remotes"
+      if not core_cloud.rclone_available
+        print "rclone isn't installed"
+        return 0
+      rems = core_cloud.rclone_list_remotes cfg
+      if rems.length == 0
+        print "No rclone remotes configured."
+      for r in rems
+        mut tag = ""
+        if r.added
+          tag = "  (synced)"
+        print "${r.name}:  ${r.label}${tag}"
+      return 0
+    if sub == "add"
+      mut remote_val = ""
+      mut to_val = ""
+      mut paste_mode = false
+      mut k: i64 = 1
+      while k < rest.length
+        if rest[k] == "--rclone" and k + 1 < rest.length
+          remote_val = rest[k + 1]
+          k += 2
+        elif rest[k] == "--to" and k + 1 < rest.length
+          to_val = cli_abs_path rest[k + 1]
+          k += 2
+        elif rest[k] == "--paste"
+          paste_mode = true
+          k += 1
+        else
+          k += 1
+      if not remote_val.is_empty
+        mut rname = remote_val
+        if rname.ends_with ":"
+          rname = rname[0:rname.length - 1]
+        if to_val.is_empty
+          to_val = "${core_paths.canopy_default_base}/${rname}"
+        if core_paths.canopy_can_persist_live
+          cfg.accounts.push (CanopyAccount {
+            id: "rclone:${rname}",
+            email: rname,
+            name: rname,
+            photo: "",
+            base: to_val,
+            roots: [CanopyRoot {
+              id: "root",
+              kind: "my_drive",
+              local: to_val,
+              cloud_id: "",
+              drive_id: "",
+              name: rname,
+              mode: "two_way",
+              selection: [],
+              paused: false
+            }],
+            export_opt: "link",
+            conflicts: core_config.canopy_default_conflict_policy,
+            ignore_rules: [],
+            paused: false,
+            sync_shared_with_me: false,
+            sync_shared_drives: false,
+            hearth_id: "",
+            rclone: "${rname}:",
+            phase: "idle",
+            last_sync: 0,
+            quota_used: 0,
+            quota_total: 0
+          })
+          core_config.canopy_save_accounts cfg.accounts
+        print "Syncing ${remote_val} -> ${to_val}."
+        return 0
+      login = core_cloud.oauth_begin_pkce cfg.settings
+      print "Sign in to Google in your browser:\n\n  ${login.url}\n"
+      if paste_mode
+        print "Paste the redirect URL when done."
+      return 0
+    if sub == "remove"
+      mut who = account_opt
+      if rest.length > 1
+        who = rest[1]
+      if core_paths.canopy_can_persist_live and not who.is_empty
+        mut next_accts: Array[CanopyAccount] = []
+        for a in cfg.accounts
+          if a.email != who and a.id != who
+            next_accts.push a
+        cfg.accounts = next_accts
+        core_config.canopy_save_accounts cfg.accounts
+      print "Removed ${who}. Your files stay on disk."
+      return 0
+    print "canopy: unknown account command ${sub}"
+    return 1
+
+  if cmd == "ignore-rules"
+    mut acc = cli_pick_account cfg account_opt
+    mut sub = "list"
+    if rest.length > 0
+      sub = rest[0]
+    if sub == "list"
+      for rule in acc.ignore_rules
+        print rule
+      return 0
+    if sub == "add"
+      mut j: i64 = 1
+      while j < rest.length
+        acc.ignore_rules.push rest[j]
+        j += 1
+      cfg.accounts.set 0 acc
+      core_config.canopy_save_accounts cfg.accounts
+      return 0
+    if sub == "clear"
+      acc.ignore_rules = []
+      cfg.accounts.set 0 acc
+      core_config.canopy_save_accounts cfg.accounts
+      return 0
+    print "canopy: unknown ignore-rules command ${sub}"
+    return 1
+
+  if cmd == "export-option"
+    mut acc = cli_pick_account cfg account_opt
+    if rest.length == 0
+      mut eo = "LINK"
+      if acc.export_opt == "ms_office"
+        eo = "MS_OFFICE"
+      elif acc.export_opt == "open_document"
+        eo = "OPEN_DOCUMENT"
+      print eo
+      return 0
+    v = rest[0].to_ascii_lower
+    acc.export_opt = v
+    cfg.accounts.set 0 acc
+    core_config.canopy_save_accounts cfg.accounts
+    return 0
+
+  if cmd == "conflict" or cmd == "error"
+    mut sub = "list"
+    if rest.length > 0
+      sub = rest[0]
+    issues = core_db.canopy_load_issues_for cfg
+    want_conf = cmd == "conflict"
+    if sub == "list"
+      for iss in issues
+        if (iss.kind == "conflict") == want_conf
+          print "${iss.path}  ${iss.message}"
+      return 0
+    if sub == "retry-all"
+      _ = core_ipc.ipc_call "retry" "{}"
+      return 0
+    if sub == "dismiss-all"
+      _ = core_ipc.ipc_call "dismiss" "{}"
+      if core_paths.canopy_can_persist_live and cfg.accounts.length > 0
+        core_db.canopy_db_dismiss_all_issues cfg.accounts[0].id
+      return 0
+    if sub == "resolve" and rest.length >= 2
+      p = cli_abs_path rest[1]
+      mut choice = "keep_both"
+      if rest.length >= 3
+        choice = rest[2]
+      _ = core_ipc.ipc_call "resolve" "{\"path\":${json.quote p},\"choice\":${json.quote choice}}"
+      print "Resolved ${p} (${choice})."
+      return 0
+    print "canopy: unknown ${cmd} command ${sub}"
+    return 1
+
+  if cmd == "selective-sync"
+    mut acc = cli_pick_account cfg account_opt
+    if rest.length >= 2
+      on = rest[1] == "on" or rest[1] == "yes" or rest[1] == "true" or rest[1] == "sync"
+      _ = core_ipc.ipc_call "select" "{\"account\":${json.quote acc.id},\"path\":${json.quote rest[0]},\"synced\":${on}}"
+      if acc.roots.length > 0
+        mut rt = acc.roots[0]
+        core_config.canopy_root_set_selection rt rest[0] on
+        acc.roots.set 0 rt
+        cfg.accounts.set 0 acc
+        core_config.canopy_save_accounts cfg.accounts
+      return 0
+    items = core_db.canopy_browse_items cfg acc.id "my_drive" "" ""
+    print "My Drive (canopy selective-sync PATH on|off):"
+    for it in items
+      mut mark = "[ ]"
+      if it.sync == "synced" or it.sync == "pending"
+        mark = "[x]"
+      elif it.sync == "partial"
+        mark = "[-]"
+      mut slash = ""
+      if it.folder
+        slash = "/"
+      print "  ${mark} ${it.name}${slash}"
+    return 0
+
+  if cmd == "add-folder"
+    if rest.length == 0
+      print "canopy: which folder?"
+      return 1
+    local = cli_abs_path rest[0]
+    mut mode = "two_way"
+    for r in rest
+      if r == "--backup"
+        mode = "local_to_cloud"
+      elif r == "--download-only"
+        mode = "cloud_to_local"
+    _ = core_ipc.ipc_call "add_folder" "{\"local\":${json.quote local},\"mode\":${json.quote mode}}"
+    if core_paths.canopy_can_persist_live and cfg.accounts.length > 0
+      mut acc = cfg.accounts[0]
+      acc.roots.push (CanopyRoot {
+        id: "custom_${acc.roots.length + 1}",
+        kind: "custom",
+        local,
+        cloud_id: "",
+        drive_id: "",
+        name: fs.basename local,
+        mode,
+        selection: [],
+        paused: false
+      })
+      cfg.accounts.set 0 acc
+      core_config.canopy_save_accounts cfg.accounts
+    print "Syncing ${local}."
+    return 0
+
+  if cmd == "open-cloud" or cmd == "share-link"
+    if rest.length == 0
+      print "canopy: which file?"
+      return 1
+    p = cli_abs_path rest[0]
+    mut url = "https://drive.google.com"
+    if core_gdocs.gdoc_is_link_name (fs.basename p)
+      lk = core_gdocs.gdoc_read_link p
+      if lk.is_some
+        url = lk.unwrap.url
+    if cmd == "share-link"
+      print url
+    else
+      _ = core_cloud.cloud_open_uri url
+    return 0
+
+  if cmd == "config"
+    mut list_flag = false
+    mut c_args: Array[String] = []
+    for a in rest
+      if a == "-l" or a == "--list"
+        list_flag = true
+      else
+        c_args.push a
+    if list_flag or c_args.length == 0
+      print "paused = ${cfg.settings.paused}"
+      print "notifications = ${cfg.settings.notifications}"
+      print "symlink_warnings = ${cfg.settings.symlink_warnings}"
+      print "sync_offline_deletions = ${cfg.settings.sync_offline_deletions}"
+      print "upload_limit = ${cfg.settings.upload_limit}"
+      print "download_limit = ${cfg.settings.download_limit}"
+      print "transfers = ${cfg.settings.transfers}"
+      print "poll_seconds = ${cfg.settings.poll_seconds}"
+      print "appearance = ${cfg.settings.appearance}"
+      print "start_at_login = ${cfg.settings.start_at_login}"
+      print "proxy.mode = ${cfg.settings.proxy.mode}"
+      return 0
+    key = c_args[0]
+    if c_args.length == 1
+      if key == "paused"
+        print "${cfg.settings.paused}"
+      elif key == "poll_seconds"
+        print "${cfg.settings.poll_seconds}"
+      elif key == "appearance"
+        print cfg.settings.appearance
+      elif key == "transfers"
+        print "${cfg.settings.transfers}"
+      else
+        print ""
+      return 0
+    val = c_args[1]
+    if key == "paused"
+      cfg.settings.paused = val == "true" or val == "1"
+    elif key == "appearance"
+      cfg.settings.appearance = val
+    elif key == "poll_seconds"
+      cfg.settings.poll_seconds = val.parse_i64 20
+    elif key == "transfers"
+      cfg.settings.transfers = val.parse_i64 4
+    core_config.canopy_save_settings cfg.settings
+    return 0
+
+  1

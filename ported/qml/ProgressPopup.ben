@@ -1,0 +1,102 @@
+## Auto-ported from ProgressPopup.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Controls . Basic
+# qml:ProgressPopup.qml:5 (Popup)
+ui.Dialog
+  id = pp
+  mut win: Any = None
+  mut anchorItem: Item = None
+  popupType = Popup.Item
+  parent = Overlay.overlay
+  x = anchorItem ? Math.min(anchorItem.mapToItem(null, 0, 0).x + anchorItem.width - width,(parent ? parent.width : 800) - width - 8) : 0
+  y = anchorItem ? anchorItem.mapToItem(null, 0, 0).y + anchorItem.height + 6 : 0
+  width = Math.round(380 * Theme.pt)
+  padding = 12
+  topPadding = 12.001
+  leftPadding = 12.001
+  rows: Any = Object.values(win.transfers)
+  background:
+    # qml:ProgressPopup.qml:18 (GlassPanel)
+    ui.GlassPanel
+      tint = Theme.glassMenu
+      radius = Theme.glassRadius
+  contentItem:
+    # qml:ProgressPopup.qml:19 (Column)
+    ui.Column
+      spacing = 8
+      # qml:ProgressPopup.qml:21 (Row)
+      ui.Row
+        width = parent.width
+        # qml:ProgressPopup.qml:23 (GLabel)
+        ui.GLabel
+          text = pp.rows.length ? "Transfers" : "Nothing is moving"
+          font.weight = Font.DemiBold
+          width = parent.width - pauseB.width
+        # qml:ProgressPopup.qml:24 (GButton)
+        ui.GButton
+          id = pauseB
+          text = pp.win.paused ? "Resume" : "Pause"
+          iconName = pp.win.paused ? "media-playback-start" : "media-playback-pause"
+          tip = "Pause or resume all syncing"
+          onClicked = pp.win.pauseResume()
+      # qml:ProgressPopup.qml:32 (GLabel)
+      ui.GLabel
+        visible = !pp.rows.length
+        width = parent.width
+        wrapMode = Text.Wrap
+        elide = Text.ElideNone
+        color = Theme.fgSecondary
+        text = pp.win.paused ? "Syncing is paused." : "Uploads and downloads show up here while they run."
+      # qml:ProgressPopup.qml:40 (ListView)
+      ui.List
+        id = kineticList
+        # qml:ProgressPopup.qml:42 (KineticWheel)
+        ui.KineticWheel
+          flickable = kineticList
+          notch = 80
+        width = parent.width
+        height = Math.min(contentHeight, 320)
+        clip = true
+        spacing = 8
+        model = pp.rows
+        delegate:
+          # qml:ProgressPopup.qml:48 (Column)
+          ui.Column
+            mut modelData: Any = None
+            t: Any = modelData
+            width = ListView.view.width
+            spacing = 3
+            # qml:ProgressPopup.qml:53 (Row)
+            ui.Row
+              width = parent.width
+              spacing = 6
+              # qml:ProgressPopup.qml:56 (GLabel)
+              ui.GLabel
+                text = t.up ? "↑" : "↓"
+                color = Theme.accent
+                font.bold = true
+              # qml:ProgressPopup.qml:57 (GLabel)
+              ui.GLabel
+                width = parent.width - 80
+                text = t.path.split("/").pop()
+              # qml:ProgressPopup.qml:58 (GLabel)
+              ui.GLabel
+                width = 60
+                horizontalAlignment = Text.AlignRight
+                text = t.total ? Math.round(100 * t.done / t.total) + "%" : pp.win.size(t.done)
+                color = Theme.fgSecondary
+                font.pixelSize = Theme.small
+            # qml:ProgressPopup.qml:60 (Rectangle)
+            ui.Rect
+              width = parent.width
+              height = 4
+              radius = 2
+              color = Theme.field
+              # qml:ProgressPopup.qml:62 (Rectangle)
+              ui.Rect
+                width = t.total ? parent.width * Math.min(1, t.done / t.total) : 0
+                height = parent.height
+                radius = 2
+                color = Theme.accent

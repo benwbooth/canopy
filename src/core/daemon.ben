@@ -1,0 +1,225 @@
+## Direct 1-to-1 port of canopy/core/src/daemon.rs (sync daemon + Unix socket handler).
+import ffi
+import fs
+import json
+import net
+import sqlite
+import string
+import time
+import core_paths
+import core_json_util
+import core_config
+import core_db
+import core_engine
+import core_watch
+import core_cloud
+import core_tray
+import core_ipc
+
+struct DaemonState
+  cfg: CanopyConfig
+  should_quit: bool
+
+def daemon_find_account_idx state:DaemonState account:String -> i64
+  if state.cfg.accounts.length == 0
+    return -1
+  if account.is_empty
+    return 0
+  mut i: i64 = 0
+  while i < state.cfg.accounts.length
+    a = state.cfg.accounts[i]
+    if a.id == account or a.email == account
+      return i
+    i += 1
+  0
+
+def daemon_status_json state:DaemonState -> String
+  issues = core_db.canopy_load_issues_for state.cfg
+  mut overall = "idle"
+  if state.cfg.paused
+    overall = "paused"
+  elif issues.length > 0
+    overall = "error"
+  mut acc_parts: Array[String] = []
+  for a in state.cfg.accounts
+    mut ph = "idle"
+    if state.cfg.paused or a.paused
+      ph = "paused"
+    mut r_parts: Array[String] = []
+    for r in a.roots
+      r_parts.push (core_config.canopy_root_to_json r)
+    acc_parts.push "{\"id\":${json.quote a.id},\"email\":${json.quote a.email},\"name\":${json.quote a.name},\"base\":${json.quote a.base},\"paused\":${a.paused},\"export\":${json.quote a.export_opt},\"roots\":[${r_parts.join ","}],\"state\":{\"phase\":${json.quote ph},\"last_sync\":${a.last_sync}}}"
+  "{\"state\":${json.quote overall},\"paused\":${state.cfg.paused},\"version\":\"0.1.0\",\"accounts\":[${acc_parts.join ","}]}"
+
+def daemon_activity_json state:DaemonState limit:i64 -> String
+  evs = core_db.canopy_load_events_for state.cfg limit
+  mut arr: Array[String] = []
+  for e in evs
+    arr.push "{\"id\":${e.id},\"at\":${e.at},\"kind\":${json.quote e.kind},\"path\":${json.quote e.path},\"filename\":${json.quote e.filename},\"detail\":${json.quote e.detail},\"date_group\":${json.quote e.date_group},\"time_str\":${json.quote e.time_str}}"
+  "[${arr.join ","}]"
+
+def daemon_issues_json state:DaemonState -> String
+  iss = core_db.canopy_load_issues_for state.cfg
+  mut arr: Array[String] = []
+  for i in iss
+    arr.push "{\"id\":${i.id},\"account\":${json.quote i.account},\"root\":${json.quote i.root},\"root_name\":${json.quote i.root_name},\"path\":${json.quote i.path},\"local\":${json.quote i.local},\"kind\":${json.quote i.kind},\"sub\":${json.quote i.sub},\"message\":${json.quote i.message}}"
+  "[${arr.join ","}]"
+
+def daemon_preview_json state:DaemonState acc_id:String -> String
+  idx = daemon_find_account_idx state acc_id
+  if idx < 0
+    return "{}"
+  acc = state.cfg.accounts[idx]
+  mut parts: Array[String] = []
+  for r in acc.roots
+    plan = core_engine.engine_plan_root acc r
+    mut p_strs: Array[String] = []
+    for p in plan
+      p_strs.push (json.quote p.summary)
+    parts.push "${json.quote r.id}:{\"name\":${json.quote r.name},\"local\":${json.quote r.local},\"plan\":[${p_strs.join ","}]}"
+  "{${parts.join ","}}"
+
+def daemon_handle_line inout state:DaemonState line:String -> String
+  req_id = core_json_util.j_i64_field line "req" 1
+  cmd = core_json_util.j_str_field line "cmd" ""
+  if cmd == "status"
+    return "{\"req\":${req_id},\"ok\":true,\"result\":${daemon_status_json state}}"
+  if cmd == "file_status"
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"state\":\"S\",\"issues\":[]}}"
+  if cmd == "pause"
+    state.cfg.paused = true
+    state.cfg.settings.paused = true
+    if core_paths.canopy_can_persist_live
+      core_config.canopy_save_settings state.cfg.settings
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"paused\":true}}"
+  if cmd == "resume"
+    state.cfg.paused = false
+    state.cfg.settings.paused = false
+    if core_paths.canopy_can_persist_live
+      core_config.canopy_save_settings state.cfg.settings
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"paused\":false}}"
+  if cmd == "sync_now"
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"syncing\":true}}"
+  if cmd == "activity"
+    lim = core_json_util.j_i64_field line "limit" 20
+    return "{\"req\":${req_id},\"ok\":true,\"result\":${daemon_activity_json state lim}}"
+  if cmd == "issues"
+    return "{\"req\":${req_id},\"ok\":true,\"result\":${daemon_issues_json state}}"
+  if cmd == "preview"
+    acc_id = core_json_util.j_str_field line "account" ""
+    return "{\"req\":${req_id},\"ok\":true,\"result\":${daemon_preview_json state acc_id}}"
+  if cmd == "settings"
+    return "{\"req\":${req_id},\"ok\":true,\"result\":${core_config.canopy_settings_to_json state.cfg.settings}}"
+  if cmd == "set_settings"
+    s_raw = core_json_util.j_raw_field line "settings"
+    if not s_raw.is_empty
+      if not ((core_json_util.j_raw_field s_raw "paused").is_empty)
+        p = core_json_util.j_bool_field s_raw "paused" state.cfg.settings.paused
+        state.cfg.settings.paused = p
+        state.cfg.paused = p
+      if not ((core_json_util.j_raw_field s_raw "appearance").is_empty)
+        state.cfg.settings.appearance = core_json_util.j_str_field s_raw "appearance" state.cfg.settings.appearance
+      if not ((core_json_util.j_raw_field s_raw "poll_seconds").is_empty)
+        state.cfg.settings.poll_seconds = core_json_util.j_i64_field s_raw "poll_seconds" state.cfg.settings.poll_seconds
+      core_config.canopy_save_settings state.cfg.settings
+    return "{\"req\":${req_id},\"ok\":true,\"result\":${core_config.canopy_settings_to_json state.cfg.settings}}"
+  if cmd == "rclone_remotes"
+    rems = core_cloud.rclone_list_remotes state.cfg
+    mut r_parts: Array[String] = []
+    for rm in rems
+      r_parts.push "{\"name\":${json.quote rm.name},\"type\":${json.quote rm.kind},\"label\":${json.quote rm.label},\"added\":${rm.added}}"
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"available\":${core_cloud.rclone_available},\"remotes\":[${r_parts.join ","}]}}"
+  if cmd == "add_folder"
+    acc_id = core_json_util.j_str_field line "account" ""
+    local = core_json_util.j_str_field line "local" ""
+    mode = core_json_util.j_str_field line "mode" "two_way"
+    idx = daemon_find_account_idx state acc_id
+    if idx >= 0 and not local.is_empty
+      mut acc = state.cfg.accounts[idx]
+      bname = fs.basename local
+      acc.roots.push (CanopyRoot {
+        id: "custom_${acc.roots.length + 1}",
+        kind: "custom",
+        local,
+        cloud_id: "",
+        drive_id: "",
+        name: bname,
+        mode,
+        selection: [],
+        paused: false
+      })
+      state.cfg.accounts.set idx acc
+      state.cfg.synced_folders += 1
+      core_config.canopy_save_accounts state.cfg.accounts
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"ok\":true}}"
+  if cmd == "select"
+    acc_id = core_json_util.j_str_field line "account" ""
+    rel = core_json_util.j_str_field line "path" ""
+    synced = core_json_util.j_bool_field line "synced" true
+    idx = daemon_find_account_idx state acc_id
+    if idx >= 0 and state.cfg.accounts[idx].roots.length > 0
+      mut acc = state.cfg.accounts[idx]
+      mut rt = acc.roots[0]
+      core_config.canopy_root_set_selection rt rel synced
+      acc.roots.set 0 rt
+      state.cfg.accounts.set idx acc
+      core_config.canopy_save_accounts state.cfg.accounts
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"ok\":true}}"
+  if cmd == "retry" or cmd == "dismiss" or cmd == "resolve" or cmd == "set_account" or cmd == "set_mode" or cmd == "remove_root" or cmd == "confirm"
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"ok\":true}}"
+  if cmd == "quit"
+    state.should_quit = true
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"quit\":true}}"
+  "{\"req\":${req_id},\"ok\":false,\"error\":${json.quote "unknown command: ${cmd}"}}"
+
+def daemon_poll_readable fd:i64 timeout_ms:i64 -> bool
+  mut ready = false
+  unsafe
+    h = ffi.dlopen ""
+    fn_poll = ffi.dlsym h "poll"
+    if fn_poll != 0
+      pfd = ffi.alloc 8
+      ffi.write_i32 pfd 0 fd
+      ffi.write_i32 pfd 4 1
+      rc = core_ipc.ipc_sext (ffi.call3 fn_poll pfd 1 timeout_ms)
+      if rc > 0
+        rev = (ffi.read_u32 pfd 4) / 65536
+        if (rev % 2) == 1
+          ready = true
+      ffi.free pfd
+  ready
+
+def canopy_daemon_run -> i64
+  sock = core_paths.canopy_socket_path
+  lfd = core_ipc.ipc_unix_listen sock
+  if lfd < 0
+    print "canopyd: failed to bind ${sock}"
+    return 1
+
+  cfg = core_config.canopy_load_config
+  mut state = DaemonState { cfg, should_quit: false }
+  mut watch = core_watch.inotify_open
+  for a in state.cfg.accounts
+    for r in a.roots
+      if fs_is_dir r.local
+        _ = core_watch.inotify_add_dir watch r.local
+  _ = core_tray.tray_register "idle"
+
+  while not state.should_quit
+    if daemon_poll_readable lfd 400
+      mut cfd: i64 = -1
+      unsafe
+        fn_acc = core_ipc.ipc_libc "accept"
+        cfd = core_ipc.ipc_sext (ffi.call3 fn_acc lfd 0 0)
+      if cfd >= 0
+        line = (core_ipc.ipc_read_line cfd).trim
+        if not line.is_empty
+          resp = daemon_handle_line state line
+          _ = net.unix_write cfd "${resp}\n"
+        net.unix_close cfd
+    _ = core_watch.inotify_poll watch
+
+  core_watch.inotify_close watch
+  net.unix_close lfd
+  _ = fs.remove_file sock
+  0

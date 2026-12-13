@@ -1,0 +1,120 @@
+## Direct 1-to-1 port of canopy/src/main.rs
+import env
+import string
+import ui
+import cli
+import controller
+import bridge
+import ui_main_window
+import ui_icons
+
+def main_entry args:Array[String] -> i64
+  if args.length > 0
+    first = args[0]
+    if cli.cli_is_command first
+      mut rest: Array[String] = []
+      mut k: i64 = 1
+      while k < args.length
+        rest.push args[k]
+        k += 1
+      return cli.cli_run first rest
+
+  mut background = false
+  mut open_share = ""
+  mut open_add = ""
+  mut shot_path = ""
+  mut i: i64 = 0
+  while i < args.length
+    a = args[i]
+    mut next = ""
+    if i + 1 < args.length
+      next = args[i + 1]
+    if a == "--help" or a == "-h" or a == "help"
+      print cli.cli_usage
+      return 0
+    elif a == "--version" or a == "version"
+      print "canopy 0.1.0"
+      return 0
+    elif a == "--background"
+      background = true
+    elif a == "--share"
+      open_share = cli.cli_abs_path next
+      i += 1
+    elif a == "--add-folder"
+      open_add = cli.cli_abs_path next
+      i += 1
+    elif a == "--screenshot"
+      shot_path = cli.cli_abs_path next
+      env.set_env "BENUI_SCREENSHOT" shot_path
+      i += 1
+    else
+      print "canopy: unknown option ${a}\n\n${cli.cli_usage}"
+      return 2
+    i += 1
+
+  mut ctl = controller.canopy_controller_new
+  if not open_share.is_empty
+    ctl.share_path = open_share
+    ctl.active_sheet = "share"
+  elif not open_add.is_empty
+    ctl.add_folder_path = open_add
+    ctl.active_sheet = "add_folder"
+
+  if background
+    print "canopy-ben: background daemon ready (${ctl.cfg.email})"
+    return 0
+
+  mut win_w: i64 = 1100
+  mut win_h: i64 = 740
+  mut scroll_y: i64 = 0
+  mut hovered_act = ""
+
+  if ui.ui_window_open_app "Canopy" "io.github.benwbooth.Canopy" true
+    init_w = ui.ui_window_width
+    init_h = ui.ui_window_height
+    if init_w >= 640 and init_h >= 480
+      win_w = init_w
+      win_h = init_h
+    canvas = ui.ui_canvas_new win_w win_h
+    while not ctl.should_quit
+      ids = ui_main_window.qml_canopy_window ctl win_w win_h scroll_y
+      if ids.scroll_id >= 0 and ids.scroll_id < ids.tree.nodes.length
+        scroll_y = ids.tree.nodes[ids.scroll_id].value
+      ui.ui_render_tree_hovered canvas ids.tree hovered_act
+      ui_icons.draw_icon_overlays canvas ids.tree ids.overlays ids.modal_id
+      _ = ui.ui_window_present canvas
+      ev = ui.ui_window_wait_event
+      if ev < 0
+        ctl.should_quit = true
+      elif ev == 1
+        act = ui.ui_hit_test ids.tree ui.ui_mouse_x ui.ui_mouse_y
+        bridge.canopy_bridge_dispatch ctl act
+      elif ev == 2
+        nw = ui.ui_window_width
+        nh = ui.ui_window_height
+        if nw >= 640 and nh >= 480
+          win_w = nw
+          win_h = nh
+          ui.ui_canvas_resize canvas win_w win_h
+      elif ev == 3
+        scroll_y = scroll_y + ui.ui_scroll_dy
+        if scroll_y < 0
+          scroll_y = 0
+      elif ev == 4
+        bridge.canopy_bridge_key ctl ui.ui_key_code ui.ui_key_char
+      elif ev == 5
+        hovered_act = ui.ui_hit_test ids.tree ui.ui_mouse_x ui.ui_mouse_y
+    return 0
+
+  print "canopy-ben: ${ctl.cfg.email} (${ctl.events.length} activity events)"
+  0
+
+def run_main raw_args:Array[String] -> i64
+  mut args: Array[String] = []
+  mut ai: i64 = 1
+  while ai < raw_args.length
+    args.push raw_args[ai]
+    ai += 1
+  main_entry args
+
+exit (run_main cli_args)

@@ -1,0 +1,161 @@
+## Auto-ported from controller.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+## The `Canopy` object's invokables (declared in bridge.rs).
+# use crate::bridge::ffi
+# use crate::desktop
+# use canopy_core::api
+# use cxx_qt::{CxxQtType,Threading}
+# use cxx_qt_lib::QString
+# use serde_json::{json,Value}
+# use std::pin::Pin
+# use std::sync::atomic::{AtomicBool,Ordering}
+# use std::sync::Arc
+# use std::time::Duration
+# rs:controller.rs:14
+def qs s:String -> String
+  QString_from s
+
+# rs:controller.rs:18
+struct CanopyRust
+  status_json: String
+  connected: bool
+  started: bool
+  pending: AtomicBool
+
+def CanopyRust_default -> CanopyRust
+  CanopyRust
+    status_json: ""
+    connected: false
+    started: false
+
+# --- impl CanopyRust (rs:controller.rs:26) ---
+# rs:controller.rs:27
+def CanopyRust_default -> CanopyRust
+  CanopyRust
+    status_json: (qs "{}")
+    connected: false
+    started: false
+    pending: (Arc_new (rs_compat.atomic_new false))
+
+# type Qt = CxxQtThread[Canopy]
+## Fetch the status in the background (coalesced: one at a time, a short
+## wait so a burst of events makes one request).
+# rs:controller.rs:36
+def refresh_status qt:Qt pending:AtomicBool delay:i64 -> i64
+  if pending.swap true 0
+    return 0
+  spawn fn ()
+    sleep (rs_compat.Duration_from_millis delay)
+    pending.store false 0
+    _if0 = api_call "status" (json_macro 0)
+    if _if0.is_some
+      mut v = _if0.unwrap
+      mut t = v
+      qt.queue fn (s_in)
+        mut s = s_in
+        if s.status_json != t
+          s.as_mut.set_status_json (qs t)
+        s.as_mut.set_connected true
+
+# --- impl Canopy (rs:controller.rs:55) ---
+# rs:controller.rs:56
+def Canopy_answer self:Canopy key:String f:Any -> i64
+
+# rs:controller.rs:65
+def start inout self:Any -> i64
+  if self.rust.started
+    return 0
+  self.as_mut.rust_mut.started = true
+  mut qt = self.qt_thread
+  crate_single_attach qt
+  mut pending = self.rust.pending
+  (rs_compat.default_new.name "canopyd events").spawn (fn () = loop)
+  if true
+    _m1 = api_Client_connect_or_start
+    match _m1
+      Ok ->
+        mut c = _m1.unwrap
+        refresh_status qt pending 0
+        _tup2 = [qt, pending]
+        mut qt2 = _tup2[0]
+        mut p2 = _tup2[1]
+        c.subscribe fn (ev)
+          mut kind = ((ev.get "event").and_then (fn (x) = x)) ?? ""
+          mut t = ev
+          qt2.queue (fn (s) = s.event (qs t))
+          if kind != "transfer"
+            refresh_status qt2 p2 300
+          true
+      Err ->
+        mut e = _m1.unwrap
+        print "canopy: $e"
+    qt.queue (fn (s) = s.as_mut.set_connected false)
+    sleep (rs_compat.Duration_from_secs 2)
+  ).expect "thread"
+
+# rs:controller.rs:98
+def call self:Any key:String cmd:String args_json:String -> i64
+  mut cmd = cmd
+  mut args = (serde_json_from_str args_json) ?? json_macro 0
+  self.answer key (fn () = match_expr (api_call cmd args))
+
+# rs:controller.rs:107
+def refresh self:Any -> i64
+  refresh_status self.qt_thread self.rust.pending 0
+
+# rs:controller.rs:111
+def open_grove self:Any -> i64
+  spawn desktop_open_grove
+
+# rs:controller.rs:115
+def open_url self:Any url:String -> i64
+  mut u = url
+  spawn (fn () = desktop_open_file u)
+
+# rs:controller.rs:120
+def open_path self:Any path:String -> i64
+  mut p = path
+  spawn (fn () = desktop_open_file p)
+
+# rs:controller.rs:125
+def show_in_files self:Any path:String -> i64
+  mut p = path
+  spawn (fn () = desktop_show_in_file_manager p)
+
+# rs:controller.rs:130
+def choose_folder self:Any key:String current:String -> i64
+  mut cur = current
+  self.answer key (fn () = match_expr (desktop_choose_folder cur))
+
+# rs:controller.rs:139
+def copy_text self:Any text:String -> i64
+  ffi_canopy_copy_text text
+
+# rs:controller.rs:143
+def env self:Any name:String -> String
+  qs (var name).unwrap_or_default
+
+# rs:controller.rs:147
+def set_icon_theme self:Any dark:bool -> i64
+  ffi_canopy_set_icon_theme dark
+
+# rs:controller.rs:151
+def grab_windows self:Any path:String -> i64
+  ffi_canopy_grab_windows path
+
+## Another `canopy` handed over (single.rs): its activation token lets the
+## compositor give this window focus (Qt's Wayland requestActivate reads
+## XDG_ACTIVATION_TOKEN), then QML raises the window.
+# rs:controller.rs:159
+def activate s:Canopy req:String -> i64
+  _if3 = ((serde_json_from_str req).ok.and_then (fn (v) = v["token"] |> map str_to_string)) |> filter (fn (t) = not t.is_empty)
+  if _if3.is_some
+    mut t = _if3.unwrap
+    set_var "XDG_ACTIVATION_TOKEN" t
+  s.activate_requested (qs req)
+

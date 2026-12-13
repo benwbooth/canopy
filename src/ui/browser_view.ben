@@ -1,0 +1,172 @@
+## Direct 1-to-1 port of canopy/qml/BrowserView.qml (Browse + Selective Sync + Search results)
+import ui
+import controller
+import ui_theme
+
+def browser_section_title page:String -> String
+  if page == "shared"
+    return "Shared with Me"
+  if page == "drives"
+    return "Shared Drives"
+  if page == "starred"
+    return "Starred"
+  if page == "search"
+    return "Search"
+  "My Drive"
+
+def browser_item_icon folder:bool mime:String -> String
+  if folder
+    return "folder-sync-symbolic|folder"
+  if mime.contains "google-apps.document"
+    return "document-new-symbolic|x-office-document"
+  if mime.contains "google-apps.spreadsheet"
+    return "view-list-symbolic|x-office-spreadsheet"
+  if mime.contains "google-apps.presentation"
+    return "view-presentation-symbolic|x-office-presentation"
+  "document-open-symbolic|text-x-generic"
+
+def qml_canopy_browser inout t:UiTree ctl:CanopyController scroll_y:i64 th:CanopyTheme -> i64
+  col = ui.ui_column t 0 0 0 1
+
+  ## Top breadcrumb & action header (52px)
+  hdr = ui.ui_row t 8 14 52 0
+  if ctl.active_page != "search"
+    up_b = ui.ui_pill_button t "‹ Up" 62 28 false (ctl.browse_stack_ids.length > 0) "browse:up"
+    ui.ui_set_bg t up_b th.field_bg
+    ui.ui_set_radius t up_b 8
+    ui.ui_append t hdr up_b
+
+  mut title = browser_section_title ctl.active_page
+  if ctl.active_page == "search"
+    title = "Search: “${ctl.search_text}”"
+  elif ctl.browse_stack_names.length > 0
+    title = "${title} › ${ctl.browse_stack_names.join " › "}"
+
+  tl = ui.ui_label t title 0 24 1
+  ui.ui_set_font t tl 15 true
+  ui.ui_set_fg t tl th.fg
+  ui.ui_append t hdr tl
+
+  if ctl.active_page == "mydrive"
+    nb = ui.ui_pill_button t "+ New" 74 28 false true "browse:new_menu"
+    ui.ui_set_bg t nb th.field_bg
+    ui.ui_set_radius t nb 8
+    ui.ui_append t hdr nb
+
+  if ctl.active_page != "search"
+    rb = ui.ui_add_node t "button" "@icon:refresh" fixed_w=28 fixed_h=28 flex=0 padding=4 spacing=0 radius=8
+    ui.ui_set_bg t rb th.field_bg
+    ui.ui_set_fg t rb th.fg
+    ui.ui_set_action t rb "browse:refresh"
+    ui.ui_append t hdr rb
+
+  ui.ui_append t col hdr
+  hdiv = ui.ui_divider t false
+  ui.ui_set_bg t hdiv th.divider
+  ui.ui_append t col hdiv
+
+  ## Column headers
+  cols = ui.ui_row t 8 14 28 0
+  c_chk = ui.ui_label t "" 28 18 0
+  c_nm = ui.ui_label t "Name" 0 18 1
+  ui.ui_set_font t c_nm 11 true
+  ui.ui_set_fg t c_nm th.fg_muted
+  c_st = ui.ui_label t "Status" 80 18 0
+  ui.ui_set_font t c_st 11 true
+  ui.ui_set_fg t c_st th.fg_muted
+  c_sz = ui.ui_label t "Size" 68 18 0
+  ui.ui_set_font t c_sz 11 true
+  ui.ui_set_fg t c_sz th.fg_muted
+  ui.ui_set_align t c_sz 2
+  c_act = ui.ui_label t "" 140 18 0
+  ui.ui_append t cols c_chk
+  ui.ui_append t cols c_nm
+  ui.ui_append t cols c_st
+  ui.ui_append t cols c_sz
+  ui.ui_append t cols c_act
+  ui.ui_append t col cols
+
+  sv = ui.ui_scroll t scroll_y 14 4 1
+  mut idx: i64 = 0
+  for it in ctl.browse_items
+    row = ui.ui_row t 8 6 38 0
+    ui.ui_set_radius t row 6
+    if (idx % 2) == 1
+      ui.ui_set_bg t row (ui.color_rgb 36 37 40)
+
+    checked = it.sync == "synced" or it.sync == "pending"
+    chk = ui.ui_checkbox t "" checked "browse_select:${idx}"
+    ui.ui_append t row chk
+
+    ico = ui.ui_add_node t "label" "@icon:${browser_item_icon it.folder it.mime}" fixed_w=18 fixed_h=18 flex=0 padding=0 spacing=0 radius=0
+    ui.ui_set_fg t ico th.fg
+    ui.ui_append t row ico
+
+    nl = ui.ui_label t it.name 0 20 1
+    ui.ui_set_font t nl 13 false
+    ui.ui_set_fg t nl th.fg
+    ui.ui_set_action t nl "browse_open:${idx}"
+    ui.ui_append t row nl
+
+    mut st_txt = "Cloud only"
+    mut st_fg = th.fg_dim
+    if it.sync == "synced"
+      st_txt = "Synced"
+      st_fg = th.green
+    elif it.sync == "pending"
+      st_txt = "Pending"
+      st_fg = th.accent
+    elif it.sync == "partial"
+      st_txt = "Partial"
+      st_fg = th.amber
+    stl = ui.ui_label t st_txt 80 18 0
+    ui.ui_set_font t stl 11 false
+    ui.ui_set_fg t stl st_fg
+    ui.ui_append t row stl
+
+    mut sz_txt = "—"
+    if not it.folder and it.size > 0
+      if it.size >= 1048576
+        sz_txt = "${it.size / 1048576} MB"
+      elif it.size >= 1024
+        sz_txt = "${it.size / 1024} KB"
+      else
+        sz_txt = "${it.size} B"
+    szl = ui.ui_label t sz_txt 68 18 0
+    ui.ui_set_font t szl 11 false
+    ui.ui_set_fg t szl th.fg_muted
+    ui.ui_set_align t szl 2
+    ui.ui_append t row szl
+
+    mut star_lbl = "☆"
+    if it.starred
+      star_lbl = "★"
+    stb = ui.ui_pill_button t star_lbl 28 24 false true "browse_star:${idx}"
+    ui.ui_set_bg t stb th.field_bg
+    ui.ui_set_radius t stb 6
+    if it.starred
+      ui.ui_set_fg t stb th.amber
+    wb = ui.ui_pill_button t "Open" 48 24 false true "browse_web:${idx}"
+    ui.ui_set_bg t wb th.field_bg
+    ui.ui_set_radius t wb 6
+    sb = ui.ui_pill_button t "Share" 54 24 false true "browse_share:${idx}"
+    ui.ui_set_bg t sb th.field_bg
+    ui.ui_set_radius t sb 6
+    ui.ui_append t row stb
+    ui.ui_append t row wb
+    ui.ui_append t row sb
+
+    ui.ui_append t sv row
+    idx += 1
+
+  if ctl.browse_items.length == 0
+    mut emp_msg = "This folder is empty."
+    if ctl.active_page == "search"
+      emp_msg = "No matching files found."
+    emp = ui.ui_label t emp_msg 0 40 0
+    ui.ui_set_font t emp 13 false
+    ui.ui_set_fg t emp th.fg_muted
+    ui.ui_append t sv emp
+
+  ui.ui_append t col sv
+  col

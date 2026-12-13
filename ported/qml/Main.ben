@@ -1,0 +1,419 @@
+## Auto-ported from Main.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Controls . Basic
+# qml_import QtQuick . Window
+# qml_import QtCore as QC
+# qml_import GlobalMenu
+# qml_import Canopy
+# qml:Main.qml:12 (ApplicationWindow)
+ui.Window
+  id = win
+  # qml:Main.qml:17 (QC.Settings)
+  ui.QC.Settings
+    id = windowPlace
+    category = "window"
+    location = QC.StandardPaths.writableLocation(QC.StandardPaths.AppConfigLocation) + "/window.ini"
+    mut width: i64 = 0
+    mut height: i64 = 0
+    mut maximized: bool = false
+    mut restored: bool = false
+    mut maximizeWhenShown: bool = false
+    # qml:Main.qml:26
+    def note -> Any
+      { if(!restored) return if(win.visibility == = Window.Maximized or win.visibility == = Window.FullScreen) maximized = true else if(win.visibility == = Window.Windowed) { maximized = false; width = win.width; height = win.height } }
+    Component.onCompleted = { if(width >= win.minimumWidth and height >= win.minimumHeight) { win.width = width; win.height = height } if(maximized) { if(win.visible) win.showMaximized(); else maximizeWhenShown = true } restored = true }
+  # qml:Main.qml:37 (Connections)
+  ui.Connections
+    target = win
+    # qml:Main.qml:39
+    def onWidthChanged -> Any
+      { windowPlace.note() }
+    # qml:Main.qml:40
+    def onHeightChanged -> Any
+      { windowPlace.note() }
+    # qml:Main.qml:41
+    def onVisibilityChanged -> Any
+      { windowPlace.note() }
+    # qml:Main.qml:42
+    def onVisibleChanged -> Any
+      { if(win.visible and windowPlace.maximizeWhenShown) { windowPlace.maximizeWhenShown = false; win.showMaximized() } }
+  flags = Qt.Window | Qt.FramelessWindowHint
+  visible = wanted and(loaded or showAnyway)
+  mut wanted: bool = canopy.env("CANOPY_BACKGROUND") == = ""
+  onClosing = close => { close.accepted = false for(const sh of[previewSheet, settingsSheet, accountSheet, signIn, shareSheet, addFolder, progress]) sh.close() wanted = false }
+  mut showAnyway: bool = false
+  # qml:Main.qml:63 (Timer)
+  ui.Timer
+    interval = 3000
+    running = !win.loaded
+    onTriggered = win.showAnyway = true
+  width = 1100
+  height = 740
+  minimumWidth = 760
+  minimumHeight = 520
+  title = "Canopy"
+  color = Theme.window
+  # qml:Main.qml:71 (Canopy)
+  ui.Canopy
+    id = canopy
+    onActivateRequested = json => win.activateFrom(json)
+  mut queuedOpen: Any = null
+  # qml:Main.qml:79
+  def activateFrom json:Any -> Any
+    { let r = { } try { r = JSON.parse(json) or { } } catch(e) { } if(r.background) return wanted = true if(!loaded and !showAnyway) { if(r.share or r.add) queuedOpen = r; return } if(visibility == = Window.Minimized) showNormal() raise() requestActivate() openRequested(r) }
+  # qml:Main.qml:90
+  def openRequested r:Any -> Any
+    { if(r.share) shareSheet.openFor({ path : r.share }) else if(r.add) addFolder.openWith(r.add) }
+  cn: Any = canopy
+  toast: Any = toast
+  status: Any = { try { return JSON.parse(canopy.statusJson or "{}") } catch(e) { return { } } }
+  accounts: Any = status.accounts or[]
+  loaded: bool = status.accounts != = undefined
+  accountKey: String = accounts.map(a => a.id).join("\n")
+  accountIds: Any = accountKey ? accountKey.split("\n") :[]
+  hasAccounts: bool = accountKey != = ""
+  hasAcct: bool = acct != = null
+  overall: String = status.state or(canopy.connected ? "" : "connecting")
+  paused: bool = status.paused == = true
+  mut settings: Any = ({ }
+  mut page: String = "activity"
+  mut account: String = ""
+  mut section: String = "my_drive"
+  mut sidebarShown: bool = true
+  mut transfers: Any = ({ }
+  transferCount: i64 = Object.keys(transfers).length
+  acct: Any = accounts.find(a => a.id == = account) or accounts[0] or null
+  errorCount: i64 = accounts.reduce((n, a) => n +(a.errors or 0) + Object.keys((a.state or { }
+  ||:
+  conflictCount: i64 = accounts.reduce((n, a) => n +(a.conflicts_count or 0), 0)
+  anySheet: bool = previewSheet.visible or settingsSheet.visible or accountSheet.visible or signIn.visible or shareSheet.visible or addFolder.visible or helpWindow.visible or confirm.visible or progress.visible
+  # qml:Main.qml:124 (Binding)
+  ui.Binding
+    target = Theme
+    mut mode: : = None
+    value = win.settings.appearance or "auto"
+  Component.onCompleted = { try { Theme.hearth = JSON.parse(canopy.env("CANOPY_HEARTH") or "{}") or { } } catch(e) { } Theme.wheelDebug = canopy.env("CANOPY_WHEEL_DEBUG") != = "" canopy.setIconTheme(Theme.dark) canopy.start() if(testing) testTimer.start() }
+  # qml:Main.qml:133 (Connections)
+  ui.Connections
+    target = Theme
+    # qml:Main.qml:133
+    def onDarkChanged -> Any
+      { canopy.setIconTheme(Theme.dark) }
+  mut firstStatus: bool = true
+  onStatusChanged = { if(!firstStatus or !status.accounts) return firstStatus = false api("settings", { }, s => win.settings = s or { }) if(!account and status.accounts.length) account = status.accounts[0].id const share = canopy.env("CANOPY_OPEN_SHARE") const add = canopy.env("CANOPY_OPEN_ADD") if(share) shareSheet.openFor({ path : share }) else if(add) addFolder.openWith(add) else if(queuedOpen) openRequested(queuedOpen) else if(status.accounts.length == = 0 and !testing) signIn.open() }
+  # qml:Main.qml:152
+  def api cmd:Any args:Any done:Any failed:Any -> Any
+    { Async.call(canopy, k => canopy.call(k, cmd, JSON.stringify(args or { })), r => { if(r and r.ok) { if(done) done(r.result) } else if(failed) failed(r ? r.error : "canopy isn't answering") else toast.show(r ? r.error : "canopy isn't answering",[], true) }) }
+  # qml:Main.qml:160 (Connections)
+  ui.Connections
+    target = canopy
+    # qml:Main.qml:162
+    def onEvent json:Any -> Any
+      { const e = JSON.parse(json) if(e.event == = "transfer") { const t = Object.assign({ }, win.transfers) t[e.account + "/" + e.root + "/" + e.path] = e win.transfers = t } else if(e.event == = "transfer_done") { const t = Object.assign({ }, win.transfers) delete t[e.account + "/" + e.root + "/" + e.path] win.transfers = t } if(e.event == = "activity" or e.event == = "changed") reloadTimer.restart() }
+  # qml:Main.qml:177 (Timer)
+  ui.Timer
+    id = reloadTimer
+    interval = 600
+    onTriggered = pageStack.reload()
+  # qml:Main.qml:179
+  def go p:Any acc:Any sec:Any -> Any
+    { page = p if(acc != = undefined) account = acc if(sec != = undefined) section = sec }
+  # qml:Main.qml:184
+  def confirmSheet title:Any message:Any okText:Any run:Any -> Any
+    { confirm.ask(title, message, okText, run) }
+  # qml:Main.qml:185
+  def askName title:Any def:Any run:Any -> Any
+    { confirm.askName(title, def, run) }
+  # qml:Main.qml:186
+  def openShare target:Any -> Any
+    { shareSheet.openFor(target) }
+  # qml:Main.qml:187
+  def openPreview acc:Any root:Any -> Any
+    { previewSheet.openFor(acc, root) }
+  # qml:Main.qml:188
+  def pauseResume -> Any
+    { api(paused ? "resume" : "pause", { },() => canopy.refresh()) }
+  # qml:Main.qml:189
+  def openBase -> Any
+    { const a = acct if(a and a.roots and a.roots.length) canopy.openPath(a.roots[0].local) }
+  # qml:Main.qml:195
+  def act id:Any -> Any
+    { switch(id) { case "activity" : go("activity"); break case "attention" : go("attention"); break case "conflicts" : go("conflicts"); break case "mydrive" : go("browse", account, "my_drive"); break case "folders" : go("folders"); break case "search" : searchField.forceActiveFocus(); break case "back" : if(page == = "browse") pageStack.browseUp(); break case "pause" : pauseResume(); break case "syncnow" : api("sync_now", { },() => toast.show("Looking for changes…")); break case "progress" : progress.open(); break case "addfolder" : addFolder.openWith(""); break case "openbase" : openBase(); break case "addaccount" : addAccount(0); break case "accountsettings" : if(acct) accountSheet.openFor(acct.id); break case "settings" : settingsSheet.open(); break case "sidebar" : sidebarShown = !sidebarShown; break case "close" : win.close(); break case "quit" : api("quit", { },() => Qt.quit(),() => Qt.quit()); break case "help" : helpWindow.openAt(0); break case "shortcutlist" : helpWindow.openAt(1); break case "about" : toast.show("Canopy " +(status.version or "") + ": cloud sync for Linux (Google Drive, and Dropbox, OneDrive, S3… through rclone). Open source (MIT)."); break } }
+  # qml:Main.qml:221
+  def same a:Any b:Any -> Any
+    { return JSON.stringify(a) == = JSON.stringify(b) }
+  # qml:Main.qml:222
+  def mk id:Any text:Any icon:Any enabled:Any -> Any
+    { return { id : id, text : text, icon : icon, shortcut : Help.key(id), enabled : enabled != = false } }
+  menuModel: Any = [{ title : "Canopy", items :[mk("about", "About Canopy", "help-about"), { separator : true }, mk("settings", "Settings…", "preferences-system|configure"), mk("accountsettings", "Account Settings…", "user-identity|preferences-desktop-user", hasAcct), mk("addaccount", "Add Account…", "list-add-user|contact-new"), { separator : true }, mk("close", "Close Window", "window-close"), mk("quit", "Quit Canopy", "application-exit")] }
+  ,:
+    title = "Sync", items :[mk("pause", paused ? "Resume Syncing" : "Pause Syncing", paused ? "media-playback-start" : "media-playback-pause", hasAccounts), mk("syncnow", "Look for Changes Now", "view-refresh", hasAccounts and !paused), mk("progress", "Transfers…", "folder-download|download"), { separator : true }
+  ,:
+    title = "Go", items :[mk("activity", "Activity", "view-history|document-open-recent"), mk("attention", "Needs Attention", "dialog-warning"), mk("conflicts", "Conflicts", "dialog-question|vcs-conflicting"), { separator : true }
+    All Files = "My Drive", "folder-cloud|folder-remote", hasAcct), mk("folders", "Synced Folders", "folder-sync|folder", hasAcct), mk("search", "Search", "edit-find|system-search", hasAccounts), { separator : true }
+    Hide Sidebar = "Show Sidebar", "sidebar-show|view-left-pane")]
+  ,:
+    title = "Help", items :[mk("help", "Canopy Help", "help-contents"), mk("shortcutlist", "Keyboard Shortcuts", "input-keyboard|preferences-desktop-keyboard")]
+  # qml:Main.qml:260 (GlobalMenuBar)
+  ui.GlobalMenuBar
+    id = globalMenu
+    window = win
+    model = win.menuModel
+    onTriggered = id => win.act(id)
+  onVisibleChanged = if(visible) Qt.callLater(globalMenu.attach)
+  # qml:Main.qml:262 (AppMenu)
+  ui.AppMenu
+    id = appMenu
+    model = win.menuModel
+    onTriggered = id => win.act(id)
+    accent = Theme.accent
+    dark = Theme.dark
+    popupType = Popup.Item
+  # qml:Main.qml:272 (Repeater)
+  ui.List
+    model = ["activity", "attention", "conflicts", "mydrive", "folders", "search", "pause", "syncnow", "progress", "addfolder", "openbase", "accountsettings", "settings", "sidebar", "close", "quit", "help", "shortcutlist"]
+    delegate:
+      # qml:Main.qml:275 (Item)
+      ui.Box
+        mut modelData: String = None
+        # qml:Main.qml:277 (Shortcut)
+        ui.Shortcut
+          sequences = (Help.entry(parent.modelData) or { keys :[] }
+          enabled = !win.anySheet
+          onActivated = win.act(parent.modelData)
+  # qml:Main.qml:284 (Shortcut)
+  ui.Shortcut
+    sequences = ["Alt+Up"]
+    enabled = !win.anySheet and win.page == = "browse"
+    onActivated = pageStack.browseUp()
+  # qml:Main.qml:287 (Item)
+  ui.Box
+    id = shell
+    anchors.fill = parent
+    anchors.topMargin = 0.001
+    transform:
+      # qml:Main.qml:293 (Translate)
+      ui.Translate
+        x = 0.001
+    # qml:Main.qml:295 (Rectangle)
+    ui.Rect
+      id = toolbar
+      width = parent.width
+      height = Theme.toolbarHeight
+      color = Theme.toolbar
+      # qml:Main.qml:300 (Rectangle)
+      ui.Rect
+        anchors.bottom = parent.bottom
+        width = parent.width
+        height = 1
+        color = Theme.separator
+      # qml:Main.qml:303 (ChromeTitleArea)
+      ui.ChromeTitleArea
+        anchors.fill = parent
+        window = win
+        menuDark = Theme.dark
+        menuAccent = Theme.accent
+      # qml:Main.qml:304 (ChromeButtons)
+      ui.ChromeButtons
+        id = winButtons
+        anchors.right = parent.right
+        anchors.verticalCenter = parent.verticalCenter
+        window = win
+        fg = Theme.fg
+        bg = Theme.toolbar
+      # qml:Main.qml:313 (Row)
+      ui.Row
+        anchors.left = parent.left
+        anchors.leftMargin = 10
+        anchors.verticalCenter = parent.verticalCenter
+        spacing = 10
+        # qml:Main.qml:318 (GButton)
+        ui.GButton
+          iconName = "sidebar-show|view-left-pane|view-sidetree"
+          checked = win.sidebarShown
+          tip = Help.tip("Show or hide the sidebar", "sidebar")
+          onClicked = win.sidebarShown = !win.sidebarShown
+          anchors.verticalCenter = parent.verticalCenter
+        # qml:Main.qml:325 (SyncBadge)
+        ui.SyncBadge
+          sync = win.overall
+          size = 22
+          anchors.verticalCenter = parent.verticalCenter
+        # qml:Main.qml:330 (Column)
+        ui.Column
+          anchors.verticalCenter = parent.verticalCenter
+          # qml:Main.qml:332 (GLabel)
+          ui.GLabel
+            text = win.headline()
+            font.weight = Font.DemiBold
+            width = Math.min(implicitWidth, 300)
+          # qml:Main.qml:333 (GLabel)
+          ui.GLabel
+            text = win.subline()
+            font.pixelSize = Theme.caption
+            color = Theme.fgSecondary
+            width = Math.min(implicitWidth, 300)
+        # qml:Main.qml:335 (PushButton)
+        ui.PushButton
+          visible = canopy.connected and win.overall == = "signed_out"
+          primary = true
+          text = "Sign In Again…"
+          tip = "Google access stopped working: sign in to continue syncing"
+          anchors.verticalCenter = parent.verticalCenter
+          onClicked = win.signInAgain("")
+      # qml:Main.qml:344 (GField)
+      ui.GField
+        id = searchField
+        anchors.centerIn = parent
+        width = Math.min(Math.round(300 * Theme.pt), parent.width - 640)
+        visible = win.accounts.length > 0 and width > 120
+        iconName = "edit-find|system-search"
+        placeholderText = win.accounts.length and win.accounts.every(a => a.kind != = "rclone") ? "Search Google Drive" : "Search"
+        clearable = true
+        tip = Help.tip("Find files by name or by the words in them, in every account", "search")
+        onAccepted = if(text.trim()) win.go("search")
+        onTextChanged = if(!text and win.page == = "search") win.go("activity")
+      # qml:Main.qml:356 (Row)
+      ui.Row
+        anchors.right = winButtons.left
+        anchors.rightMargin = 10
+        anchors.verticalCenter = parent.verticalCenter
+        spacing = 8
+        # qml:Main.qml:361 (GButton)
+        ui.GButton
+          id = progressButton
+          iconName = "folder-download|download|go-down"
+          text = win.transferCount > 0 ? String(win.transferCount) : ""
+          visible = win.accounts.length > 0
+          tip = Help.tip(win.transferCount ? win.transferCount + " transfer(s) in progress" : "Transfers (nothing moving right now)", "progress")
+          onClicked = progress.visible ? progress.close() : progress.open()
+        # qml:Main.qml:369 (GButton)
+        ui.GButton
+          text = win.paused ? "Resume" : "Pause"
+          iconName = win.paused ? "media-playback-start" : "media-playback-pause"
+          visible = win.accounts.length > 0
+          flat = false
+          tip = Help.tip(win.paused ? "Start syncing again" : "Stop syncing for now; changes are synced when you resume", "pause")
+          onClicked = win.pauseResume()
+        # qml:Main.qml:378 (MacMenuButton)
+        ui.MacMenuButton
+          id = menuButton
+          dark = Theme.dark
+          menu = appMenu
+          tip = "All menus (also in the menu bar at the top of the screen)"
+          anchors.verticalCenter = parent.verticalCenter
+        # qml:Main.qml:385 (GButton)
+        ui.GButton
+          iconName = "help-contents|help-about"
+          tip = Help.tip("Canopy Help", "help")
+          onClicked = helpWindow.openAt(0)
+    # qml:Main.qml:393 (Sidebar)
+    ui.Sidebar
+      id = sidebar
+      visible = win.sidebarShown
+      anchors.top = toolbar.bottom
+      anchors.bottom = parent.bottom
+      width = visible ? Math.round(230 * Theme.pt) : 0
+      win = win
+      # qml:Main.qml:400 (Rectangle)
+      ui.Rect
+        anchors.right = parent.right
+        width = 1
+        height = parent.height
+        color = Theme.separator
+    # qml:Main.qml:403 (PageStack)
+    ui.PageStack
+      id = pageStack
+      anchors.top = toolbar.bottom
+      anchors.bottom = parent.bottom
+      anchors.left = sidebar.right
+      anchors.right = parent.right
+      win = win
+      searchText = searchField.text
+    # qml:Main.qml:413 (Toast)
+    ui.Toast
+      id = toast
+      anchors.horizontalCenter = pageStack.horizontalCenter
+      anchors.bottom = parent.bottom
+      anchors.bottomMargin = 18
+      z = 20
+  # qml:Main.qml:424
+  def signInAgain account:Any -> Any
+    { const out = accounts.filter(a =>(account ? a.id == = account : true) and(a.state or { }).phase == = "signed_out") let own = false for(const a of(out.length ? out : accounts.filter(x => !account or x.id == = account))) { if(a.hearth_id) api("hearth_signin", { id : a.hearth_id },() => toast.show("Finish signing in in your browser.")) else own = true } if(own) act("addaccount") }
+  # qml:Main.qml:434
+  def headline -> Any
+    { if(!canopy.connected) return "Starting canopy…" switch(overall) { case "syncing" : return transferCount ? "Syncing " + transferCount + " file" +(transferCount == = 1 ? "" : "s") + "…" : "Syncing…" case "paused" : return "Paused" case "offline" : return "Offline" case "error" : return "Needs attention" case "signed_out" : return "Sign in again" case "empty" : return "No account yet" default : return "Up to date" } }
+  # qml:Main.qml:446
+  def subline -> Any
+    { if(!canopy.connected) return "Connecting to the sync service" if(overall == = "empty") return "Add a cloud account to start" if(overall == = "offline") return "Waiting for the network; nothing is lost" if(overall == = "signed_out") return "Cloud access stopped: sign in again" if(overall == = "error") return(errorCount + conflictCount) + " item(s) to look at" const last = accounts.reduce((m, a) => Math.max(m,(a.state or { }).last_sync or 0), 0) return last ? "Checked " + ago(last) : accounts.map(a => a.email).join(", ") }
+  # qml:Main.qml:455
+  def ago t:Any -> Any
+    { const s = Date.now() / 1000 - t if(s < 60) return "just now" if(s < 3600) return Math.round(s / 60) + " min ago" if(s < 86400) return Math.round(s / 3600) + " h ago" return new Date(t * 1000).toLocaleDateString() }
+  # qml:Main.qml:462
+  def size n:Any -> Any
+    { if(n == = null or n == = undefined) return "" if(n < 1000) return n + " bytes" const u =["KB", "MB", "GB", "TB"] let i = - 1 do { n /= 1000; i + + } while(n >= 1000 and i < u.length - 1) return(n < 10 ? n.toFixed(1) : Math.round(n)) + " " + u[i] }
+  # qml:Main.qml:472 (ProgressPopup)
+  ui.ProgressPopup
+    id = progress
+    win = win
+    anchorItem = progressButton
+  # qml:Main.qml:473 (SettingsSheet)
+  ui.SettingsSheet
+    id = settingsSheet
+    win = win
+  # qml:Main.qml:474 (AccountSheet)
+  ui.AccountSheet
+    id = accountSheet
+    win = win
+  # qml:Main.qml:475 (SignInSheet)
+  ui.SignInSheet
+    id = signIn
+    win = win
+  # qml:Main.qml:478
+  def cloudName id:Any -> Any
+    { const a = accounts.find(x => x.id == = id); return a and a.kind == = "rclone" ?(a.name or "the cloud") : "Google Drive" }
+  # qml:Main.qml:479
+  def accountLabel a:Any -> Any
+    { return a and a.kind == = "rclone" ?(a.name or a.email) :(a ? a.email : "") }
+  # qml:Main.qml:480
+  def trashName id:Any -> Any
+    { const a = accounts.find(x => x.id == = id); return a and a.kind == = "rclone" ?(a.trash_label or "the cloud's trash") : "Google Drive's trash (kept 30 days)" }
+  # qml:Main.qml:482
+  def addAccount tab:Any -> Any
+    { signIn.tab = tab; signIn.open() }
+  # qml:Main.qml:483 (ShareSheet)
+  ui.ShareSheet
+    id = shareSheet
+    win = win
+  # qml:Main.qml:484 (AddFolderSheet)
+  ui.AddFolderSheet
+    id = addFolder
+    win = win
+  # qml:Main.qml:485 (ConfirmSheet)
+  ui.ConfirmSheet
+    id = confirm
+  # qml:Main.qml:486 (PreviewSheet)
+  ui.PreviewSheet
+    id = previewSheet
+    win = win
+  # qml:Main.qml:487 (HelpWindow)
+  ui.HelpWindow
+    id = helpWindow
+  testSpec: String = canopy.env("CANOPY_TEST")
+  shotPath: String = canopy.env("CANOPY_SCREENSHOT")
+  testing: bool = testSpec != = "" or shotPath != = ""
+  mut testSteps: Any = testSpec ? testSpec.split(";").filter(s => s) :[]
+  mut testWait: i64 = 8
+  # qml:Main.qml:495 (Timer)
+  ui.Timer
+    id = testTimer
+    interval = 250
+    repeat = true
+    onTriggered = { if(win.testWait > 0) { win.testWait - -; return } if(!canopy.connected) return if(!win.testSteps.length) { stop() if(win.shotPath) canopy.grabWindows(win.shotPath) Qt.quit() return } const s = win.testSteps.shift() const cmd = s.split("=")[0], arg = s.split("=").slice(1).join("=") console.log("canopy test:", s) win.testWait = 4 switch(cmd) { case "page" : { const p = arg.split(":"); win.go(p[0], undefined, p[1]); break } case "folder" : pageStack.openFolderNamed(arg); break case "search" : searchField.text = arg; win.go("search"); break case "wait" : win.testWait = Number(arg or 8); break case "shot" : canopy.grabWindows(win.shotPath.replace(".png", "-" + arg + ".png")); break case "light" : win.settings = Object.assign({ }, win.settings, { appearance : "light" }); break case "dark" : win.settings = Object.assign({ }, win.settings, { appearance : "dark" }); break case "sheet" : { const m = { settings : settingsSheet, signin : signIn, help : helpWindow, progress : progress, add : addFolder } if(arg == = "account") accountSheet.openFor(win.acct.id) else if(arg == = "share") shareSheet.openFor({ account : win.acct.id, id : pageStack.firstItemId() }) else m[arg].open() break } case "newmenu" : pageStack.openNewMenu(); break case "appmenu" : menuButton.toggle(); break case "addcloud" : addAccount(1); break case "helptopic" : helpWindow.current = Number(arg); break case "helppage" : helpWindow.page = Number(arg); break case "review" : win.openPreview(win.acct.id, ""); win.testWait = 10; break case "close" : for(const sh of[previewSheet, settingsSheet, accountSheet, signIn, shareSheet, addFolder, helpWindow, progress]) sh.close(); break } }
+  # qml:Main.qml:539 (ChromeResizeEdges)
+  ui.ChromeResizeEdges
+    anchors.fill = parent
+    z = 10000
+    window = win

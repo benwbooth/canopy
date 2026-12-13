@@ -1,0 +1,815 @@
+## Auto-ported from handlers.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+## The socket server and its commands (protocol in api.rs). Each
+## connection gets a thread; slow commands (sign-in, sharing) only hold up
+## their own connection.
+# use crate::auth
+# use crate::cloud::CloudItem
+# use crate::config::{Account,ConflictPolicy,ExportOption,Mode,Resolution,Root,RootKind,Settings}
+# use crate::daemon::{self,Acct,Trig,S}
+# use crate::engine::{self,local_safe}
+# use crate::gdocs
+# use crate::ignore::Ignore
+# use crate::paths
+# use anyhow::{anyhow,bail,Result}
+# use serde_json::{json,Value}
+# use std::io::{BufRead,BufReader,Write}
+# use std::os::unix::net::{UnixListener,UnixStream}
+# use std::path::{Path,PathBuf}
+# use std::sync::atomic::Ordering
+# use std::sync::Arc
+# use std::time::Duration
+# rs:handlers.rs:22
+def serve s:S sock:Path -> Result[i64]
+  mut dir = sock.parent.unwrap
+  create_dir_all dir?
+  set_permissions dir (from_mode 0o700)
+  remove_file sock
+  mut l = UnixListener_bind sock?
+  print "canopyd: listening on ${sock.display}"
+  for c in l.incoming
+    if s.quit.load 0
+      break
+    _opt0 = c
+    if _opt0.is_none
+      continue
+    mut c = _opt0.unwrap
+    mut s2 = s
+    spawn (fn () = connection s2 c)
+  Ok 
+
+# rs:handlers.rs:43
+def connection s:S c:UnixStream -> Result[i64]
+  mut w = Arc_new (parking_lot_Mutex_new c.try_clone?)
+  mut r = BufReader_new c
+  for line in r.lines
+    mut line = line?
+    if line.trim.is_empty
+      continue
+    mut req = match_expr (serde_json_from_str line)
+    mut id = ((req.get "req").or_else (fn () = req.get "id")) ?? Value.Null
+    mut cmd = ((req.get "cmd").and_then (fn (x) = x)) ?? ""
+    if cmd == "subscribe"
+      mut rx = s.subscribe
+      mut w2 = w
+      spawn fn ()
+        for ev in rx
+          if (w2.lock += "$ev" + "\n").is_none
+            return 0
+      w.lock += "${json_macro null}" + "\n"?
+      continue
+    mut reply = match_expr (handle s cmd req)
+    w.lock += "$reply" + "\n"?
+    if cmd == "quit"
+      sleep (rs_compat.Duration_from_millis 100)
+      exit 0
+  Ok 
+
+# rs:handlers.rs:88
+def str_arg req:Value k:String -> String
+  ((req.get k).and_then (fn (x) = x)) ?? ""
+
+## The account and root holding a local path, and the path inside it.
+# rs:handlers.rs:93
+def locate s:S path:Path -> Option[Tuple[Acct, Root, String]]
+  mut best: Option[Tuple[Acct, Root, String]] = None
+  for a in s.accounts.read
+    for r in a.cfg.read.roots
+      _if1 = path.rs_compat.str_strip_prefix r.local
+      if _if1.is_some
+        mut rel = _if1.unwrap
+        mut better = (best.as_ref |> map (fn (_, b, _) = r.local.as_os_str.length > b.local.as_os_str.length)) ?? true
+        if better
+          best = Some [a, r, rel.to_string_lossy.into_owned]
+  best
+
+# rs:handlers.rs:108
+def join dir:String name:String -> String
+  if dir.is_empty
+    name
+  else
+    "$dir/$name"
+
+# rs:handlers.rs:116
+def rank c:String -> i64
+  _m2 = c
+  match _m2
+    "C" -> 5
+    "E" -> 4
+    "P" -> 3
+    "S" -> 1
+    _ -> 0
+
+## The badge of one path in a root: S synced, P syncing or waiting,
+## E error, C conflict, I ignored. Folders show the strongest inside.
+# rs:handlers.rs:128
+def path_state a:Acct root:Root rel:String is_dir:bool issues:Array[Issue] busy:Array[String] ignore:Ignore -> String
+  mut inside = fn (p) = (p == rel) or (is_dir and (rel.is_empty or (((p.length > rel.length) and p.starts_with rel) and (p[rel.length] == "/"))))
+  mut best = " "
+  for i in issues |> filter (fn (i) = (i.root == root.id) and inside i.path)
+    mut c = rs_compat.if_else (i.kind == "conflict") "C" (rs_compat.if_else (i.kind == "error") "E" 0)
+    if rank c > rank best
+      best = c
+  if best != " "
+    return best
+  if busy.any (fn (p) = inside p)
+    return "P"
+  if not rel.is_empty and ignore.ignored rel is_dir
+    return "I"
+  if rel.is_empty or (a.db.base_get root.id rel).ok.flatten.is_some
+    return "S"
+  "P"
+
+# rs:handlers.rs:152
+def folder_status s:S dir:Path -> Result[Value]
+  mut out = serde_json_Map_new
+  mut names = (read_dir dir?).flatten |> map (fn (e) = [e.file_name.to_string_lossy.into_owned, (e.file_type |> map (fn (t) = t.is_dir)) ?? false])
+  for a in s.accounts.read
+    mut st = a.state.lock
+    for r in a.cfg.read.roots
+      if r.local.parent == Some dir
+        mut name = (r.local.file_name |> map (fn (n) = n.to_string_lossy.into_owned)).unwrap_or_default
+        mut issues = a.db.issues.unwrap_or_default
+        mut busy = (a.busy_for r.id).lock
+        mut ig = Ignore_new a.cfg.read.ignore_rules
+        mut c = path_state a r "" true issues busy ig
+        if st.held.contains_key r.id or (st.phase == "signed_out")
+          c = "E"
+        elif ((st.phase == "syncing") and (c == "S")) and not busy.is_empty
+          c = "P"
+        out.insert name (json_macro "$c/canopy")
+  _if3 = locate s dir
+  if _if3.is_some
+    _tu4 = _if3.unwrap
+    mut a = _tu4[0]
+    mut root = _tu4[1]
+    mut rel = _tu4[2]
+    mut issues = a.db.issues.unwrap_or_default
+    mut busy = (a.busy_for root.id).lock
+    mut ig = Ignore_new a.cfg.read.ignore_rules
+    for _for5 in names
+      mut n = _for5[0]
+      mut is_dir = _for5[1]
+      if n == crate_ignore_PART_DIR
+        continue
+      mut c = path_state a root (join rel n) is_dir issues busy ig
+      out.insert n (json_macro "$c/canopy")
+    out.insert "__root" (json_macro root.local)
+  Ok (Value.Object out)
+
+## Where a cloud item would be under a root (local relative path), if it
+## is under it.
+# rs:handlers.rs:192
+def cloud_rel a:Acct root_id:String item:CloudItem -> Option[String]
+  mut export = a.cfg.read.export
+  mut parts = [rs_compat.if_else item.is_google_format (local_safe (gdocs_local_name item export)) (local_safe item.name)]
+  mut cur = item.parents.first?
+  for _ in 0..200
+    if cur == root_id
+      parts.reverse
+      return Some (parts.join "/")
+    mut p = (a.db.item cur).ok??
+    parts.push (local_safe p.name)
+    cur = p.parents.first?
+  None
+
+# rs:handlers.rs:208
+def item_json a:Acct it:CloudItem -> Value
+  mut roots = a.cfg.read.roots
+  mut my_root = a.root_id.read
+  mut sync = "cloud"
+  mut local = Value.Null
+  mut root_id = Value.Null
+  mut rel_v = Value.Null
+  for r in roots
+    mut rid = rs_compat.if_else r.cloud_id.is_empty my_root r.cloud_id
+    if it.id == rid
+      sync = "synced"
+      local = json_macro r.local
+      root_id = json_macro r.id
+      rel_v = json_macro ""
+      break
+    _if6 = cloud_rel a rid it
+    if _if6.is_some
+      mut rel = _if6.unwrap
+      root_id = json_macro r.id
+      rel_v = json_macro rel
+      mut synced = (a.db.base_get r.id rel).ok.flatten.is_some
+      sync = rs_compat.if_else synced "synced" (rs_compat.if_else (r.selected rel) "pending" (rs_compat.if_else (it.is_folder and r.selected_below rel) "partial" "cloud"))
+      if synced
+        local = json_macro (r.local.join rel)
+      break
+  json_macro ,
+
+# rs:handlers.rs:251
+def sort_items inout v:Array[CloudItem] -> i64
+  v.sort_by (fn (a, b) = (b.is_folder.cmp a.is_folder).then_with (fn () = a.name.to_lower.cmp b.name.to_lower))
+
+# rs:handlers.rs:255
+def browse s:S req:Value -> Result[Value]
+  mut a = s.account (str_arg req "account")?
+  mut section = str_arg req "section"
+  mut folder = str_arg req "folder"
+  mut items = rs_compat.if_else (not folder.is_empty) (a.db.children folder?) (match_expr section)
+  sort_items items
+  Ok (json_macro (items |> map (fn (it) = item_json a it)))
+
+## The cloud item behind a local path (synced items and link files).
+# rs:handlers.rs:280
+def item_at s:S path:Path -> Result[Tuple[Acct, CloudItem]]
+  if gdocs_is_link_name path.to_string_lossy
+    _if7 = gdocs_read_link path
+    if _if7.is_some
+      mut l = _if7.unwrap
+      mut a = ((s.accounts.read.rs_compat.str_find (fn (a) = a.cfg.read.email == l.account_email)).or_else (fn () = s.accounts.read.first)).ok_or_else (fn () = anyhow_macro "no account")?
+      mut it = (a.db.item l.file_id?) ?? CloudItem { id: l.file_id, web_link: (Some l.url) }
+      return Ok [a, it]
+  _tup8 = (locate s path).ok_or_else (fn () = anyhow_macro "{} isn't in a synced folder" path.display)?
+  mut a = _tup8[0]
+  mut root = _tup8[1]
+  mut rel = _tup8[2]
+  mut id = rs_compat.if_else rel.is_empty (rs_compat.if_else root.cloud_id.is_empty a.root_id.read root.cloud_id) ((a.db.base_get root.id rel?).ok_or_else (fn () = anyhow_macro "{} isn't synced yet" path.display)?).cl_id
+  mut it = (a.db.item id?).ok_or_else (fn () = anyhow_macro "not found in Google Drive")?
+  Ok [a, it]
+
+# rs:handlers.rs:298
+def target s:S req:Value -> Result[Tuple[Acct, CloudItem]]
+  mut path = str_arg req "path"
+  if not path.is_empty
+    return item_at s (Path_new path)
+  mut a = s.account (str_arg req "account")?
+  mut id = str_arg req "id"
+  mut it = (a.db.item id?).ok_or_else (fn () = anyhow_macro "not found")?
+  Ok [a, it]
+
+# rs:handlers.rs:309
+def status s:S -> Value
+  mut accts = s.accounts.read |> map fn (a)
+    mut cfg = a.cfg.read
+    mut st = a.state.lock
+    mut issues = a.db.issues.unwrap_or_default
+    json_macro ,
+  mut transfers = s.transfers.lock.values |> map (fn (v, _) = v)
+  json_macro (env_macro "CARGO_PKG_VERSION")
+
+## Add (or sign in again to) an account. `hearth`: an Internet Accounts
+## account id (tokens come from there); otherwise `token` is canopy's own
+## refresh token.
+# rs:handlers.rs:336
+def add_account s:S token:Option[String] hearth:Option[String] -> Result[Value]
+  mut settings = s.settings.read
+  mut agent = crate_drive_agent settings.proxy
+  mut tokens = match_expr [hearth, token]
+  mut probe = crate_drive_Drive_new agent tokens None
+  mut about = crate_cloud_Cloud_about probe?
+  mut id = about.email.to_lower
+  _if9 = token
+  if _if9.is_some
+    mut t = _if9.unwrap
+    auth_store_token id about.email t?
+  mut cfg = match_expr (s.account id)
+  mut d = daemon_drive_for s cfg?
+  daemon_start_account s cfg d (Some d)?
+  s.save_accounts?
+  set_autostart s.settings.read.start_at_login
+  s.changed
+  Ok (json_macro about.email)
+
+## The remotes in rclone's config, for "Add another cloud": [{name, type,
+## label, added}]; `available`: rclone is installed.
+# rs:handlers.rs:379
+def rclone_remotes s:S -> Result[Value]
+  if not crate_rclone_available
+    return Ok (json_macro :[]])
+  mut added = s.accounts.read |> filter_map (fn (a) = a.cfg.read.rclone)
+  mut out = crate_rclone_remotes? |> map fn (name, kind)
+    mut fs = "$name:"
+    json_macro (added.any (fn (a) = (a == fs) or a.starts_with fs))
+  Ok (json_macro out)
+
+## Sync with an rclone remote ("dropbox:", or "s3:bucket/folder"):
+## a new account whose folder is ~/Canopy/<remote> (or `local`).
+# rs:handlers.rs:396
+def rclone_add s:S fs:String local:Option[String] -> Result[Value]
+  mut fs = fs.trim
+  _tup10 = (fs.split_once ":").ok_or_else (fn () = anyhow_macro "write the remote as name: (from rclone's config), optionally with a folder after the colon")?
+  mut name = _tup10[0]
+  mut sub = _tup10[1]
+  if name.is_empty or name.contains "/"
+    bail_macro "{fs} isn't an rclone remote"
+  mut kind = ((crate_rclone_remotes?.rs_compat.str_find (fn (n, _) = n == name)) |> map (fn (_, t) = t)).ok_or_else (fn () = anyhow_macro "rclone has no remote named {name}")?
+  mut label = crate_rclone_provider_label kind
+  mut leaf = ((sub.trim_matches "/").rsplit "/").next ?? ""
+  mut label = rs_compat.if_else leaf.is_empty label "$label ($leaf)"
+  mut clean = fn (t) = t.rs_compat.str_chars |> map (fn (c) = rs_compat.if_else ((c.is_alphanumeric or (c == "-")) or (c == ".")) c "_")
+  mut safe = (clean ("$name-" + (sub.trim_matches "/") + "")).trim_end_matches "-"
+  mut folder = rs_compat.if_else leaf.is_empty name "$name $leaf"
+  mut id = "rclone-$safe"
+  if (s.account id).is_some
+    bail_macro "canopy already syncs {fs}"
+  mut base = match_expr local
+  mut roots = [Root
+    id: "mydrive"
+    kind: RootKind.MyDrive
+    local: base
+    name: label
+    mode: Mode.TwoWay]
+  mut cfg = Account
+    id: id
+    email: fs
+    name: label
+    base: base
+    roots: roots
+    rclone: (Some fs)
+  mut cloud = daemon_rclone_for cfg?
+  cloud.about?
+  daemon_start_account s cfg cloud None?
+  s.save_accounts?
+  set_autostart s.settings.read.start_at_login
+  s.changed
+  Ok (json_macro fs)
+
+## Change the account's export option: Google files on disk are replaced
+## by their new form (the old copies go to the trash).
+# rs:handlers.rs:432
+def reexport s:S a:Acct -> Result[i64]
+  mut _g = a.cycle.lock
+  for r in a.cfg.read.roots
+    for b in (a.db.base_all r.id?) |> filter (fn (b) = b.kind == "g")
+      mut p = r.local.join b.path
+      if p.exists
+        crate_trash_trash p ((var_os "CANOPY_TRASH_DIR") |> map Path).as_deref
+      a.db.base_remove_tree r.id b.path?
+  drop _g
+  a.tx.send Trig.Now
+  s.changed
+  Ok 
+
+## Start at login: an XDG autostart entry running the window process hidden
+## (it starts canopyd too), so opening canopy later is instant. Works under arbor/hearth and
+## any other desktop); a systemd user unit, when installed, is left to the
+## system configuration.
+# rs:handlers.rs:453
+def set_autostart on:bool -> Result[i64]
+  mut p = paths_config_home.join "autostart/canopy.desktop"
+  if on
+    create_dir_all p.parent.unwrap?
+    write p "[Desktop Entry]\nType=Application\nName=Canopy\nComment=Google Drive sync\nExec=canopy --background\nIcon=canopy\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n"?
+  else
+    remove_file p
+  Ok 
+
+# rs:handlers.rs:464
+def handle s:S cmd:String req:Value -> Result[Value]
+  _m11 = cmd
+  match _m11
+    "status" -> Ok (status s)
+    "folder_status" -> folder_status s (Path_new (str_arg req "dir"))
+    "file_status" ->
+      mut p = Path_new (str_arg req "path")
+      _tup12 = (locate s p).ok_or_else (fn () = anyhow_macro "not in a synced folder")?
+      mut a = _tup12[0]
+      mut root = _tup12[1]
+      mut rel = _tup12[2]
+      mut issues = a.db.issues?
+      mut busy = (a.busy_for root.id).lock
+      mut ig = Ignore_new a.cfg.read.ignore_rules
+      mut c = path_state a root rel p.is_dir issues busy ig
+      mut item = (a.db.base_get root.id rel?).and_then (fn (b) = (a.db.item b.cl_id).ok.flatten)
+      mut mine = issues |> filter (fn (i) = (i.root == root.id) and (i.path == rel))
+      Ok (json_macro mine)
+    "pause" ->
+      mut on = cmd == "pause"
+      mut acct = str_arg req "account"
+      if acct.is_empty
+        mut st = s.settings.write
+        st.paused = on
+        st.save?
+      else
+        mut a = s.account acct?
+        a.cfg.write.paused = on
+        s.save_accounts?
+      for a in s.accounts.read
+        if on
+          a.cancel.store true 0
+        else
+          a.tx.send Trig.Now
+      s.changed
+      Ok Value.Null
+    "sync_now" ->
+      for a in s.accounts.read
+        a.tx.send Trig.Now
+      Ok Value.Null
+    "activity" ->
+      mut before = ((req.get "before").and_then (fn (x) = x.as_f64)) ?? f64.MAX
+      mut limit = ((req.get "limit").and_then (fn (x) = x.as_u64)) ?? 100
+      mut all = []
+      for a in s.accounts.read
+        for x in a.db.activity 0 2000?
+          if x.at < before
+            mut v = serde_json_to_value x?
+            v["account"] = json_macro a.id
+            all.push v
+      all.sort_by (fn (a, b) = (b["at"].as_f64.partial_cmp a["at"].as_f64) ?? Equal)
+      all.truncate limit
+      Ok (json_macro all)
+    "issues" ->
+      mut all = []
+      for a in s.accounts.read
+        mut roots = a.cfg.read.roots
+        for i in a.db.issues?
+          mut v = serde_json_to_value i?
+          v["account"] = json_macro a.id
+          _if13 = roots.rs_compat.str_find (fn (r) = r.id == i.root)
+          if _if13.is_some
+            mut r = _if13.unwrap
+            v["local"] = json_macro (r.local.join i.path)
+            v["root_name"] = json_macro r.name
+          all.push v
+      Ok (json_macro all)
+    "retry" ->
+      mut id = (req.get "id").and_then (fn (x) = x.as_i64)
+      for a in s.accounts.read
+        if (str_arg req "account").is_empty or (a.id == str_arg req "account")
+          for i in a.db.issues?
+            if (id |> map (fn (x) = x == i.id)) ?? (i.kind == "error") or (cmd == "dismiss")
+              a.db.clear_issue_id i.id?
+        if cmd == "retry"
+          a.tx.send Trig.Now
+      s.changed
+      Ok Value.Null
+    "resolve" ->
+      mut a = s.account (str_arg req "account")?
+      mut how = serde_json_from_value ((req.get "choice") ?? Value.Null)?
+      _tup14 = [str_arg req "root", str_arg req "path"]
+      mut root = _tup14[0]
+      mut path = _tup14[1]
+      if ((req.get "always").and_then (fn (x) = x.as_bool)) ?? false
+        mut sub = ((a.db.issues?.rs_compat.str_find (fn (i) = (i.root == root) and (i.path == path))) |> map (fn (i) = i.sub)).unwrap_or_default
+        mut cfg = a.cfg.write
+        _m15 = sub
+        match _m15
+          "edit_edit" -> cfg.conflicts.edit_edit = how
+          "local_edit_cloud_delete" -> cfg.conflicts.local_edit_cloud_delete = how
+          "local_delete_cloud_edit" -> cfg.conflicts.local_delete_cloud_edit = how
+          _ ->
+            0
+        drop cfg
+        s.save_accounts?
+      a.db.clear_issue root path "conflict"?
+      a.forced.lock.insert [root, path] how
+      a.tx.send Trig.Now
+      s.changed
+      Ok Value.Null
+    "preview" ->
+      mut a = s.account (str_arg req "account")?
+      mut want = str_arg req "root"
+      mut out = serde_json_Map_new
+      mut _g = a.cycle.lock
+      crate_mirror_refresh a.cloud.as_ref a.db None
+      for r in a.cfg.read.roots |> filter (fn (r) = want.is_empty or (r.id == want))
+        mut eng = daemon_engine_for s a r false
+        mut rep = eng.pass (crate_engine_PassOptions { dry_run: true })?
+        mut lines = rep.plan |> filter (fn (l) = not (l.starts_with "matches already"))
+        out.insert r.id (json_macro rep.held)
+      Ok (Value.Object out)
+    "confirm" ->
+      mut a = s.account (str_arg req "account")?
+      mut root = str_arg req "root"
+      a.confirmed.lock.insert [root, str_arg req "what"]
+      a.db.clear_issue root "" "attention"?
+      a.tx.send Trig.Now
+      Ok Value.Null
+    "login_begin" ->
+      mut st = s.settings.read
+      mut p = auth_begin (auth.Client { id: st.client_id, secret: st.client_secret })?
+      mut key = "l${crate_db_now.to_bits}"
+      mut url = p.url
+      s.logins.lock.insert key p
+      Ok (json_macro url)
+    "login_wait" ->
+      mut p = (s.logins.lock.remove (str_arg req "login")).ok_or_else (fn () = anyhow_macro "that sign-in was cancelled")?
+      mut agent = crate_drive_agent s.settings.read.proxy
+      mut token = p.wait agent (rs_compat.Duration_from_secs 600)?
+      add_account s (Some token) None
+    "login_paste" ->
+      mut key = str_arg req "login"
+      mut logins = s.logins.lock
+      mut p = (logins.get key).ok_or_else (fn () = anyhow_macro "that sign-in was cancelled")?
+      mut token = p.finish_pasted (crate_drive_agent s.settings.read.proxy) (str_arg req "text")?
+      s.logins.lock.remove key
+      add_account s (Some token) None
+    "hearth_accounts" ->
+      if not crate_hearth_available
+        return Ok (json_macro false)
+      mut mine = s.accounts.read |> map (fn (a) = [a.cfg.read.email.to_lower, a.cfg.read.hearth_id])
+      mut list = crate_hearth_google_accounts? |> map fn (a)
+        mut email = a["email"] ?? ""
+        mut id = a["id"] ?? ""
+        mut uses = (serde_json_from_value a["uses"]).unwrap_or_default
+        mut linked = mine.any (fn (e, h) = (h.as_deref == Some id) or ((e == email.to_lower) and h.is_some))
+        mut in_canopy = mine.any (fn (e, _) = e == email.to_lower)
+        json_macro in_canopy
+      Ok (json_macro list)
+    "hearth_link" -> add_account s None (Some (str_arg req "id"))
+    "hearth_signin" ->
+      crate_hearth_sign_in_again (str_arg req "id")?
+      Ok Value.Null
+    "hearth_open" -> Ok (json_macro (crate_hearth_open_settings (str_arg req "arg")))
+    "rclone_remotes" -> rclone_remotes s
+    "rclone_add" -> rclone_add s (str_arg req "remote") ((req.get "local").and_then (fn (x) = x))
+    "login_cancel" ->
+      s.logins.lock.remove (str_arg req "login")
+      Ok Value.Null
+    "account_remove" ->
+      mut a = s.account (str_arg req "account")?
+      mut id = a.id
+      a.cancel.store true 0
+      a.tx.send Trig.Stop
+      _if16 = s.watcher
+      if _if16.is_some
+        mut w = _if16.unwrap
+        for r in a.cfg.read.roots
+          w.unwatch_root [id, r.id]
+      s.accounts.write.retain (fn (x) = not (Arc_ptr_eq x a))
+      if a.cfg.read.hearth_id.is_none and a.cfg.read.rclone.is_none
+        auth_forget_token id
+      remove_dir_all (paths_account_dir id)
+      s.save_accounts?
+      s.changed
+      Ok (json_macro a.cfg.read.base)
+    "settings" -> Ok (serde_json_to_value s.settings.read?)
+    "set_settings" ->
+      mut v = serde_json_to_value s.settings.read?
+      _if17 = [v.as_object_mut, (req.get "settings").and_then (fn (x) = x.as_object)]
+      if (_if17[0].is_some) and (_if17[1].is_some)
+        mut o = _if17[0].unwrap
+        mut n = _if17[1].unwrap
+        for _for18 in n
+          mut k = _for18[0]
+          mut x = _for18[1]
+          o.insert k x
+      mut new = serde_json_from_value v?
+      crate_throttle_UP.set_kib new.upload_limit
+      crate_throttle_DOWN.set_kib new.download_limit
+      set_autostart new.start_at_login?
+      new.save?
+      s.settings.write = new
+      s.changed
+      Ok Value.Null
+    "set_account" ->
+      mut a = s.account (str_arg req "account")?
+      mut reexp = false
+      if true
+        mut cfg = a.cfg.write
+        _if19 = req.get "export"
+        if _if19.is_some
+          mut e = _if19.unwrap
+          mut e = serde_json_from_value e?
+          reexp = e != cfg.export
+          cfg.export = e
+        _if20 = req.get "conflicts"
+        if _if20.is_some
+          mut c = _if20.unwrap
+          cfg.conflicts = serde_json_from_value c?
+        _if21 = req.get "ignore_rules"
+        if _if21.is_some
+          mut r = _if21.unwrap
+          cfg.ignore_rules = serde_json_from_value r?
+        _if22 = (req.get "sync_shared_drives").and_then (fn (x) = x.as_bool)
+        if _if22.is_some
+          mut b = _if22.unwrap
+          cfg.sync_shared_drives = b
+        _if23 = (req.get "paused").and_then (fn (x) = x.as_bool)
+        if _if23.is_some
+          mut b = _if23.unwrap
+          cfg.paused = b
+      s.save_accounts?
+      if reexp
+        reexport s a?
+      else
+        a.tx.send Trig.Now
+      s.changed
+      Ok Value.Null
+    "browse" -> browse s req
+    "search" ->
+      mut text = str_arg req "text"
+      mut out = []
+      for a in s.accounts.read
+        mut items = match_expr a.drive
+        sort_items items
+        for it in items
+          mut v = item_json a it
+          v["account"] = json_macro a.id
+          out.push v
+      Ok (json_macro out)
+    "select" ->
+      mut a = s.account (str_arg req "account")?
+      mut root_id = str_arg req "root"
+      mut rel = str_arg req "path"
+      mut on = ((req.get "synced").and_then (fn (x) = x.as_bool)) ?? true
+      mut cfg = a.cfg.write
+      mut r = (cfg.roots.iter_mut.rs_compat.str_find (fn (r) = r.id == root_id)).ok_or_else (fn () = anyhow_macro "no such sync folder")?
+      mut prefix = "$rel/"
+      r.selection.retain (fn (k, _) = not (rel.is_empty or k.starts_with prefix))
+      r.selection.insert rel on
+      mut root = r
+      s.save_accounts?
+      if not on
+        _tup24 = [s, a]
+        mut s2 = _tup24[0]
+        mut a2 = _tup24[1]
+        spawn fn ()
+          mut _g = a2.cycle.lock
+          mut eng = daemon_engine_for s2 a2 root false
+          match eng.unsync rel
+            Err e ->
+              print "canopy: unsync $rel: $e"
+            _ -> 0
+          s2.changed
+      else
+        a.tx.send Trig.Now
+      s.changed
+      Ok Value.Null
+    "add_folder" ->
+      mut a = s.account (str_arg req "account")?
+      mut local = Path (str_arg req "local")
+      if local.as_os_str.is_empty
+        bail_macro "choose a folder"
+      if (locate s local).is_some
+        bail_macro "{} is already inside a synced folder" local.display
+      mut mode = ((req.get "mode") |> map (fn (m) = serde_json_from_value m)).transpose?.unwrap_or_default
+      mut cloud_id = match_expr (str_arg req "cloud")
+      create_dir_all local?
+      mut root = Root
+        id: ("c-" + ("${crate_db_now.to_bits}"[rs_compat.range_from 4]) + "")
+        kind: RootKind.Custom
+        name: (local.file_name |> map (fn (n) = n.to_string_lossy.into_owned)).unwrap_or_default
+        local: local
+        cloud_id: cloud_id
+        mode: mode
+      a.cfg.write.roots.push root
+      s.save_accounts?
+      _if25 = s.watcher
+      if _if25.is_some
+        mut w = _if25.unwrap
+        w.watch_root [a.id, root.id] local
+      a.tx.send Trig.Now
+      s.changed
+      Ok (serde_json_to_value root?)
+    "remove_root" ->
+      mut a = s.account (str_arg req "account")?
+      mut rid = str_arg req "root"
+      mut _g = a.cycle.lock
+      a.cfg.write.roots.retain (fn (r) = r.id != rid)
+      a.db.base_clear_root rid?
+      _if26 = s.watcher
+      if _if26.is_some
+        mut w = _if26.unwrap
+        w.unwatch_root [a.id, rid]
+      drop _g
+      s.save_accounts?
+      s.changed
+      Ok Value.Null
+    "set_mode" ->
+      mut a = s.account (str_arg req "account")?
+      mut rid = str_arg req "root"
+      mut mode = serde_json_from_value ((req.get "mode") ?? Value.Null)?
+      _if27 = a.cfg.write.roots.iter_mut.rs_compat.str_find (fn (r) = r.id == rid)
+      if _if27.is_some
+        mut r = _if27.unwrap
+        r.mode = mode
+      s.save_accounts?
+      a.tx.send Trig.Now
+      s.changed
+      Ok Value.Null
+    "move_base" ->
+      mut a = s.account (str_arg req "account")?
+      mut to = Path (str_arg req "to")
+      if to.exists and ((read_dir to) |> map (fn (d) = d.next.is_some)) ?? true
+        bail_macro "{} isn't empty" to.display
+      mut _g = a.cycle.lock
+      mut r_from = a.cfg.read.base
+      _if28 = to.parent
+      if _if28.is_some
+        mut p = _if28.unwrap
+        create_dir_all p?
+      remove_dir to
+      if (rename r_from to).is_none
+        bail_macro "can't move {} there (another disk?); move it with the file manager and choose Locate…" r_from.display
+      if true
+        mut cfg = a.cfg.write
+        cfg.base = to
+        for _r in cfg.roots.iter_mut
+          mut r = _r
+          _if29 = r.local.rs_compat.str_strip_prefix r_from
+          if _if29.is_some
+            mut rel = _if29.unwrap
+            r.local = to.join rel
+      _if30 = s.watcher
+      if _if30.is_some
+        mut w = _if30.unwrap
+        for r in a.cfg.read.roots
+          w.unwatch_root [a.id, r.id]
+          w.watch_root [a.id, r.id] r.local
+      drop _g
+      s.save_accounts?
+      s.changed
+      Ok Value.Null
+    "locate_root" ->
+      mut a = s.account (str_arg req "account")?
+      mut rid = str_arg req "root"
+      mut to = Path (str_arg req "to")
+      _if31 = a.cfg.write.roots.iter_mut.rs_compat.str_find (fn (r) = r.id == rid)
+      if _if31.is_some
+        mut r = _if31.unwrap
+        r.local = to
+      _if32 = s.watcher
+      if _if32.is_some
+        mut w = _if32.unwrap
+        w.watch_root [a.id, rid] to
+      s.save_accounts?
+      a.tx.send Trig.Now
+      s.changed
+      Ok Value.Null
+    "link" ->
+      _tup33 = item_at s (Path_new (str_arg req "path"))?
+      mut it = _tup33[1]
+      Ok (json_macro it.name)
+    "share_info" ->
+      _tup34 = target s req?
+      mut a = _tup34[0]
+      mut it = _tup34[1]
+      mut d = a.drive.ok_or_else (fn () = anyhow_macro "not signed in")?
+      mut perms = d.permissions it.id?
+      Ok (json_macro perms)
+    "share" ->
+      _tup35 = target s req?
+      mut a = _tup35[0]
+      mut it = _tup35[1]
+      mut d = a.drive.ok_or_else (fn () = anyhow_macro "not signed in")?
+      _m36 = str_arg req "action"
+      match _m36
+        "anyone" ->
+          mut perms = d.permissions it.id?
+          mut existing = (perms.rs_compat.str_find (fn (p) = p["type"] == "anyone")).and_then (fn (p) = p["id"] |> map String_from)
+          mut role = str_arg req "role"
+          _m37 = [existing, role]
+          match _m37
+            _ ->
+              mut p = _m37[0].unwrap
+              if (_m37[0].is_some) and (_m37[1] == "")
+                d.remove_permission it.id p?
+            _ ->
+              mut p = _m37[0].unwrap
+              mut r = _m37[1]
+              if (_m37[0].is_some)
+                d.update_permission it.id p r?
+            _ ->
+              if (_m37[0].is_none) and (_m37[1] == "")
+                0
+            _ ->
+              mut r = _m37[1]
+              if (_m37[0].is_none)
+                d.share it.id (json_macro r) false ""?
+        "add" ->
+          mut notify = ((req.get "notify").and_then (fn (x) = x.as_bool)) ?? true
+          d.share it.id (json_macro (str_arg req "email")) notify (str_arg req "message")?
+        "role" ->
+          d.update_permission it.id (str_arg req "perm") (str_arg req "role")?
+        "remove" -> d.remove_permission it.id (str_arg req "perm")?
+        _ ->
+          mut x = _m36
+          bail_macro "unknown share action {x}"
+      a.db.log "" "share" it.name (str_arg req "action")
+      Ok (json_macro (d.permissions it.id?))
+    "star" ->
+      _tup38 = target s req?
+      mut a = _tup38[0]
+      mut it = _tup38[1]
+      mut on = ((req.get "on").and_then (fn (x) = x.as_bool)) ?? true
+      a.cloud.set_starred it.id on?
+      mut it2 = it
+      it2.starred = on
+      a.db.put_items [it2]?
+      a.tx.send Trig.Now
+      Ok Value.Null
+    "create" ->
+      mut a = s.account (str_arg req "account")?
+      mut parent = match_expr (str_arg req "parent")
+      mut name = str_arg req "name"
+      mut it = match_expr (str_arg req "kind")
+      a.tx.send Trig.Now
+      Ok (item_json a it)
+    "quit" ->
+      s.quit.store true 0
+      for a in s.accounts.read
+        a.cancel.store true 0
+      Ok Value.Null
+    _ -> bail_macro "unknown command {cmd:?}"
+

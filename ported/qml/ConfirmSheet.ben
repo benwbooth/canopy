@@ -1,0 +1,32 @@
+## Auto-ported from ConfirmSheet.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml:ConfirmSheet.qml:5 (Sheet)
+ui.Sheet
+  id = cs
+  mut okText: String = "OK"
+  mut destructive: bool = false
+  mut withName: bool = false
+  mut run: Any = null
+  # qml:ConfirmSheet.qml:11
+  def ask t:Any m:Any ok:Any f:Any -> Any
+    { title = t; message = m; okText = ok; withName = false; destructive = / remove | delete | stop / i.test(ok); run = f; open() }
+  # qml:ConfirmSheet.qml:12
+  def askName t:Any def:Any f:Any -> Any
+    { title = t; message = ""; okText = "Create"; withName = true; destructive = false; run = f; field.text = def; open(); field.forceActiveFocus(); field.selectAll() }
+  # qml:ConfirmSheet.qml:13 (GField)
+  ui.GField
+    id = field
+    visible = cs.withName
+    width = parent.width
+    onAccepted = go.clicked()
+  buttons = [PushButton { text : "Cancel"; onClicked : cs.close() }
+  # qml:ConfirmSheet.qml:21 (PushButton)
+  ui.PushButton
+    id = go
+    primary = !cs.destructive
+    destructive = cs.destructive
+    text = cs.okText
+    enabled = !cs.withName or field.text.trim() != = ""
+    onClicked = { cs.close(); if(cs.run) cs.run(cs.withName ? field.text.trim() : undefined) }

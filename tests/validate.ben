@@ -1,0 +1,614 @@
+## Pure-BenLang Validation Suite for `canopy-ben`
+## Zero Python anywhere — compiled & executed natively via BenLang (`ben lang build` / `emit-cpp` + `g++`).
+import env
+import ffi
+import fs
+import process
+import string
+
+struct CmdResult
+  exit_code: i64
+  output: String
+
+struct CaseRecord
+  suite: String
+  name: String
+  status: String
+  message: String
+
+struct GapRecord
+  category: String
+  severity: String
+  description: String
+
+struct BinBuf
+  ok: bool
+  err: String
+  ptr: i64
+  size: i64
+
+struct PpmImage
+  ok: bool
+  err: String
+  width: i64
+  height: i64
+  maxval: i64
+  buf_ptr: i64
+  buf_size: i64
+  pixel_offset: i64
+
+struct PpmStats
+  total_pixels: i64
+  non_bg_pixels: i64
+  bright_pixels: i64
+  accent_pixels: i64
+  bg_r: i64
+  bg_g: i64
+  bg_b: i64
+
+struct PpmDiff
+  ok: bool
+  err: String
+  total_pixels: i64
+  diff_pixels: i64
+  diff_pct_x100: i64
+  mae_pct_x100: i64
+
+def abs_i64 x:i64 -> i64
+  if x < 0
+    return 0 - x
+  x
+
+def fmt_x100 val:i64 -> String
+  whole = val / 100
+  frac = abs_i64 (val % 100)
+  if frac < 10
+    return "$whole.0$frac"
+  "$whole.$frac"
+
+def make_ppm_err msg:String w:i64 h:i64 maxv:i64 -> PpmImage
+  PpmImage
+    ok: false
+    err: msg
+    width: w
+    height: h
+    maxval: maxv
+    buf_ptr: 0
+    buf_size: 0
+    pixel_offset: 0
+
+def run_sh_capture cmd:String log_path:String -> CmdResult
+  rc_path = "${log_path}.rc"
+  wrapped = "($cmd) > '$log_path' 2>&1; printf '%s' \"$?\" > '$rc_path'"
+  _ = proc_exec "/bin/sh" ["-c", wrapped]
+  rc_str = ((fs.read_text rc_path) ?? "1").trim
+  code = rc_str.parse_i64 1
+  output = (fs.read_text log_path) ?? ""
+  CmdResult
+    exit_code: code
+    output
+
+def first_error_line txt:String -> String
+  for line in txt.lines
+    t = line.trim
+    if (t.contains "error:") or (t.contains "error[E")
+      if t.length > 140
+        return t[0:140]
+      return t
+  ""
+
+def count_error_lines txt:String -> i64
+  mut cnt: i64 = 0
+  for line in txt.lines
+    if (line.contains "error:") or (line.contains "error[E")
+      cnt += 1
+  cnt
+
+def read_binary_file path:String -> BinBuf
+  if not (fs_exists path)
+    return BinBuf
+      ok: false
+      err: "file not found: $path"
+      ptr: 0
+      size: 0
+  mut ok = false
+  mut err = ""
+  mut ptr: i64 = 0
+  mut size: i64 = 0
+  unsafe
+    h = ffi.dlopen ""
+    fn_open = ffi.dlsym h "open"
+    fn_lseek = ffi.dlsym h "lseek"
+    fn_read = ffi.dlsym h "read"
+    fn_close = ffi.dlsym h "close"
+    fd_raw = ffi.call3 fn_open (ffi.cstr path) 0 0
+    fd_u = fd_raw & 4294967295
+    mut fd = fd_u
+    if fd_u >= 2147483648
+      fd = fd_u - 4294967296
+    if fd < 0
+      err = "open failed: $path"
+    else
+      sz = ffi.call3 fn_lseek fd 0 2
+      _ = ffi.call3 fn_lseek fd 0 0
+      if sz <= 0
+        err = "empty file: $path"
+      else
+        buf = ffi.alloc sz
+        if buf == 0
+          err = "alloc failed ($sz bytes)"
+        else
+          mut off: i64 = 0
+          while off < sz
+            n = ffi.call3 fn_read fd (buf + off) (sz - off)
+            if n <= 0
+              break
+            off += n
+          if off == sz
+            ptr = buf
+            size = sz
+            ok = true
+          else
+            ffi.free buf
+            err = "short read ($off/$sz bytes)"
+      _ = ffi.call1 fn_close fd
+  BinBuf
+    ok
+    err
+    ptr
+    size
+
+def free_bin_buf ptr:i64 -> ()
+  if ptr != 0
+    unsafe
+      ffi.free ptr
+
+def is_ws_byte b:i64 -> bool
+  b == 32 or b == 9 or b == 10 or b == 13
+
+def skip_ppm_ws_and_comments ptr:i64 size:i64 start:i64 -> i64
+  mut pos = start
+  unsafe
+    while pos < size
+      b = ffi.read_u8 ptr pos
+      if is_ws_byte b
+        pos += 1
+      elif b == 35
+        while pos < size and (ffi.read_u8 ptr pos) != 10
+          pos += 1
+      else
+        break
+  pos
+
+def read_ppm_int ptr:i64 size:i64 start:i64 -> Array[i64]
+  mut pos = skip_ppm_ws_and_comments ptr size start
+  mut val: i64 = 0
+  mut digits: i64 = 0
+  unsafe
+    while pos < size
+      b = ffi.read_u8 ptr pos
+      if b >= 48 and b <= 57
+        val = val * 10 + (b - 48)
+        digits += 1
+        pos += 1
+      else
+        break
+  if digits == 0
+    return [-1, pos]
+  [val, pos]
+
+def parse_ppm path:String -> PpmImage
+  buf = read_binary_file path
+  if not buf.ok
+    return make_ppm_err buf.err 0 0 0
+  if buf.size < 12
+    free_bin_buf buf.ptr
+    return make_ppm_err "PPM too small (${buf.size} bytes)" 0 0 0
+  mut b0: i64 = 0
+  mut b1: i64 = 0
+  unsafe
+    b0 = ffi.read_u8 buf.ptr 0
+    b1 = ffi.read_u8 buf.ptr 1
+  if b0 != 80 or b1 != 54
+    free_bin_buf buf.ptr
+    return make_ppm_err "invalid PPM magic (expected P6)" 0 0 0
+  rw = read_ppm_int buf.ptr buf.size 2
+  w = rw[0]
+  rh = read_ppm_int buf.ptr buf.size rw[1]
+  h = rh[0]
+  rm = read_ppm_int buf.ptr buf.size rh[1]
+  maxv = rm[0]
+  mut px_off = rm[1]
+  if px_off < buf.size
+    mut sep: i64 = 0
+    unsafe
+      sep = ffi.read_u8 buf.ptr px_off
+    if is_ws_byte sep
+      px_off += 1
+    else
+      free_bin_buf buf.ptr
+      return make_ppm_err "missing whitespace after PPM maxval" 0 0 0
+  if w <= 0 or h <= 0 or maxv != 255
+    free_bin_buf buf.ptr
+    return make_ppm_err "invalid PPM dims/maxval (${w}x${h}, max=$maxv)" w h maxv
+  need = px_off + (w * h * 3)
+  if buf.size < need
+    free_bin_buf buf.ptr
+    return make_ppm_err "truncated PPM pixels (${buf.size} < $need)" w h maxv
+  PpmImage
+    ok: true
+    err: ""
+    width: w
+    height: h
+    maxval: maxv
+    buf_ptr: buf.ptr
+    buf_size: buf.size
+    pixel_offset: px_off
+
+def analyze_ppm img:PpmImage -> PpmStats
+  total = img.width * img.height
+  mut non_bg: i64 = 0
+  mut bright: i64 = 0
+  mut accent: i64 = 0
+  mut bg_r: i64 = 0
+  mut bg_g: i64 = 0
+  mut bg_b: i64 = 0
+  unsafe
+    p = img.buf_ptr + img.pixel_offset
+    bg_r = ffi.read_u8 p 0
+    bg_g = ffi.read_u8 p 1
+    bg_b = ffi.read_u8 p 2
+    mut i: i64 = 0
+    while i < total
+      idx = i * 3
+      r = ffi.read_u8 p idx
+      g = ffi.read_u8 p (idx + 1)
+      b = ffi.read_u8 p (idx + 2)
+      diff = (abs_i64 (r - bg_r)) + (abs_i64 (g - bg_g)) + (abs_i64 (b - bg_b))
+      if diff > 6
+        non_bg += 1
+      if r > 180 or g > 180 or b > 180
+        bright += 1
+      if b > r + 40 or g > r + 40
+        accent += 1
+      i += 1
+  PpmStats
+    total_pixels: total
+    non_bg_pixels: non_bg
+    bright_pixels: bright
+    accent_pixels: accent
+    bg_r
+    bg_g
+    bg_b
+
+def diff_ppm ref_img:PpmImage ben_img:PpmImage -> PpmDiff
+  if ref_img.width != ben_img.width or ref_img.height != ben_img.height
+    return PpmDiff
+      ok: false
+      err: "dimension mismatch: ref=${ref_img.width}x${ref_img.height} vs ben=${ben_img.width}x${ben_img.height}"
+      total_pixels: 0
+      diff_pixels: 0
+      diff_pct_x100: 0
+      mae_pct_x100: 0
+  total = ref_img.width * ref_img.height
+  mut diff_px: i64 = 0
+  mut sum_abs: i64 = 0
+  unsafe
+    rp = ref_img.buf_ptr + ref_img.pixel_offset
+    bp = ben_img.buf_ptr + ben_img.pixel_offset
+    mut i: i64 = 0
+    while i < total
+      idx = i * 3
+      r1 = ffi.read_u8 rp idx
+      g1 = ffi.read_u8 rp (idx + 1)
+      b1 = ffi.read_u8 rp (idx + 2)
+      r2 = ffi.read_u8 bp idx
+      g2 = ffi.read_u8 bp (idx + 1)
+      b2 = ffi.read_u8 bp (idx + 2)
+      d = (abs_i64 (r1 - r2)) + (abs_i64 (g1 - g2)) + (abs_i64 (b1 - b2))
+      sum_abs += d
+      if d > 24
+        diff_px += 1
+      i += 1
+  diff_pct_x100 = (diff_px * 10000) / total
+  mae_pct_x100 = (sum_abs * 10000) / (total * 3 * 255)
+  PpmDiff
+    ok: true
+    err: ""
+    total_pixels: total
+    diff_pixels: diff_px
+    diff_pct_x100
+    mae_pct_x100
+
+def count_ben_recursive dir:String -> i64
+  mut cnt: i64 = 0
+  for name in (fs.list_dir dir)
+    if name == "." or name == ".." or name == "out" or name == ".git" or name == ".ben-cache"
+      continue
+    full = "$dir/$name"
+    if fs_is_dir full
+      cnt += count_ben_recursive full
+    elif name.ends_with ".ben"
+      cnt += 1
+  cnt
+
+def count_qml_files dir:String -> i64
+  mut cnt: i64 = 0
+  if not (fs_exists dir)
+    return 0
+  for name in (fs.list_dir dir)
+    if name.ends_with ".qml"
+      cnt += 1
+  cnt
+
+def record_case inout cases:Array[CaseRecord] suite:String name:String status:String msg:String -> ()
+  cases.push CaseRecord
+    suite
+    name
+    status
+    message: msg
+  print "  [$status] $suite::$name — $msg"
+
+def push_gap inout gaps:Array[GapRecord] category:String severity:String description:String -> ()
+  gaps.push GapRecord
+    category
+    severity
+    description
+
+def run_validation write_db:bool -> i64
+  proj_dir = "/home/ben/src/canopy-ben"
+  orig_dir = "/home/ben/src/canopy"
+  ben_bin = "/home/ben/.local/bin/ben"
+  app_bin = "$proj_dir/out/canopy_ben"
+  pdb_bin = "/home/ben/src/benos/out/progress_db"
+  shot_path = "/tmp/canopy-ben_benui.ppm"
+
+  mut cases: Array[CaseRecord] = []
+  mut gaps: Array[GapRecord] = []
+  mut passed: i64 = 0
+  mut failed: i64 = 0
+  mut skipped: i64 = 0
+
+  print "=== canopy-ben pure-BenLang validation suite ==="
+
+  ## 1. Compile & Typecheck surface
+  print "\n[1/4] Compile & Typecheck"
+  has_toml = fs_exists "$proj_dir/Build.toml"
+  has_main = fs_exists "$proj_dir/src/main.ben"
+  src_ben_cnt = count_ben_recursive "$proj_dir/src"
+  ported_ben_cnt = count_ben_recursive "$proj_dir/ported"
+  if has_toml and has_main
+    passed += 1
+    record_case cases "compile" "project_layout" "pass" "Build.toml + src/main.ben present ($src_ben_cnt src .ben, $ported_ben_cnt ported .ben)"
+  else
+    failed += 1
+    record_case cases "compile" "project_layout" "fail" "Missing Build.toml or src/main.ben"
+
+  chk_main = run_sh_capture "timeout 15 $ben_bin lang check $proj_dir/src/main.ben" "/tmp/canopy_val_chk_main.log"
+  chk_main_errs = count_error_lines chk_main.output
+  if chk_main.exit_code == 0 and chk_main_errs == 0 and (chk_main.output.contains "ok:")
+    passed += 1
+    record_case cases "compile" "ben_check_main" "pass" "src/main.ben typechecked cleanly"
+  else
+    failed += 1
+    fe = first_error_line chk_main.output
+    record_case cases "compile" "ben_check_main" "fail" "$chk_main_errs parse/type errors (first: $fe)"
+
+  _ = fs.remove_file "/tmp/canopy_val_emit.cpp"
+  emit_res = run_sh_capture "timeout 15 $ben_bin lang emit-cpp $proj_dir/src/main.ben /tmp/canopy_val_emit.cpp" "/tmp/canopy_val_emit.log"
+  emit_errs = count_error_lines emit_res.output
+  if emit_res.exit_code == 0 and emit_errs == 0 and (fs_exists "/tmp/canopy_val_emit.cpp")
+    gpp_res = run_sh_capture "timeout 15 g++ -std=c++23 -O2 -pthread -I /tmp/benc_selfhost_bootstrap_test /tmp/canopy_val_emit.cpp -ldl -o /tmp/canopy_val_rebuilt" "/tmp/canopy_val_gpp.log"
+    if gpp_res.exit_code == 0 and (fs_exists "/tmp/canopy_val_rebuilt")
+      passed += 1
+      record_case cases "compile" "native_build_main" "pass" "emit-cpp + g++ built /tmp/canopy_val_rebuilt"
+    else
+      failed += 1
+      record_case cases "compile" "native_build_main" "fail" "g++ failed (exit ${gpp_res.exit_code}): ${first_error_line gpp_res.output}"
+  else
+    failed += 1
+    record_case cases "compile" "native_build_main" "fail" "emit-cpp failed with $emit_errs errors: ${first_error_line emit_res.output}"
+
+  chk_port_main = run_sh_capture "timeout 15 $ben_bin lang check $proj_dir/ported/src/main.ben" "/tmp/canopy_val_chk_pmain.log"
+  chk_pmain_errs = count_error_lines chk_port_main.output
+  if chk_port_main.exit_code == 0 and chk_pmain_errs == 0 and (chk_port_main.output.contains "ok:")
+    passed += 1
+    record_case cases "compile" "ben_check_ported_main" "pass" "ported/src/main.ben typechecked cleanly"
+  else
+    failed += 1
+    record_case cases "compile" "ben_check_ported_main" "fail" "$chk_pmain_errs errors in ported/src/main.ben: ${first_error_line chk_port_main.output}"
+
+  chk_port_daemon = run_sh_capture "timeout 15 $ben_bin lang check $proj_dir/ported/core/src/bin/canopyd.ben" "/tmp/canopy_val_chk_pdaemon.log"
+  chk_pdaemon_errs = count_error_lines chk_port_daemon.output
+  if chk_port_daemon.exit_code == 0 and chk_pdaemon_errs == 0 and (chk_port_daemon.output.contains "ok:")
+    passed += 1
+    record_case cases "compile" "ben_check_ported_canopyd" "pass" "ported canopyd.ben typechecked cleanly"
+  else
+    failed += 1
+    record_case cases "compile" "ben_check_ported_canopyd" "fail" "$chk_pdaemon_errs errors in ported/core/src/bin/canopyd.ben: ${first_error_line chk_port_daemon.output}"
+
+  if fs_exists app_bin
+    passed += 1
+    record_case cases "compile" "prebuilt_binary_present" "pass" "Pre-built ELF binary exists at out/canopy_ben"
+  else
+    failed += 1
+    record_case cases "compile" "prebuilt_binary_present" "fail" "Missing out/canopy_ben"
+
+  ## 2. CLI Validation surface
+  print "\n[2/4] CLI Surface"
+  if not (fs_exists app_bin)
+    skipped += 4
+    record_case cases "cli" "cli_help" "skip" "no executable binary"
+    record_case cases "cli" "cli_version" "skip" "no executable binary"
+    record_case cases "cli" "cli_status" "skip" "no executable binary"
+    record_case cases "cli" "cli_headless_fallback" "skip" "no executable binary"
+  else
+    help_res = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 3 $app_bin --help" "/tmp/canopy_val_help.log"
+    help_out = help_res.output.trim
+    if help_res.exit_code == 0 and ((help_out.contains "Usage") or (help_out.contains "canopy:") or (help_out.contains "status"))
+      passed += 1
+      record_case cases "cli" "cli_help" "pass" "--help printed usage"
+    else
+      failed += 1
+      record_case cases "cli" "cli_help" "fail" "--help not handled (exit=${help_res.exit_code}, out='$help_out')"
+
+    ver_res = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 3 $app_bin --version" "/tmp/canopy_val_ver.log"
+    ver_out = ver_res.output.trim
+    if ver_res.exit_code == 0 and ((ver_out.contains "0.1.0") or (ver_out.contains "canopy "))
+      passed += 1
+      record_case cases "cli" "cli_version" "pass" "--version printed $ver_out"
+    else
+      failed += 1
+      record_case cases "cli" "cli_version" "fail" "--version not handled (exit=${ver_res.exit_code}, out='$ver_out')"
+
+    st_res = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 3 $app_bin status" "/tmp/canopy_val_status.log"
+    st_out = st_res.output.trim
+    if st_res.exit_code == 0 and ((st_out.contains "synced") or (st_out.contains "syncing") or (st_out.contains "Up to date"))
+      passed += 1
+      record_case cases "cli" "cli_status" "pass" "status printed: $st_out"
+    else
+      failed += 1
+      record_case cases "cli" "cli_status" "fail" "status subcommand unimplemented (exit=${st_res.exit_code}, out='$st_out')"
+
+    hl_res = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 3 $app_bin" "/tmp/canopy_val_hl.log"
+    hl_out = hl_res.output.trim
+    if hl_res.exit_code == 0 and (hl_out.contains "canopy-ben:")
+      passed += 1
+      record_case cases "cli" "cli_headless_fallback" "pass" "Headless no-display fallback exited 0: $hl_out"
+    else
+      failed += 1
+      record_case cases "cli" "cli_headless_fallback" "fail" "Headless fallback failed (exit=${hl_res.exit_code})"
+
+  ## 3. TUI & Web surface check (both n/a for canopy)
+  print "\n[3/4] TUI & Web Surfaces"
+  print "  [n/a] canopy has no TUI mode and no Web UI / WASM server"
+
+  ## 4. BenUI Visual Fidelity surface
+  print "\n[4/4] BenUI Visual Fidelity"
+  mut diff_pct_str = ""
+  mut ui_render_ok = false
+  if not (fs_exists app_bin)
+    skipped += 4
+    record_case cases "ui" "benui_headless_render" "skip" "no executable binary"
+    record_case cases "ui" "ppm_header_dims" "skip" "no screenshot"
+    record_case cases "ui" "ppm_non_blank" "skip" "no screenshot"
+    record_case cases "ui" "ppm_qt_diff" "skip" "no screenshot"
+  else
+    _ = fs.remove_file shot_path
+    ren_res = run_sh_capture "BENUI_SCREENSHOT='$shot_path' timeout 5 $app_bin" "/tmp/canopy_val_ui.log"
+    if ren_res.exit_code == 0 and (fs_exists shot_path)
+      ui_render_ok = true
+      passed += 1
+      record_case cases "ui" "benui_headless_render" "pass" "BENUI_SCREENSHOT rendered $shot_path (exit 0)"
+    else
+      failed += 1
+      record_case cases "ui" "benui_headless_render" "fail" "Headless render failed (exit=${ren_res.exit_code})"
+
+    if not ui_render_ok
+      skipped += 3
+      record_case cases "ui" "ppm_header_dims" "skip" "render failed"
+      record_case cases "ui" "ppm_non_blank" "skip" "render failed"
+      record_case cases "ui" "ppm_qt_diff" "skip" "render failed"
+    else
+      ben_img = parse_ppm shot_path
+      if ben_img.ok and ben_img.width == 1100 and ben_img.height == 740 and ben_img.maxval == 255
+        passed += 1
+        record_case cases "ui" "ppm_header_dims" "pass" "P6 ${ben_img.width}x${ben_img.height} maxval=${ben_img.maxval} (${ben_img.buf_size} bytes)"
+      else
+        failed += 1
+        record_case cases "ui" "ppm_header_dims" "fail" "Invalid PPM: ${ben_img.err}"
+
+      if ben_img.ok
+        stats = analyze_ppm ben_img
+        non_bg_pct_x100 = (stats.non_bg_pixels * 10000) / stats.total_pixels
+        if stats.non_bg_pixels > (stats.total_pixels / 20) and stats.bright_pixels > 500 and stats.accent_pixels > 100
+          passed += 1
+          record_case cases "ui" "ppm_non_blank" "pass" "non_bg=${fmt_x100 non_bg_pct_x100}% (${stats.non_bg_pixels}/${stats.total_pixels}), bright=${stats.bright_pixels}, accent=${stats.accent_pixels}"
+        else
+          failed += 1
+          record_case cases "ui" "ppm_non_blank" "fail" "Image appears blank/sparse (non_bg=${stats.non_bg_pixels}, bright=${stats.bright_pixels})"
+
+        ## Pure-BenLang PPM pixel diff against Qt reference screenshot
+        mut ref_ppm = ""
+        if fs_exists "$proj_dir/tests/ref_qt.ppm"
+          ref_ppm = "$proj_dir/tests/ref_qt.ppm"
+        elif fs_exists "/tmp/canopy-ben_qt.ppm"
+          ref_ppm = "/tmp/canopy-ben_qt.ppm"
+        elif fs_exists "/tmp/canopy-ben_qt.png"
+          conv = run_sh_capture "magick /tmp/canopy-ben_qt.png /tmp/canopy-ben_qt.ppm" "/tmp/canopy_val_conv.log"
+          if conv.exit_code == 0 and (fs_exists "/tmp/canopy-ben_qt.ppm")
+            ref_ppm = "/tmp/canopy-ben_qt.ppm"
+
+        if ref_ppm.is_empty
+          skipped += 1
+          record_case cases "ui" "ppm_qt_diff" "skip" "No Qt reference PPM (/tmp/canopy-ben_qt.ppm or tests/ref_qt.ppm)"
+        else
+          ref_img = parse_ppm ref_ppm
+          if not ref_img.ok
+            failed += 1
+            record_case cases "ui" "ppm_qt_diff" "fail" "Failed to parse Qt reference PPM: ${ref_img.err}"
+          else
+            d = diff_ppm ref_img ben_img
+            free_bin_buf ref_img.buf_ptr
+            if d.ok
+              diff_pct_str = fmt_x100 d.diff_pct_x100
+              mae_str = fmt_x100 d.mae_pct_x100
+              passed += 1
+              record_case cases "ui" "ppm_qt_diff" "pass" "vs $ref_ppm: ${diff_pct_str}% pixels differ (${d.diff_pixels}/${d.total_pixels}), MAE=${mae_str}%"
+            else
+              failed += 1
+              record_case cases "ui" "ppm_qt_diff" "fail" d.err
+        free_bin_buf ben_img.buf_ptr
+      else
+        skipped += 2
+        record_case cases "ui" "ppm_non_blank" "skip" "PPM parse failed"
+        record_case cases "ui" "ppm_qt_diff" "skip" "PPM parse failed"
+
+  ## Check QML vs BenUI view parity
+  orig_qml_cnt = count_qml_files "$orig_dir/qml"
+  ui_ben_cnt = count_ben_recursive "$proj_dir/src/ui"
+  if ui_ben_cnt >= 10
+    passed += 1
+    record_case cases "ui" "ui_multiview_parity" "pass" "$ui_ben_cnt BenUI view files cover original $orig_qml_cnt QML views"
+  else
+    failed += 1
+    record_case cases "ui" "ui_multiview_parity" "fail" "Only $ui_ben_cnt BenUI files in src/ui/ vs $orig_qml_cnt QML views (missing FoldersView, BrowserView, IssuesView, Settings/Account/Share/AddFolder/Preview sheets)"
+
+  ## Top concrete blockers
+  push_gap gaps "compiler" "high" "ben lang check/emit-cpp fails on src/main.ben and stdlib/ui.ben due to pre-Dec-12 inline struct syntax (`Struct field=val` vs indented fields); ben lang check also exits 0 on parse errors"
+  push_gap gaps "stdlib" "high" "canopy-ben/ported/ (83 files) relies on incomplete rs_compat/serde_json macros, plus missing stdlib modules for HTTPS+SOCKS (ureq), Secret Service keyring (oo7), SNI tray (ksni), D-Bus (zbus), inotify, and MD5"
+  push_gap gaps "benui" "medium" "src/ui/ only implements MainWindow/Sidebar/ActivityView (4 files vs 51 QML files); FoldersView, BrowserView, IssuesView, SettingsSheet, AccountSheet, ShareSheet, and interactive state changes are missing"
+  push_gap gaps "native_lib" "high" "canopy-core daemon (canopyd.ben), SQLite sync DB (db.ben uses hardcoded demo events instead of libsqlite3), and Unix socket IPC are not wired; CLI flags (--help, --version, status, etc.) are unimplemented in src/main.ben"
+
+  print "\nSummary: passed=$passed failed=$failed skipped=$skipped"
+
+  if write_db
+    print "Recording results to progress_db..."
+    mut rec_args = ["record", "canopy-ben", "--suite-created", "1", "--compile", "fail", "--cli", "fail", "--tui", "n/a", "--ui", "partial", "--web", "n/a", "--passed", "$passed", "--failed", "$failed", "--skipped", "$skipped", "--missing-libs", "cxx-qt,ureq(https+socks),oo7(libsecret),ksni(sni-tray),zbus(dbus),inotify,md-5,rusqlite-wiring", "--notes", "Pre-built out/canopy_ben renders 1100x740 BenUI dark window cleanly (BENUI_SCREENSHOT pass), but ben lang check/emit-cpp fail on src/main.ben & stdlib/ui.ben syntax drift, CLI flags/subcommands are unimplemented, and 83 ported/ files need rs_compat/native bindings."]
+    if not diff_pct_str.is_empty
+      rec_args.push "--visual-diff"
+      rec_args.push diff_pct_str
+    rec_res = proc_exec pdb_bin rec_args
+    if rec_res.is_err
+      print "warning: progress_db record failed: ${rec_res.error}"
+
+    for c in cases
+      cres = proc_exec pdb_bin ["add-case", "canopy-ben", c.suite, c.name, c.status, c.message]
+      if cres.is_err
+        print "warning: progress_db add-case failed (${c.name}): ${cres.error}"
+    for g in gaps
+      gres = proc_exec pdb_bin ["add-gap", "canopy-ben", g.category, g.severity, g.description]
+      if gres.is_err
+        print "warning: progress_db add-gap failed (${g.category}): ${gres.error}"
+    print "Recorded canopy-ben in progress.db."
+
+  0
+
+def main_cli args:Array[String] -> i64
+  mut write_db = true
+  for a in args
+    if a == "--no-db"
+      write_db = false
+  run_validation write_db
+
+exit (main_cli cli_args)

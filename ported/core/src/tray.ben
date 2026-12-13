@@ -1,0 +1,250 @@
+## Auto-ported from tray.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+## The tray icon (StatusNotifierItem, shown by hearth's bar) and desktop
+## notifications (org.freedesktop.Notifications, hearth's own server).
+## Both need a session bus; without one (a server) they're simply absent.
+# use crate::daemon::{Shared,Trig,S}
+# use ksni::blocking::TrayMethods
+# use ksni::menu::{MenuItem,StandardItem,SubMenu}
+# use std::path::PathBuf
+# use std::sync::{Arc,OnceLock,Weak}
+# rs:tray.rs:11
+struct CanopyTray
+  s: Weak[Shared]
+
+# rs:tray.rs:15
+def icon_dir -> String
+  _if0 = var "CANOPY_ICON_DIR"
+  if _if0.is_some
+    mut d = _if0.unwrap
+    return d
+  (((current_exe.ok.and_then (fn (e) = (e.parent.and_then (fn (b) = b.parent)) |> map (fn (p) = p.join "share/icons"))) |> filter (fn (p) = p.is_dir)) |> map (fn (p) = p.to_string_lossy.into_owned)).unwrap_or_default
+
+## hearth's light/dark mode, for the bar icon's colour.
+# rs:tray.rs:24
+def dark_bar -> bool
+  mut p = crate_paths_config_home.join "hearth/settings.json"
+  _opt1 = read_to_string p
+  if _opt1.is_none
+    return true
+  mut t = _opt1.unwrap
+  mut v = (serde_json_from_str t).unwrap_or_default
+  _m2 = ((v.pointer "/appearance/mode").and_then (fn (x) = x)) ?? "dark"
+  match _m2
+    "light" -> false
+    "auto" ->
+      mut h = (chrono_Local_now.format "%H").parse ?? 12
+      not ((7..19).contains h)
+    _ -> true
+
+## Show the window: the running window process (it stays after its window
+## is closed) is asked over D-Bus, which is instant; otherwise a new one
+## starts, in its own unit so restarting canopyd doesn't take it along (and
+## leaves no zombie behind).
+# rs:tray.rs:42
+def open_window -> i64
+  spawn fn ()
+    _if3 = zbus_blocking_Connection_session
+    if _if3.is_some
+      mut c = _if3.unwrap
+      mut ok = c.call_method (Some "io.github.benwbooth.Canopy") "/io/github/benwbooth/Canopy" (Some "io.github.benwbooth.Canopy") "Activate" "{}"
+      if ok.is_some
+        return 0
+    mut exe = ((current_exe.ok.and_then (fn (e) = e.parent |> map (fn (d) = d.join "canopy"))) |> filter (fn (p) = p.exists)).unwrap_or_else (fn () = Path "canopy")
+    if not (crate_desktop_run_in_unit exe)
+      _if4 = (rs_compat.default_new exe).spawn
+      if _if4.is_some
+        mut child = _if4.unwrap
+        child.wait
+
+## Sign every signed-out account in again: an Internet Accounts account
+## goes straight to hearth's sign-in (the browser opens); one canopy signs
+## in by itself opens the window, whose sidebar has Sign In Again….
+# rs:tray.rs:62
+def sign_in_again s:Shared -> i64
+  mut window = false
+  for a in s.accounts.read
+    if a.state.lock.phase != "signed_out"
+      continue
+    _m5 = a.cfg.read.hearth_id
+    match _m5
+      Some ->
+        mut id = _m5.unwrap
+        spawn fn ()
+          match crate_hearth_sign_in_again id
+            Err e ->
+              print "canopy: sign in again: $e"
+              open_window
+            _ -> 0
+      None -> window = true
+  if window
+    open_window
+
+# rs:tray.rs:85
+def open_path p:Path -> i64
+  crate_desktop_show_folder p
+
+# rs:tray.rs:89
+def label state:String transfers:i64 -> String
+  _m6 = state
+  match _m6
+    "syncing" ->
+      if transfers > 0
+        "Syncing $transfers file" + (rs_compat.if_else (transfers == 1) "" "s") + "…"
+    "syncing" -> "Syncing…"
+    "paused" -> "Paused"
+    "offline" -> "Offline: waiting for the network"
+    "error" -> "Some items need attention"
+    "signed_out" -> "Sign in again to keep syncing"
+    "empty" -> "No accounts yet: open canopy to add one"
+    _ -> "Up to date"
+
+# --- impl CanopyTray (rs:tray.rs:102) ---
+# rs:tray.rs:103
+def CanopyTray_id self:CanopyTray -> String
+  "canopy"
+
+# rs:tray.rs:106
+def CanopyTray_title self:CanopyTray -> String
+  "canopy"
+
+# rs:tray.rs:109
+def CanopyTray_icon_theme_path self:CanopyTray -> String
+  icon_dir
+
+# rs:tray.rs:112
+def CanopyTray_icon_name self:CanopyTray -> String
+  mut state = (self.s.upgrade |> map (fn (s) = s.overall)).unwrap_or_default
+  mut base = match_expr state
+  "canopy-tray-$base-" + (rs_compat.if_else dark_bar "dark" "light") + ""
+
+# rs:tray.rs:126
+def CanopyTray_attention_icon_name self:CanopyTray -> String
+  self.icon_name
+
+# rs:tray.rs:129
+def CanopyTray_status self:CanopyTray -> Status
+  mut state = (self.s.upgrade |> map (fn (s) = s.overall)).unwrap_or_default
+  if (state == "error") or (state == "signed_out")
+    ksni_Status_NeedsAttention
+  else
+    ksni_Status_Active
+
+# rs:tray.rs:137
+def CanopyTray_tool_tip self:CanopyTray -> ToolTip
+  _tup7 = (self.s.upgrade |> map (fn (s) = [s.overall, s.transfers.lock.length])).unwrap_or_default
+  mut state = _tup7[0]
+  mut n = _tup7[1]
+  ksni.ToolTip { title: "canopy: Google Drive", description: (label state n) }
+
+# rs:tray.rs:141
+def CanopyTray_activate inout self:CanopyTray _x:i64 _y:i64 -> i64
+  open_window
+
+# rs:tray.rs:144
+def CanopyTray_menu self:CanopyTray -> Array[MenuItem[CanopyTray]]
+  _opt8 = self.s.upgrade
+  if _opt8.is_none
+    return []
+  mut s = _opt8.unwrap
+  mut state = s.overall
+  mut m: Array[MenuItem[CanopyTray]] = [StandardItem { label: (label state s.transfers.lock.length), enabled: false }]
+  if (state == "signed_out") or s.accounts.read.any (fn (a) = a.state.lock.phase == "signed_out")
+    mut w = self.s
+    m.push (StandardItem { label: "Sign In Again…", icon_name: "dialog-password", activate: (Box_new fn (_)
+      _if9 = w.upgrade
+      if _if9.is_some
+        mut s = _if9.unwrap
+        sign_in_again s) })
+  m.extend [MenuItem.Separator, StandardItem { label: "Open canopy", icon_name: "folder-cloud", activate: (Box_new (fn (_) = open_window)) }]
+  mut accts = s.accounts.read
+  mut many = accts.length > 1
+  for a in accts
+    mut cfg = a.cfg.read
+    for r in cfg.roots
+      mut p = r.local
+      mut l = rs_compat.if_else many "Open ${r.name} (${cfg.email})" "Open ${r.name}"
+      m.push (StandardItem { label: l, icon_name: "folder", activate: (Box_new (fn (_) = open_path p)) })
+  mut recent: Array[Tuple[f64, String, Path]] = []
+  for a in accts
+    mut roots = a.cfg.read.roots
+    for x in (a.db.activity 0 8).unwrap_or_default
+      _if10 = roots.rs_compat.str_find (fn (r) = r.id == x.root)
+      if _if10.is_some
+        mut r = _if10.unwrap
+        recent.push [x.at, "${verb x.kind} " + ((x.path.rsplit "/").next ?? x.path) + "", r.local.join x.path]
+  recent.sort_by (fn (a, b) = (b[0].partial_cmp a[0]) ?? Equal)
+  if not recent.is_empty
+    mut items = (recent.take 8) |> map fn (_, l, p)
+      mut dir = rs_compat.if_else p.is_dir p ((p.parent |> map (fn (x) = x.to_path_buf)) ?? p)
+      StandardItem { label: l, activate: (Box_new (fn (_) = open_path dir)) }
+    m.push (SubMenu { label: "Recent", submenu: items })
+  m.push MenuItem.Separator
+  mut paused = s.settings.read.paused
+  mut w = self.s
+  m.push (StandardItem { label: (rs_compat.if_else paused "Resume syncing" "Pause syncing"), icon_name: (rs_compat.if_else paused "media-playback-start" "media-playback-pause"), activate: (Box_new fn (_)
+    _if11 = w.upgrade
+    if _if11.is_some
+      mut s = _if11.unwrap
+      crate_handlers_handle s (rs_compat.if_else paused "resume" "pause") (json_macro 0)) })
+  mut w = self.s
+  m.push (StandardItem { label: "Sync now", icon_name: "view-refresh", activate: (Box_new fn (_)
+    _if12 = w.upgrade
+    if _if12.is_some
+      mut s = _if12.unwrap
+      for a in s.accounts.read
+        a.tx.send Trig.Now) })
+  m.push MenuItem.Separator
+  m.push (StandardItem { label: "Quit canopy", icon_name: "application-exit", activate: (Box_new (fn (_) = exit 0)) })
+  m
+
+# rs:tray.rs:240
+def verb kind:String -> String
+  _m13 = kind
+  match _m13
+    "upload" -> "↑"
+    "download" -> "↓"
+    "edit" -> "↑"
+    "delete" -> "✕"
+    "move" -> "→"
+    "conflict" -> "!"
+    _ -> "•"
+
+# rs:tray.rs:252
+def start s:S -> i64
+  if (var_os "DBUS_SESSION_BUS_ADDRESS").is_none or (var_os "CANOPY_NO_TRAY").is_some
+    return 0
+  mut t = CanopyTray { s: (Arc_downgrade s) }
+  _m14 = (t.assume_sni_available true).spawn
+  match _m14
+    Ok ->
+      mut h = _m14.unwrap
+      s.tray.lock = Some (Box_new (fn () = h.update (fn (_) = 0)))
+    Err ->
+      mut e = _m14.unwrap
+      print "canopy: no tray icon ($e)"
+
+## Send a desktop notification (blocks briefly; call off busy threads).
+# rs:tray.rs:272
+def notify summary:String body:String -> i64
+  notify_action summary body None
+
+## A notification with one button (`label`); `on_click` runs when it, or
+## the notification itself, is clicked. Waits for the answer on this
+## (worker) thread until the notification closes.
+# rs:tray.rs:279
+def notify_action summary:String body:String action:Option[Tuple[String, Any]] -> i64
+
+# rs:tray.rs:280
+def CONN -> OnceLock[Option[Connection]]
+  OnceLock_new
+# rs:tray.rs:304
+def send c:Connection summary:String body:String actions:Array[String] timeout:i64 -> Option[i64]
+  mut hints = r_from [["desktop-entry", zbus_zvariant_Value_from "canopy"]]
+  (c.call_method (Some "org.freedesktop.Notifications") "/org/freedesktop/Notifications" (Some "org.freedesktop.Notifications") "Notify" ["canopy", 0, "canopy", summary, body, actions.to_vec, hints, timeout]).ok.and_then (fn (r) = r.body.deserialize.ok)
+

@@ -1,0 +1,44 @@
+## Auto-ported from desktop.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+## The desktop over D-Bus, in process (no systemctl, systemd-run, xdg-open):
+## systemd's user manager, the OpenURI portal, the file manager.
+# use std::collections::HashMap
+# use zbus::zvariant::Value
+# rs:desktop.rs:7
+def session -> Result[Connection]
+  zbus_blocking_Connection_session
+
+## `systemctl --user start UNIT` (queued; true when systemd took it).
+# rs:desktop.rs:10
+def start_unit unit:String -> bool
+  (session.and_then (fn (c) = c.call_method (Some "org.freedesktop.systemd1") "/org/freedesktop/systemd1" (Some "org.freedesktop.systemd1.Manager") "StartUnit" [unit, "replace"])).is_some
+
+## `systemd-run --user --collect --slice=app.slice -- EXE`: `exe` in a
+## transient service of its own. True when systemd started it.
+# rs:desktop.rs:17
+def run_in_unit exe:Path -> bool
+  mut path = exe.to_string_lossy.into_owned
+  mut name = (exe.file_name |> map (fn (n) = n.to_string_lossy.into_owned)).unwrap_or_else (fn () = "app")
+  mut unit = "app-$name-$id.service"
+  mut exec = [[path, [path], false]]
+  mut props = [["ExecStart", Value_from exec], ["Slice", Value_from "app.slice"], ["CollectMode", Value_from "inactive-or-failed"]]
+  mut aux: Array[Tuple[String, Array[Tuple[String, Value]]]] = []
+  (session.and_then (fn (c) = c.call_method (Some "org.freedesktop.systemd1") "/org/freedesktop/systemd1" (Some "org.freedesktop.systemd1.Manager") "StartTransientUnit" [unit, "fail", props, aux])).is_some
+
+## Opens a web address with the default browser (the OpenURI portal).
+# rs:desktop.rs:33
+def open_uri uri:String -> bool
+  mut opts: Map[String, Value] = Dict {}
+  (session.and_then (fn (c) = c.call_method (Some "org.freedesktop.portal.Desktop") "/org/freedesktop/portal/desktop" (Some "org.freedesktop.portal.OpenURI") "OpenURI" ["", uri, opts])).is_some
+
+## Opens a folder in the file manager (FileManager1.ShowFolders).
+# rs:desktop.rs:40
+def show_folder path:Path -> bool
+  mut uri = "file://${path.display}"
+  (session.and_then (fn (c) = c.call_method (Some "org.freedesktop.FileManager1") "/org/freedesktop/FileManager1" (Some "org.freedesktop.FileManager1") "ShowFolders" [[uri], ""])).is_some
+

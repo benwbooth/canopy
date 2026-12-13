@@ -1,0 +1,16 @@
+## Auto-ported from Async.qml via ben-port (QML -> BenUI).
+import ui
+
+# pragma Singleton
+# qml_import QtQuick
+# qml:Async.qml:7 (QtObject)
+ui.QtObject
+  mut seq: i64 = 0
+  mut waiting: Any = ({ }
+  mut hooked: Any = []
+  # qml:Async.qml:12
+  def call controller:Any start:Any done:Any -> Any
+    { if(!controller) return if(hooked.indexOf(controller) < 0) { hooked.push(controller) controller.asyncReply.connect(reply) } const k = "a" +(+ + seq) if(done) waiting[k] = done start(k) return k }
+  # qml:Async.qml:23
+  def reply k:Any json:Any -> Any
+    { const done = waiting[k] if(!done) return delete waiting[k] let v = null try { v = JSON.parse(json) } catch(e) { v = json } done(v) }

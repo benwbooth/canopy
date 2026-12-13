@@ -1,0 +1,100 @@
+## Direct 1-to-1 port of canopy/core/src/ignore.rs
+import string
+
+def canopy_part_dir -> String
+  ".canopy-part"
+
+def ignore_builtin name:String is_dir:bool -> bool
+  if name == ".canopy-part"
+    return true
+  if is_dir and ((name.starts_with ".Trash-") or name == ".Trash")
+    return true
+  if (name.starts_with ".~lock") or (name.starts_with "~$") or (name.starts_with ".~$") or (name.starts_with "._") or (name.starts_with "#") or (name.starts_with ".trash-")
+    return true
+  if (name.ends_with ".tmp") or (name.ends_with ".swp") or (name.ends_with "~") or (name.ends_with "___jb_tmp___") or (name.ends_with "___jb_old___") or (name.ends_with ".asta.bak") or (name.ends_with ".idlk") or (name.ends_with ".insyncdl")
+    return true
+  name.contains "(autosaved)"
+
+def glob_match_pat pat:String text:String -> bool
+  pn = pat.length
+  tn = text.length
+  mut pi: i64 = 0
+  mut ti: i64 = 0
+  mut star_p: i64 = -1
+  mut star_t: i64 = 0
+  while ti < tn
+    if pi < pn and (str_byte_at pat pi) == 42
+      star_p = pi
+      star_t = ti
+      pi += 1
+    elif pi < pn and ((str_byte_at pat pi) == 63 or (str_byte_at pat pi) == (str_byte_at text ti))
+      pi += 1
+      ti += 1
+    elif star_p >= 0
+      pi = star_p + 1
+      star_t += 1
+      ti = star_t
+    else
+      return false
+  while pi < pn and (str_byte_at pat pi) == 42
+    pi += 1
+  pi == pn
+
+def match_single_rule rule:String rel:String is_dir:bool -> bool
+  mut r = rule.trim
+  if r.is_empty or (r.starts_with "#")
+    return false
+  mut dir_only = false
+  if r.ends_with "/"
+    dir_only = true
+    r = r[0:r.length - 1]
+  if r.starts_with "/"
+    r = r[1:]
+  if dir_only and not is_dir
+    ## Still matches descendants if parent path segment matched
+    if rel.contains "/"
+      mut seg = rel
+      while seg.contains "/"
+        mut idx: i64 = -1
+        mut k: i64 = 0
+        while k < seg.length
+          if (str_byte_at seg k) == 47
+            idx = k
+          k += 1
+        if idx < 0
+          break
+        seg = seg[0:idx]
+        if glob_match_pat r seg
+          return true
+    return false
+  if r.contains "/"
+    if glob_match_pat r rel
+      return true
+    return rel.starts_with "${r}/"
+  ## Bare pattern: match basename or any path component
+  segs = rel.split "/"
+  for s in segs
+    if glob_match_pat r s
+      return true
+  false
+
+def ignore_is_ignored rules:Array[String] rel:String is_dir:bool -> bool
+  segs = rel.split "/"
+  mut name = rel
+  if segs.length > 0
+    name = segs[segs.length - 1]
+  if ignore_builtin name is_dir
+    return true
+  mut ignored = false
+  for raw in rules
+    t = raw.trim
+    if t.is_empty or (t.starts_with "#")
+      continue
+    if t.starts_with "!"
+      neg = t[1:]
+      if match_single_rule neg rel is_dir
+        ignored = false
+    else
+      if match_single_rule t rel is_dir
+        ignored = true
+  ignored

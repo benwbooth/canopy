@@ -1,0 +1,107 @@
+## Direct 1-to-1 port of canopy/qml/FoldersView.qml
+import ui
+import controller
+import ui_theme
+
+def mode_pill inout t:UiTree label:String ridx:i64 val:String cur:String th:CanopyTheme -> i64
+  active = val == cur
+  b = ui.ui_pill_button t label 108 26 active true "folder_mode:${ridx}:${val}"
+  ui.ui_set_radius t b 13
+  if not active
+    ui.ui_set_bg t b ui.color_none
+    ui.ui_set_fg t b th.fg_muted
+  else
+    ui.ui_set_bg t b (ui.color_rgb 82 84 90)
+    ui.ui_set_fg t b th.fg
+  b
+
+def qml_canopy_folders inout t:UiTree ctl:CanopyController scroll_y:i64 th:CanopyTheme -> i64
+  sv = ui.ui_scroll t scroll_y 24 14 1
+
+  hdr = ui.ui_row t 10 0 36 0
+  tl = ui.ui_label t "Synced Folders" 0 26 1
+  ui.ui_set_font t tl 18 true
+  ui.ui_set_fg t tl th.fg
+  ui.ui_append t hdr tl
+
+  add_b = ui.ui_pill_button t "Sync a Folder…" 136 30 true true "sheet:add_folder"
+  ui.ui_set_radius t add_b 8
+  ui.ui_append t hdr add_b
+  ui.ui_append t sv hdr
+
+  if ctl.cfg.accounts.length == 0
+    return sv
+
+  mut acc = ctl.cfg.accounts[0]
+  for a in ctl.cfg.accounts
+    if a.id == ctl.active_account
+      acc = a
+      break
+
+  mut ridx: i64 = 0
+  for rt in acc.roots
+    card = ui.ui_card t 14 10 0 0 12
+    ui.ui_set_bg t card th.field_bg
+    ui.ui_set_border t card th.divider
+
+    top = ui.ui_row t 10 0 38 0
+    mut icon_spec = "folder-sync-symbolic|folder"
+    if rt.kind == "my_drive"
+      icon_spec = "folder-sync-symbolic|folder"
+    elif rt.kind == "shared_drive"
+      icon_spec = "globe-symbolic|network-server"
+    ico = ui.ui_add_node t "label" "@icon:${icon_spec}" fixed_w=26 fixed_h=26 flex=0 padding=0 spacing=0 radius=0
+    ui.ui_set_fg t ico th.accent
+    ui.ui_append t top ico
+
+    info = ui.ui_column t 2 0 0 1
+    nl = ui.ui_label t rt.name 0 18 0
+    ui.ui_set_font t nl 14 true
+    ui.ui_set_fg t nl th.fg
+    pl = ui.ui_label t rt.local 0 16 0
+    ui.ui_set_font t pl 11 false
+    ui.ui_set_fg t pl th.fg_muted
+    ui.ui_append t info nl
+    ui.ui_append t info pl
+    ui.ui_append t top info
+
+    st = ui.ui_add_node t "button" "✓" fixed_w=18 fixed_h=18 flex=0 padding=0 spacing=0 radius=9
+    ui.ui_set_bg t st th.green
+    ui.ui_set_fg t st (ui.color_rgb 255 255 255)
+    ui.ui_set_font t st 10 true
+    ui.ui_append t top st
+
+    rev = ui.ui_pill_button t "Review" 82 28 false true "sheet:preview"
+    ui.ui_set_bg t rev (ui.color_rgb 64 66 72)
+    ui.ui_set_radius t rev 8
+    opn = ui.ui_pill_button t "Open" 72 28 false true "folder_open:${ridx}"
+    ui.ui_set_bg t opn (ui.color_rgb 64 66 72)
+    ui.ui_set_radius t opn 8
+    ui.ui_append t top rev
+    ui.ui_append t top opn
+    ui.ui_append t card top
+
+    mrow = ui.ui_row t 10 0 32 0
+    sl = ui.ui_label t "Sync:" 42 20 0
+    ui.ui_set_font t sl 12 false
+    ui.ui_set_fg t sl th.fg_muted
+    ui.ui_append t mrow sl
+
+    seg = ui.ui_row t 2 3 32 0
+    ui.ui_set_bg t seg th.bg
+    ui.ui_set_radius t seg 16
+    ui.ui_append t seg (mode_pill t "Two-Way" ridx "two_way" rt.mode th)
+    ui.ui_append t seg (mode_pill t "Back Up" ridx "local_to_cloud" rt.mode th)
+    ui.ui_append t seg (mode_pill t "Download Only" ridx "cloud_to_local" rt.mode th)
+    ui.ui_append t mrow seg
+    if rt.kind == "custom"
+      ui.ui_append t mrow (ui.ui_spacer t 1)
+      stp = ui.ui_pill_button t "Stop Syncing" 106 28 false true "folder_remove_confirm:${ridx}"
+      ui.ui_set_bg t stp (ui.color_rgb 64 66 72)
+      ui.ui_set_radius t stp 8
+      ui.ui_append t mrow stp
+    ui.ui_append t card mrow
+
+    ui.ui_append t sv card
+    ridx += 1
+  sv

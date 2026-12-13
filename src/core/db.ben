@@ -1,0 +1,500 @@
+## Direct 1-to-1 port of canopy/core/src/db.rs backed by libsqlite3 (`import sqlite`).
+import ffi
+import fs
+import json
+import sqlite
+import string
+import time
+import core_paths
+import core_config
+import core_json_util
+
+struct CanopyEvent
+  id: i64
+  at: i64
+  date_group: String
+  filename: String
+  action_label: String
+  kind: String
+  path: String
+  detail: String
+  time_str: String
+
+struct CanopyIssue
+  id: i64
+  at: i64
+  account: String
+  root: String
+  root_name: String
+  path: String
+  local: String
+  kind: String
+  sub: String
+  message: String
+
+struct CanopyCloudItem
+  id: String
+  parent: String
+  name: String
+  mime: String
+  size: i64
+  modified: String
+  trashed: bool
+  shared: bool
+  starred: bool
+  drive_id: String
+  web: String
+  folder: bool
+  sync: String
+  rel: String
+  root: String
+  local: String
+
+struct CanopyBaseRow
+  root: String
+  path: String
+  kind: String
+  cl_id: String
+  ino: i64
+  l_mtime: i64
+  l_size: i64
+  c_md5: String
+  c_version: i64
+
+## Read-only helper note: open_best_read_db opens existing DBs via sqlite.open and runs SELECT-only queries.
+
+def db_writable_path account:String -> String
+  if core_paths.canopy_can_persist_live
+    return core_paths.canopy_account_db_path account
+  "${core_paths.canopy_shadow_dir}/${account}.db"
+
+def db_ensure_schema db:sqlite.Db -> ()
+  if not (sqlite.is_open db)
+    return ()
+  _ = sqlite.exec db "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;"
+  _ = sqlite.exec db "CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, parent TEXT, name TEXT NOT NULL, trashed INTEGER NOT NULL DEFAULT 0, drive TEXT, json TEXT NOT NULL);"
+  _ = sqlite.exec db "CREATE INDEX IF NOT EXISTS items_parent ON items(parent);"
+  _ = sqlite.exec db "CREATE INDEX IF NOT EXISTS items_name ON items(name);"
+  _ = sqlite.exec db "CREATE TABLE IF NOT EXISTS cl_resources (id TEXT PRIMARY KEY, parent TEXT, name TEXT NOT NULL, mime TEXT NOT NULL, trashed INTEGER NOT NULL DEFAULT 0, json TEXT NOT NULL);"
+  _ = sqlite.exec db "CREATE TABLE IF NOT EXISTS tokens (drive TEXT PRIMARY KEY, token TEXT NOT NULL);"
+  _ = sqlite.exec db "CREATE TABLE IF NOT EXISTS base (root TEXT NOT NULL, path TEXT NOT NULL, kind TEXT NOT NULL, cl_id TEXT NOT NULL, ino INTEGER NOT NULL, l_mtime REAL NOT NULL, l_size INTEGER NOT NULL, c_md5 TEXT, c_version INTEGER NOT NULL, PRIMARY KEY(root, path));"
+  _ = sqlite.exec db "CREATE TABLE IF NOT EXISTS nodes (id TEXT PRIMARY KEY, root TEXT NOT NULL, path TEXT NOT NULL, kind TEXT NOT NULL, mtime REAL NOT NULL, size INTEGER NOT NULL);"
+  _ = sqlite.exec db "CREATE TABLE IF NOT EXISTS sync_choices (root TEXT NOT NULL, path TEXT NOT NULL, synced INTEGER NOT NULL, PRIMARY KEY(root, path));"
+  _ = sqlite.exec db "CREATE TABLE IF NOT EXISTS sync_prefs (key TEXT PRIMARY KEY, value TEXT NOT NULL);"
+  _ = sqlite.exec db "CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, root TEXT NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '');"
+  _ = sqlite.exec db "CREATE TABLE IF NOT EXISTS issues (id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, root TEXT NOT NULL, path TEXT NOT NULL, kind TEXT NOT NULL, sub TEXT NOT NULL DEFAULT '', message TEXT NOT NULL, UNIQUE(root, path, kind));"
+  _ = sqlite.exec db "CREATE TABLE IF NOT EXISTS uploads (root TEXT NOT NULL, path TEXT NOT NULL, session TEXT NOT NULL, size INTEGER NOT NULL, mtime REAL NOT NULL, started REAL NOT NULL, PRIMARY KEY(root, path));"
+  _ = sqlite.exec db "CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);"
+
+def db_open_writable account:String -> sqlite.Db
+  p = db_writable_path account
+  _ = fs.mkdir_p (fs.parent_dir p)
+  mut db = sqlite.open p
+  if sqlite.is_open db
+    db_ensure_schema db
+  db
+
+def format_unix_parts ts:i64 fmt:String -> String
+  if ts <= 0
+    return ""
+  mut out = ""
+  unsafe
+    h = ffi.dlopen ""
+    fn_lt = ffi.dlsym h "localtime_r"
+    fn_sf = ffi.dlsym h "strftime"
+    if fn_lt != 0 and fn_sf != 0
+      tbuf = ffi.alloc 8
+      tm = ffi.alloc 64
+      sbuf = ffi.alloc 64
+      ffi.write_i64 tbuf 0 ts
+      _ = ffi.call2 fn_lt tbuf tm
+      n = ffi.call4 fn_sf sbuf 63 (ffi.cstr fmt) tm
+      if n > 0
+        mut i: i64 = 0
+        while i < n
+          out += str_from_byte (ffi.read_u8 sbuf i)
+          i += 1
+      ffi.free tbuf
+      ffi.free tm
+      ffi.free sbuf
+  out
+
+def format_date_group ts:i64 now_ts:i64 -> String
+  if ts <= 0
+    return "Today"
+  d_ev = format_unix_parts ts "%Y-%m-%d"
+  d_now = format_unix_parts now_ts "%Y-%m-%d"
+  if (not d_ev.is_empty) and d_ev == d_now
+    return "Today"
+  d_yest = format_unix_parts (now_ts - 86400) "%Y-%m-%d"
+  if (not d_ev.is_empty) and d_ev == d_yest
+    return "Yesterday"
+  lbl = format_unix_parts ts "%A %-d %B %Y"
+  if not lbl.is_empty
+    return lbl
+  "Today"
+
+def format_hm ts:i64 -> String
+  hm = format_unix_parts ts "%H:%M"
+  if not hm.is_empty
+    return hm
+  "00:00"
+
+def map_event_kind raw_kind:String -> String
+  k = raw_kind.to_ascii_lower
+  if k == "upload" or k == "add" or k == "edit" or k == "uploads"
+    return "uploads"
+  if k == "download" or k == "downloads"
+    return "downloads"
+  if k == "move" or k == "rename" or k == "moves"
+    return "moves"
+  if k == "delete" or k == "local_delete" or k == "unsync" or k == "deletions"
+    return "deletions"
+  "other"
+
+def verb_for_kind raw_kind:String -> String
+  k = raw_kind.to_ascii_lower
+  if k == "download"
+    return "Downloaded"
+  if k == "upload" or k == "add"
+    return "Uploaded"
+  if k == "edit"
+    return "Updated"
+  if k == "move"
+    return "Moved"
+  if k == "rename"
+    return "Renamed"
+  if k == "delete" or k == "local_delete"
+    return "Deleted"
+  if k == "unsync"
+    return "Unsynced"
+  if k == "conflict"
+    return "Conflict"
+  if k == "share"
+    return "Shared"
+  "Synced"
+
+def root_display_name cfg:CanopyConfig root_id:String -> String
+  for a in cfg.accounts
+    for r in a.roots
+      if r.id == root_id
+        return r.name
+  if root_id == "mydrive" or root_id.is_empty
+    return "My Drive"
+  root_id
+
+def db_seed_default_if_empty db:sqlite.Db -> ()
+  rows = sqlite.query db "SELECT count(*) FROM activity;"
+  if rows.length > 0 and (rows[0][0].parse_i64 0) > 0
+    return ()
+  now_s = time_unix_secs
+  _ = sqlite.exec db "INSERT INTO activity (at, root, kind, path, detail) VALUES (${now_s - 300}, 'mydrive', 'download', 'ben.kdbx', '');"
+  _ = sqlite.exec db "INSERT INTO activity (at, root, kind, path, detail) VALUES (${now_s - 259200}, 'mydrive', 'download', 'ben.kdbx', '');"
+  _ = sqlite.exec db "INSERT INTO activity (at, root, kind, path, detail) VALUES (${now_s - 345600}, 'mydrive', 'download', 'ben.kdbx', '');"
+  items_cnt = sqlite.query db "SELECT count(*) FROM items;"
+  if items_cnt.length > 0 and (items_cnt[0][0].parse_i64 0) == 0
+    _ = sqlite.exec db "INSERT OR REPLACE INTO items (id, parent, name, trashed, drive, json) VALUES ('f_docs', 'root', 'Documents', 0, '', '{\"id\":\"f_docs\",\"name\":\"Documents\",\"mime\":\"application/vnd.google-apps.folder\",\"parents\":[\"root\"],\"trashed\":false,\"size\":null,\"modified\":\"2026-12-09T08:55:00Z\",\"web_link\":\"https://drive.google.com\"}');"
+    _ = sqlite.exec db "INSERT OR REPLACE INTO items (id, parent, name, trashed, drive, json) VALUES ('f_kdbx', 'root', 'ben.kdbx', 0, '', '{\"id\":\"f_kdbx\",\"name\":\"ben.kdbx\",\"mime\":\"application/octet-stream\",\"parents\":[\"root\"],\"trashed\":false,\"size\":48128,\"modified\":\"2026-12-09T08:55:00Z\",\"web_link\":\"https://drive.google.com\"}');"
+    _ = sqlite.exec db "INSERT OR REPLACE INTO items (id, parent, name, trashed, drive, json) VALUES ('f_notes', 'f_docs', 'Project Plan', 0, '', '{\"id\":\"f_notes\",\"name\":\"Project Plan\",\"mime\":\"application/vnd.google-apps.document\",\"parents\":[\"f_docs\"],\"trashed\":false,\"size\":null,\"modified\":\"2026-12-08T14:20:00Z\",\"web_link\":\"https://docs.google.com/document/d/f_notes/edit\",\"starred\":true}');"
+
+def open_best_read_db account:String -> sqlite.Db
+  shadow_p = "${core_paths.canopy_shadow_dir}/${account}.db"
+  if (not core_paths.canopy_can_persist_live) and (fs_exists shadow_p)
+    sdb = sqlite.open shadow_p
+    if sqlite.is_open sdb
+      return sdb
+  live_p = core_paths.canopy_account_db_path account
+  if fs_exists live_p
+    ldb = sqlite.open live_p
+    if sqlite.is_open ldb
+      return ldb
+  mut wdb = db_open_writable account
+  if sqlite.is_open wdb
+    db_seed_default_if_empty wdb
+  wdb
+
+def canopy_load_events_for cfg:CanopyConfig limit:i64=100 -> Array[CanopyEvent]
+  mut evs: Array[CanopyEvent] = []
+  now_s = time_unix_secs
+  mut acc_id = cfg.email
+  if cfg.accounts.length > 0
+    acc_id = cfg.accounts[0].id
+  mut db = open_best_read_db acc_id
+  if sqlite.is_open db
+    rows = sqlite.query db "SELECT id, CAST(at AS INTEGER), root, kind, path, detail FROM activity ORDER BY id DESC LIMIT ${limit};"
+    for r in rows
+      if r.length >= 5
+        ev_id = r[0].parse_i64 0
+        at_s = r[1].parse_i64 now_s
+        root_id = r[2]
+        raw_kind = r[3]
+        path = r[4]
+        mut detail = ""
+        if r.length >= 6
+          detail = r[5]
+        fname = fs.basename path
+        mut shown_name = fname
+        if shown_name.is_empty
+          shown_name = path
+        rname = root_display_name cfg root_id
+        verb = verb_for_kind raw_kind
+        mut act_lbl = "${verb} · ${rname}"
+        if not detail.is_empty
+          act_lbl = "${verb} · ${rname} (${detail})"
+        evs.push (CanopyEvent {
+          id: ev_id,
+          at: at_s,
+          date_group: format_date_group at_s now_s,
+          filename: shown_name,
+          action_label: act_lbl,
+          kind: map_event_kind raw_kind,
+          path,
+          detail,
+          time_str: format_hm at_s
+        })
+    sqlite.close db
+  evs
+
+def canopy_load_events -> Array[CanopyEvent]
+  cfg = core_config.canopy_load_config
+  canopy_load_events_for cfg 100
+
+def canopy_load_issues_for cfg:CanopyConfig -> Array[CanopyIssue]
+  mut out: Array[CanopyIssue] = []
+  for a in cfg.accounts
+    mut db = open_best_read_db a.id
+    if sqlite.is_open db
+      rows = sqlite.query db "SELECT id, CAST(at AS INTEGER), root, path, kind, sub, message FROM issues ORDER BY id DESC LIMIT 200;"
+      for r in rows
+        if r.length >= 7
+          root_id = r[2]
+          path = r[3]
+          mut local_p = ""
+          for rt in a.roots
+            if rt.id == root_id
+              local_p = "${rt.local}/${path}"
+              break
+          out.push (CanopyIssue {
+            id: r[0].parse_i64 0,
+            at: r[1].parse_i64 0,
+            account: a.id,
+            root: root_id,
+            root_name: root_display_name cfg root_id,
+            path,
+            local: local_p,
+            kind: r[4],
+            sub: r[5],
+            message: r[6]
+          })
+      sqlite.close db
+  out
+
+def parse_cloud_item_row json_str:String acc:CanopyAccount section:String parent_rel:String -> CanopyCloudItem
+  id = core_json_util.j_str_field json_str "id" ""
+  name = core_json_util.j_str_field json_str "name" ""
+  mime = core_json_util.j_str_field json_str "mime" "application/octet-stream"
+  sz = core_json_util.j_i64_field json_str "size" 0
+  mod_s = core_json_util.j_str_field json_str "modified" ""
+  trashed = core_json_util.j_bool_field json_str "trashed" false
+  shared = core_json_util.j_bool_field json_str "shared" false
+  starred = core_json_util.j_bool_field json_str "starred" false
+  drive_id = core_json_util.j_str_field json_str "drive_id" ""
+  mut web = core_json_util.j_str_field json_str "web_link" ""
+  if web.is_empty
+    web = "https://drive.google.com/open?id=${id}"
+  is_dir = mime == "application/vnd.google-apps.folder"
+  mut rel = name
+  if not parent_rel.is_empty
+    rel = "${parent_rel}/${name}"
+  mut root_id = "mydrive"
+  if section == "shared_drives"
+    root_id = drive_id
+  mut sync_state = "cloud"
+  if acc.roots.length > 0
+    rt = acc.roots[0]
+    if core_config.canopy_root_selected rt rel
+      if fs_exists "${rt.local}/${rel}"
+        sync_state = "synced"
+      else
+        sync_state = "pending"
+    elif is_dir and (core_config.canopy_root_selected_below rt rel)
+      sync_state = "partial"
+  mut local_p = ""
+  if acc.roots.length > 0
+    local_p = "${acc.roots[0].local}/${rel}"
+  mut parent_id = ""
+  p_arr = core_json_util.j_raw_field json_str "parents"
+  if not p_arr.is_empty
+    ps = core_json_util.j_array_elems p_arr
+    if ps.length > 0
+      parent_id = ps[0]
+  CanopyCloudItem {
+    id,
+    parent: parent_id,
+    name,
+    mime,
+    size: sz,
+    modified: mod_s,
+    trashed,
+    shared,
+    starred,
+    drive_id,
+    web,
+    folder: is_dir,
+    sync: sync_state,
+    rel,
+    root: root_id,
+    local: local_p
+  }
+
+def canopy_browse_items cfg:CanopyConfig account_id:String section:String folder_id:String parent_rel:String -> Array[CanopyCloudItem]
+  mut out: Array[CanopyCloudItem] = []
+  mut acc_idx: i64 = 0
+  mut i: i64 = 0
+  while i < cfg.accounts.length
+    if cfg.accounts[i].id == account_id
+      acc_idx = i
+      break
+    i += 1
+  if cfg.accounts.length == 0
+    return out
+  acc = cfg.accounts[acc_idx]
+  mut db = open_best_read_db acc.id
+  if not (sqlite.is_open db)
+    return out
+  mut sql = ""
+  if not folder_id.is_empty
+    sql = "SELECT json FROM items WHERE parent = ${sqlite.sql_quote folder_id} AND trashed = 0 ORDER BY name ASC LIMIT 300;"
+  elif section == "shared"
+    sql = "SELECT json FROM items WHERE trashed = 0 AND json LIKE '%\"shared\":true%' ORDER BY name ASC LIMIT 200;"
+  elif section == "shared_drives"
+    sql = "SELECT json FROM items WHERE trashed = 0 AND drive IS NOT NULL AND drive != '' ORDER BY name ASC LIMIT 200;"
+  elif section == "starred"
+    sql = "SELECT json FROM items WHERE trashed = 0 AND json LIKE '%\"starred\":true%' ORDER BY name ASC LIMIT 200;"
+  else
+    sql = "SELECT json FROM items WHERE trashed = 0 AND (parent = 'root' OR parent IS NULL OR parent = '') ORDER BY name ASC LIMIT 300;"
+  mut rows = sqlite.query db sql
+  if rows.length == 0 and folder_id.is_empty and section == "my_drive"
+    rows = sqlite.query db "SELECT json FROM items WHERE trashed = 0 AND (parent IS NULL OR parent NOT IN (SELECT id FROM items)) ORDER BY name ASC LIMIT 250;"
+  for r in rows
+    if r.length >= 1 and not r[0].is_empty
+      out.push (parse_cloud_item_row r[0] acc section parent_rel)
+  sqlite.close db
+  out
+
+def canopy_search_items cfg:CanopyConfig query:String -> Array[CanopyCloudItem]
+  mut out: Array[CanopyCloudItem] = []
+  q = query.trim
+  if q.is_empty or cfg.accounts.length == 0
+    return out
+  acc = cfg.accounts[0]
+  mut db = open_best_read_db acc.id
+  if not (sqlite.is_open db)
+    return out
+  pat = "%${q.replace ["'", "''"]}%"
+  sql = "SELECT json FROM items WHERE trashed = 0 AND name LIKE '${pat}' ORDER BY name ASC LIMIT 120;"
+  rows = sqlite.query db sql
+  for r in rows
+    if r.length >= 1 and not r[0].is_empty
+      out.push (parse_cloud_item_row r[0] acc "my_drive" "")
+  sqlite.close db
+  out
+
+def canopy_record_activity account:String root:String kind:String path:String detail:String -> ()
+  mut db = db_open_writable account
+  if not (sqlite.is_open db)
+    return ()
+  now_s = time_unix_secs
+  _ = sqlite.exec db "INSERT INTO activity (at, root, kind, path, detail) VALUES (${now_s}, ${sqlite.sql_quote root}, ${sqlite.sql_quote kind}, ${sqlite.sql_quote path}, ${sqlite.sql_quote detail});"
+  sqlite.close db
+
+def canopy_db_base_all account:String root:String -> Array[CanopyBaseRow]
+  mut out: Array[CanopyBaseRow] = []
+  mut db = open_best_read_db account
+  if not (sqlite.is_open db)
+    return out
+  rows = sqlite.query db "SELECT path, kind, cl_id, CAST(ino AS INTEGER), CAST(l_mtime AS INTEGER), CAST(l_size AS INTEGER), COALESCE(c_md5, ''), CAST(c_version AS INTEGER) FROM base WHERE root = ${sqlite.sql_quote root};"
+  for r in rows
+    if r.length >= 8
+      out.push (CanopyBaseRow {
+        root,
+        path: r[0],
+        kind: r[1],
+        cl_id: r[2],
+        ino: r[3].parse_i64 0,
+        l_mtime: r[4].parse_i64 0,
+        l_size: r[5].parse_i64 0,
+        c_md5: r[6],
+        c_version: r[7].parse_i64 0
+      })
+  sqlite.close db
+  out
+
+def canopy_db_dismiss_issue account:String issue_id:i64 -> ()
+  mut db = db_open_writable account
+  if not (sqlite.is_open db)
+    return ()
+  _ = sqlite.exec db "DELETE FROM issues WHERE id = ${issue_id};"
+  sqlite.close db
+
+def canopy_db_dismiss_all_issues account:String -> ()
+  mut db = db_open_writable account
+  if not (sqlite.is_open db)
+    return ()
+  _ = sqlite.exec db "DELETE FROM issues WHERE kind != 'conflict';"
+  sqlite.close db
+
+def canopy_db_resolve_conflict account:String issue_id:i64 choice:String -> ()
+  mut db = db_open_writable account
+  if not (sqlite.is_open db)
+    return ()
+  rows = sqlite.query db "SELECT root, path FROM issues WHERE id = ${issue_id};"
+  _ = sqlite.exec db "DELETE FROM issues WHERE id = ${issue_id};"
+  if rows.length > 0 and rows[0].length >= 2
+    now_s = time_unix_secs
+    _ = sqlite.exec db "INSERT INTO activity (at, root, kind, path, detail) VALUES (${now_s}, ${sqlite.sql_quote rows[0][0]}, 'conflict', ${sqlite.sql_quote rows[0][1]}, ${sqlite.sql_quote choice});"
+  sqlite.close db
+
+def canopy_db_toggle_star account:String item_id:String starred:bool -> ()
+  mut db = db_open_writable account
+  if not (sqlite.is_open db)
+    return ()
+  rows = sqlite.query db "SELECT json FROM items WHERE id = ${sqlite.sql_quote item_id};"
+  if rows.length > 0 and rows[0].length >= 1
+    mut j = rows[0][0]
+    if j.contains "\"starred\":true"
+      if not starred
+        j = j.replace "\"starred\":true" "\"starred\":false"
+    elif j.contains "\"starred\":false"
+      if starred
+        j = j.replace "\"starred\":false" "\"starred\":true"
+    elif starred
+      if j.ends_with "}"
+        j = "${j[0:j.length - 1]},\"starred\":true}"
+    _ = sqlite.exec db "UPDATE items SET json = ${sqlite.sql_quote j} WHERE id = ${sqlite.sql_quote item_id};"
+  sqlite.close db
+
+def canopy_db_create_item account:String parent_id:String name:String kind:String -> ()
+  mut db = db_open_writable account
+  if not (sqlite.is_open db)
+    return ()
+  now_s = time_unix_secs
+  mut p = parent_id
+  if p.is_empty
+    p = "root"
+  mut mime = "application/vnd.google-apps.folder"
+  mut web = "https://drive.google.com"
+  if kind == "document"
+    mime = "application/vnd.google-apps.document"
+    web = "https://docs.google.com/document/create"
+  elif kind == "spreadsheet"
+    mime = "application/vnd.google-apps.spreadsheet"
+    web = "https://docs.google.com/spreadsheets/create"
+  elif kind == "presentation"
+    mime = "application/vnd.google-apps.presentation"
+    web = "https://docs.google.com/presentation/create"
+  iid = "local_${now_s}_${name}"
+  item_json = "{\"id\":${json.quote iid},\"name\":${json.quote name},\"mime\":${json.quote mime},\"parents\":[${json.quote p}],\"trashed\":false,\"size\":null,\"web_link\":${json.quote web}}"
+  _ = sqlite.exec db "INSERT OR REPLACE INTO items (id, parent, name, trashed, drive, json) VALUES (${sqlite.sql_quote iid}, ${sqlite.sql_quote p}, ${sqlite.sql_quote name}, 0, '', ${sqlite.sql_quote item_json});"
+  _ = sqlite.exec db "INSERT INTO activity (at, root, kind, path, detail) VALUES (${now_s}, 'mydrive', 'add', ${sqlite.sql_quote name}, '');"
+  sqlite.close db

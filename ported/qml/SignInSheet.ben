@@ -1,0 +1,372 @@
+## Auto-ported from SignInSheet.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Controls . Basic
+# qml:SignInSheet.qml:9 (Sheet)
+ui.Sheet
+  id = si
+  mut win: Any = None
+  mut tab: i64 = 0
+  google: bool = tab == = 0
+  mut remotes: Any = ({ available : true, remotes :[] }
+  mut loadingRemotes: bool = false
+  # qml:SignInSheet.qml:17
+  def loadRemotes -> Any
+    { loadingRemotes = true win.api("rclone_remotes", { }, r => { si.remotes = r or { available : false, remotes :[] }; si.loadingRemotes = false }, e => { si.error = e; si.loadingRemotes = false }) }
+  # qml:SignInSheet.qml:23
+  def addCloudDrive -> Any
+    { if(win.status.hearth) win.api("hearth_open", { arg : "clouddrives:add" }, ok => { if(!ok) si.win.cn.openGrove() }) else win.cn.openGrove() }
+  # qml:SignInSheet.qml:27 (Timer)
+  ui.Timer
+    interval = 3000
+    repeat = true
+    running = si.visible and !si.google and !si.waiting
+    onTriggered = si.win.api("rclone_remotes", { }
+    =>:
+    =>:
+  # qml:SignInSheet.qml:33
+  def addRemote r:Any -> Any
+    { si.error = "" si.waiting = true const sub = folderField.text.trim().replace(/ ^ \ / + | \ / + $ / g, "") win.api("rclone_add", { remote : r.name + ":" + sub }, done => { si.waiting = false si.close() si.win.cn.refresh() si.win.toast.show("Syncing " + r.label + ". canopy is getting your files.") }, e => { si.waiting = false; si.error = e }) }
+  mut login: String = ""
+  mut url: String = ""
+  mut waiting: bool = false
+  mut pasting: bool = false
+  mut error: String = ""
+  mut cid: String = ""
+  mut csecret: String = ""
+  hasClient: bool = win.status.has_client == = true or(cid.trim() != = "" and csecret.trim() != = "")
+  mut hearth: Any = ({ available : false }
+  mut own: bool = false
+  useHearth: bool = hearth.available == = true and !own
+  title = "Add an Account"
+  width = Math.min(parent ? parent.width - 40 : 560, Math.round(520 * Theme.pt))
+  onOpened = { waiting = false; pasting = false; error = ""; login = ""; url = ""; own = false; loadHearth(); loadRemotes() }
+  # qml:SignInSheet.qml:59
+  def loadHearth -> Any
+    { win.api("hearth_accounts", { }, r => si.hearth = r or { available : false },() => si.hearth = { available : false }) }
+  # qml:SignInSheet.qml:61 (Connections)
+  ui.Connections
+    target = si.win.cn
+    # qml:SignInSheet.qml:63
+    def onEvent json:Any -> Any
+      { if(si.visible and json.indexOf("hearth_changed") >= 0) si.loadHearth() }
+  # qml:SignInSheet.qml:65
+  def useAccount a:Any -> Any
+    { si.error = "" si.waiting = true win.api("hearth_link", { id : a.id }, done => { si.waiting = false si.close() si.win.cn.refresh() si.win.toast.show("Syncing " + done.email + ". canopy is getting your files.") }, e => { si.waiting = false; si.error = e }) }
+  onClosed = if(login and waiting) win.api("login_cancel", { login : login }
+  =>:
+  # qml:SignInSheet.qml:77
+  def begin -> Any
+    { error = "" const go =() => win.api("login_begin", { }, r => { si.login = r.login si.url = r.url si.waiting = true si.win.cn.openUrl(r.url) si.win.api("login_wait", { login : r.login }, done => { si.waiting = false si.close() si.win.cn.refresh() si.win.toast.show("Added " + done.email + ". canopy is getting your files.") }, e => { si.waiting = false; si.error = e }) }, e => si.error = e) if(win.status.has_client != = true) win.api("set_settings", { settings : { client_id : cid.trim(), client_secret : csecret.trim() } }, go, e => si.error = e) else go() }
+  # qml:SignInSheet.qml:95 (Segmented)
+  ui.Segmented
+    model = [{ text : "Google Drive", tip : "A Google account (Docs, shared drives, sharing)" }
+    ,:
+      text = "Other Clouds", tip : "Dropbox, OneDrive, Box, S3, SFTP, WebDAV, pCloud… through rclone"
+    current = si.tab
+    enabled = !si.waiting
+    onPicked = i => { si.tab = i; si.error = "" }
+  # qml:SignInSheet.qml:103 (Column)
+  ui.Column
+    visible = !si.google
+    width = parent.width
+    spacing = 10
+    # qml:SignInSheet.qml:107 (GLabel)
+    ui.GLabel
+      width = parent.width
+      wrapMode = Text.Wrap
+      elide = Text.ElideNone
+      color = Theme.fgSecondary
+      text = si.remotes.available == = false ?
+      Other clouds go through rclone, which isn't installed. = "canopy keeps a folder in ~/Canopy and the cloud the same, both ways (no mounting: the files are really here). " +((si.remotes.remotes or[]).length ? "Pick one of your cloud drives, or add another:" : "First add the cloud drive (once, for all your apps): click Add a Cloud Drive below, pick the service and sign in. It shows up here by itself.")
+    # qml:SignInSheet.qml:116 (Repeater)
+    ui.List
+      model = si.remotes.remotes or[]
+      delegate:
+        # qml:SignInSheet.qml:118 (Rectangle)
+        ui.Rect
+          mut modelData: Any = None
+          r: Any = modelData
+          width = parent.width
+          height = Math.round(46 * Theme.pt)
+          radius = Theme.radius
+          color = Theme.field
+          # qml:SignInSheet.qml:125 (GIcon)
+          ui.GIcon
+            id = ri
+            x = 12
+            anchors.verticalCenter = parent.verticalCenter
+            name = "folder-cloud|folder-remote"
+            size = 22
+          # qml:SignInSheet.qml:131 (Column)
+          ui.Column
+            anchors.left = ri.right
+            anchors.leftMargin = 10
+            anchors.right = ra.left
+            anchors.rightMargin = 10
+            anchors.verticalCenter = parent.verticalCenter
+            # qml:SignInSheet.qml:137 (GLabel)
+            ui.GLabel
+              width = parent.width
+              text = r.label
+            # qml:SignInSheet.qml:138 (GLabel)
+            ui.GLabel
+              width = parent.width
+              text = r.name + ":"
+              font.pixelSize = Theme.small
+              color = Theme.fgSecondary
+          # qml:SignInSheet.qml:140 (PushButton)
+          ui.PushButton
+            id = ra
+            anchors.right = parent.right
+            anchors.rightMargin = 10
+            anchors.verticalCenter = parent.verticalCenter
+            visible = !r.added
+            primary = true
+            enabled = !si.waiting
+            text = "Sync"
+            tip = "Keep " + r.label + " (" + r.name + ":" +(folderField.text.trim() ? folderField.text.trim() : "") + ") in sync with a folder in ~/Canopy"
+            onClicked = si.addRemote(r)
+          # qml:SignInSheet.qml:152 (GLabel)
+          ui.GLabel
+            anchors.right = parent.right
+            anchors.rightMargin = 14
+            anchors.verticalCenter = parent.verticalCenter
+            visible = r.added
+            text = "Already syncing"
+            color = Theme.fgSecondary
+            font.pixelSize = Theme.small
+    # qml:SignInSheet.qml:163 (GField)
+    ui.GField
+      id = folderField
+      visible = (si.remotes.remotes or[]).length > 0
+      width = parent.width
+      placeholderText = "Only a folder of it (optional), e.g. Work or bucket/backup"
+      tip = "Sync just this folder of the cloud instead of all of it (needed for S3 and other services where the top level holds buckets)"
+    # qml:SignInSheet.qml:170 (Row)
+    ui.Row
+      spacing = 8
+      # qml:SignInSheet.qml:172 (PushButton)
+      ui.PushButton
+        primary = (si.remotes.remotes or[]).length == = 0
+        text = "Add a Cloud Drive…"
+        tip = si.win.status.hearth ? "Opens Settings › Accounts › Cloud Drives: pick the service (Dropbox, OneDrive, S3…) and sign in, once for all your apps" : "Opens grove's Connect to Server, where cloud drives are set up"
+        onClicked = si.addCloudDrive()
+      # qml:SignInSheet.qml:178 (GButton)
+      ui.GButton
+        flat = false
+        iconName = "view-refresh"
+        text = "Look Again"
+        tip = "List rclone's clouds again"
+        onClicked = si.loadRemotes()
+    # qml:SignInSheet.qml:180 (BusyDots)
+    ui.BusyDots
+      running = si.waiting or si.loadingRemotes
+      visible = si.waiting or si.loadingRemotes
+  # qml:SignInSheet.qml:184 (Column)
+  ui.Column
+    visible = si.google and si.useHearth
+    width = parent.width
+    spacing = 10
+    # qml:SignInSheet.qml:188 (GLabel)
+    ui.GLabel
+      width = parent.width
+      wrapMode = Text.Wrap
+      elide = Text.ElideNone
+      color = Theme.fgSecondary
+      text = "Google accounts come from Settings › Internet Accounts, where you set them up once for every app (mail, calendars, grove…). Pick one to sync:"
+    # qml:SignInSheet.qml:195 (Repeater)
+    ui.List
+      model = si.hearth.accounts or[]
+      delegate:
+        # qml:SignInSheet.qml:197 (Rectangle)
+        ui.Rect
+          mut modelData: Any = None
+          a: Any = modelData
+          width = parent.width
+          height = Math.round(52 * Theme.pt)
+          radius = Theme.radius
+          color = Theme.field
+          # qml:SignInSheet.qml:204 (Rectangle)
+          ui.Rect
+            id = av
+            x = 10
+            anchors.verticalCenter = parent.verticalCenter
+            width = 30
+            height = 30
+            radius = 15
+            color = Theme.accent
+            # qml:SignInSheet.qml:208 (GLabel)
+            ui.GLabel
+              anchors.centerIn = parent
+              text = (a.email or "?").charAt(0).toUpperCase()
+              color = "white"
+              font.bold = true
+          # qml:SignInSheet.qml:210 (Column)
+          ui.Column
+            anchors.left = av.right
+            anchors.leftMargin = 10
+            anchors.right = act.left
+            anchors.rightMargin = 10
+            anchors.verticalCenter = parent.verticalCenter
+            # qml:SignInSheet.qml:216 (GLabel)
+            ui.GLabel
+              width = parent.width
+              text = a.email
+            # qml:SignInSheet.qml:217 (GLabel)
+            ui.GLabel
+              width = parent.width
+              font.pixelSize = Theme.small
+              color = a.can_sync and !a.signed_out ? Theme.fgSecondary : Theme.danger
+              text = a.linked ? "Already syncing" : a.signed_out ? "Signed out: sign in again" : a.can_sync ? "Ready to sync" : "Needs permission to see and change all your Drive files"
+          # qml:SignInSheet.qml:224 (PushButton)
+          ui.PushButton
+            id = act
+            anchors.right = parent.right
+            anchors.rightMargin = 10
+            anchors.verticalCenter = parent.verticalCenter
+            visible = !a.linked
+            primary = a.can_sync and !a.signed_out
+            enabled = !si.waiting
+            text = a.can_sync and !a.signed_out ?(a.in_canopy ? "Use This" : "Sync") : "Sign In Again…"
+            tip = a.can_sync and !a.signed_out ? "Keep this account's Google Drive in sync with ~/Canopy/" + a.email : "Opens Google in your browser: allow “See, edit, create and delete all of your Google Drive files” (canopy syncs every file)"
+            onClicked = a.can_sync and !a.signed_out ? si.useAccount(a) : si.win.api("hearth_signin", { id : a.id }
+    # qml:SignInSheet.qml:239 (GLabel)
+    ui.GLabel
+      visible = (si.hearth.accounts or[]).length == = 0
+      width = parent.width
+      wrapMode = Text.Wrap
+      elide = Text.ElideNone
+      text = si.hearth.registered ? "No Google account in Internet Accounts yet." : "Google sign-in isn't set up in Internet Accounts yet: Settings walks you through it once (about five minutes)."
+    # qml:SignInSheet.qml:246 (Row)
+    ui.Row
+      spacing = 8
+      # qml:SignInSheet.qml:248 (GButton)
+      ui.GButton
+        flat = false
+        iconName = "list-add-user|list-add"
+        text = si.hearth.registered ? "Add a Google Account in Settings…" : "Set Up Google in Settings…"
+        tip = "Open Settings › Internet Accounts"
+        onClicked = si.win.api("hearth_open", { arg : si.hearth.registered ? "signin:google" : "setup:google" }
+      # qml:SignInSheet.qml:255 (GButton)
+      ui.GButton
+        flat = true
+        text = "Other Ways…"
+        tip = "Sign in with a Google Cloud client of canopy's own (not through Internet Accounts)"
+        onClicked = si.own = true
+    # qml:SignInSheet.qml:257 (BusyDots)
+    ui.BusyDots
+      running = si.waiting
+      visible = si.waiting
+  # qml:SignInSheet.qml:261 (Column)
+  ui.Column
+    visible = si.google and !si.useHearth and si.win.status.has_client != = true and !si.waiting
+    width = parent.width
+    spacing = 8
+    # qml:SignInSheet.qml:265 (GLabel)
+    ui.GLabel
+      width = parent.width
+      wrapMode = Text.Wrap
+      elide = Text.ElideNone
+      color = Theme.fgSecondary
+      text = "First, once: Google only lets apps it has reviewed use your whole Drive, so canopy uses a sign-in client of your own. In the Google Cloud console make a project, enable the Google Drive API, set up the consent screen (External, publish it), and create an OAuth client of type “Desktop app”. Then paste its ID and secret here."
+    # qml:SignInSheet.qml:272 (Row)
+    ui.Row
+      spacing = 8
+      # qml:SignInSheet.qml:274 (GButton)
+      ui.GButton
+        text = "Open Google Cloud Console"
+        flat = false
+        iconName = "internet-web-browser"
+        tip = "console.cloud.google.com"
+        onClicked = si.win.cn.openUrl("https://console.cloud.google.com/apis/credentials")
+      # qml:SignInSheet.qml:275 (GButton)
+      ui.GButton
+        text = "Step-by-Step Help"
+        flat = false
+        iconName = "help-contents"
+        tip = "Help › Setting up Google sign-in"
+        onClicked = si.win.act("help")
+    # qml:SignInSheet.qml:277 (GField)
+    ui.GField
+      width = parent.width
+      placeholderText = "Client ID (….apps.googleusercontent.com)"
+      tip = "Credentials › your Desktop app client › Client ID"
+      onTextChanged = si.cid = text
+    # qml:SignInSheet.qml:278 (GField)
+    ui.GField
+      width = parent.width
+      placeholderText = "Client secret (GOCSPX-…)"
+      echoMode = TextInput.Password
+      tip = "Shown next to the client ID"
+      onTextChanged = si.csecret = text
+  # qml:SignInSheet.qml:282 (GLabel)
+  ui.GLabel
+    visible = si.google and !si.useHearth and !si.waiting
+    width = parent.width
+    wrapMode = Text.Wrap
+    elide = Text.ElideNone
+    text = "Your browser opens Google's sign-in. Choose your account; when Google says it hasn't verified the app, click Advanced › Go to your app, and allow everything it asks for. Your files go to ~/Canopy/<your email>."
+  # qml:SignInSheet.qml:289 (Column)
+  ui.Column
+    visible = si.google and !si.useHearth and si.waiting
+    width = parent.width
+    spacing = 10
+    # qml:SignInSheet.qml:293 (Row)
+    ui.Row
+      spacing = 10
+      # qml:SignInSheet.qml:295 (BusyDots)
+      ui.BusyDots
+        running = si.waiting
+        anchors.verticalCenter = parent.verticalCenter
+      # qml:SignInSheet.qml:296 (GLabel)
+      ui.GLabel
+        text = "Waiting for you to finish in the browser…"
+    # qml:SignInSheet.qml:298 (Row)
+    ui.Row
+      spacing = 8
+      # qml:SignInSheet.qml:300 (GButton)
+      ui.GButton
+        text = "Open Again"
+        flat = false
+        tip = "Open the sign-in page in the browser again"
+        onClicked = si.win.cn.openUrl(si.url)
+      # qml:SignInSheet.qml:301 (GButton)
+      ui.GButton
+        text = "Copy Address"
+        flat = false
+        tip = "Copy the sign-in address (to open it on another computer)"
+        onClicked = { si.win.cn.copyText(si.url); si.win.toast.show("Sign-in address copied.") }
+      # qml:SignInSheet.qml:302 (GButton)
+      ui.GButton
+        text = "Paste the Answer…"
+        flat = false
+        tip = "Signed in on another computer? Paste the address its browser ended on"
+        onClicked = si.pasting = true
+    # qml:SignInSheet.qml:304 (GField)
+    ui.GField
+      id = paste
+      visible = si.pasting
+      width = parent.width
+      placeholderText = "http://127.0.0.1:…/?state=…&code=…"
+      tip = "The address the browser showed after signing in (the page itself doesn't load)"
+      onAccepted = si.win.api("login_paste", { login : si.login, text : text.trim() }
+      =>:
+  # qml:SignInSheet.qml:313 (GLabel)
+  ui.GLabel
+    visible = si.error != = ""
+    width = parent.width
+    text = si.error
+    color = Theme.danger
+    wrapMode = Text.Wrap
+    elide = Text.ElideNone
+  buttons = [PushButton { text : "Cancel"; onClicked : si.close() }
+  # qml:SignInSheet.qml:317 (PushButton)
+  ui.PushButton
+    visible = si.google and !si.useHearth and !si.waiting
+    primary = true
+    text = "Sign In with Google…"
+    enabled = si.hasClient
+    tip = si.hasClient ? "Open Google's sign-in in your browser" : "Paste your client ID and secret first"
+    onClicked = si.begin()

@@ -1,0 +1,10 @@
+[package]
+name = "canopy_ben"
+version = "0.1.0"
+entry = "src/main.ben"
+
+[build]
+backend = "cpp26"
+compiler = "g++"
+
+[dependencies]

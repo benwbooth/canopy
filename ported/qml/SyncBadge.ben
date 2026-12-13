@@ -1,0 +1,48 @@
+## Auto-ported from SyncBadge.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml:SyncBadge.qml:7 (Item)
+ui.Box
+  id = b
+  mut sync: String = ""
+  mut size: i64 = 16
+  mut tip: String = ""
+  width = size
+  height = size
+  kind: String = ({ "synced" : "ok", "S" : "ok", "idle" : "ok", "syncing" : "busy", "P" : "busy", "pending" : "busy", "starting" : "busy", "connecting" : "busy", "paused" : "paused", "offline" : "offline", "error" : "error", "E" : "error", "signed_out" : "error", "C" : "conflict", "I" : "ignored", "partial" : "partial", "cloud" : "cloud", "empty" : "cloud" }
+  visible = kind != = ""
+  # qml:SyncBadge.qml:28 (Rectangle)
+  ui.Rect
+    anchors.fill = parent
+    radius = width / 2
+    color = b.kind == = "ok" ? Theme.good : b.kind == = "busy" ? Theme.accent : b.kind == = "error" or b.kind == = "conflict" ? Theme.danger : b.kind == = "partial" ? Qt.rgba(Theme.good.r, Theme.good.g, Theme.good.b, 0.55) : b.kind == = "cloud" ?
+    transparent = Theme.fgTertiary
+    border.width = b.kind == = "cloud" ? 1.2 : 0
+    border.color = Theme.fgSecondary
+  # qml:SyncBadge.qml:36 (GLabel)
+  ui.GLabel
+    id = mark
+    x = (parent.width - width) / 2
+    y = (parent.height - height) / 2
+    text = ({ "ok" : "✓", "busy" : "↻", "paused" : "‖", "offline" : "–", "error" : "!", "conflict" : "!", "ignored" : "–", "partial" : "✓", "cloud" : "☁" }
+    color = b.kind == = "cloud" ? Theme.fgSecondary : "white"
+    font.pixelSize = Math.round(b.size * 0.62)
+    font.bold = true RotationAnimation on
+    rotation:
+      running = b.kind == = "busy" and !Theme.reduceMotion
+      loops = Animation.Infinite
+      from = 0
+      to = 360
+      duration = 1600
+    onTextChanged = rotation = 0
+  # qml:SyncBadge.qml:51 (MouseArea)
+  ui.MouseArea
+    id = ma
+    anchors.fill = parent
+    hoverEnabled = b.tip != = ""
+    acceptedButtons = Qt.NoButton
+  # qml:SyncBadge.qml:52 (GTip)
+  ui.GTip
+    visible = ma.containsMouse and b.tip != = ""
+    text = b.tip

@@ -1,0 +1,116 @@
+## Direct 1-to-1 port of canopy/core/src/api.rs (AF_UNIX canopy.sock JSON-line IPC).
+import ffi
+import fs
+import json
+import net
+import process
+import string
+import core_paths
+import core_json_util
+
+def ipc_libc sym:String -> i64
+  unsafe
+    h = ffi.dlopen ""
+    ffi.dlsym h sym
+
+def ipc_sext v:i64 -> i64
+  u = v & 4294967295
+  if u >= 2147483648
+    return u - 4294967296
+  u
+
+def ipc_unix_listen sock_path:String -> i64
+  _ = fs.mkdir_p (fs.parent_dir sock_path)
+  _ = fs.remove_file sock_path
+  unsafe
+    fn_socket = ipc_libc "socket"
+    fn_bind = ipc_libc "bind"
+    fn_listen = ipc_libc "listen"
+    fn_close = ipc_libc "close"
+    fd = ipc_sext (ffi.call3 fn_socket 1 524289 0)
+    if fd < 0
+      return -1
+    addr = ffi.alloc 110
+    ffi.memset addr 0 110
+    ffi.write_u8 addr 0 1
+    ffi.write_u8 addr 1 0
+    mut plen = sock_path.length
+    if plen > 107
+      plen = 107
+    mut i: i64 = 0
+    while i < plen
+      ffi.write_u8 addr (2 + i) (str_byte_at sock_path i)
+      i += 1
+    br = ipc_sext (ffi.call3 fn_bind fd addr 110)
+    ffi.free addr
+    if br != 0
+      _ = ffi.call1 fn_close fd
+      return -1
+    lr = ipc_sext (ffi.call2 fn_listen fd 32)
+    if lr != 0
+      _ = ffi.call1 fn_close fd
+      return -1
+    fd
+
+def ipc_read_line fd:i64 -> String
+  mut out = ""
+  unsafe
+    fn_read = ipc_libc "read"
+    buf = ffi.alloc 1
+    while out.length < 65536
+      n = ipc_sext (ffi.call3 fn_read fd buf 1)
+      if n <= 0
+        break
+      b = ffi.read_u8 buf 0
+      if b == 10
+        break
+      out += str_from_byte b
+    ffi.free buf
+  out
+
+def ipc_connect -> i64
+  net.unix_connect core_paths.canopy_socket_path 2500
+
+def ipc_start_daemon -> bool
+  mut d_bin = "/home/ben/src/canopy-ben/out/canopyd"
+  if not (fs_exists d_bin)
+    if not ((process.which "canopyd").is_empty)
+      d_bin = process.which "canopyd"
+    else
+      return false
+  _ = fs.mkdir_p core_paths.canopy_runtime_dir
+  _ = proc_exec "/bin/sh" ["-c", "nohup '$1' >/dev/null 2>&1 </dev/null &", "sh", d_bin]
+  mut i: i64 = 0
+  unsafe
+    h = ffi.dlopen ""
+    fn_usleep = ffi.dlsym h "usleep"
+    while i < 25
+      if fn_usleep != 0
+        _ = ffi.call1 fn_usleep 60000
+      fd = ipc_connect
+      if fd >= 0
+        net.unix_close fd
+        return true
+      i += 1
+  false
+
+def ipc_call cmd:String args_json:String -> String
+  mut fd = ipc_connect
+  if fd < 0
+    _ = ipc_start_daemon
+    fd = ipc_connect
+  if fd < 0
+    return ""
+  mut payload = args_json.trim
+  if payload.is_empty or payload == "{}"
+    payload = "{\"req\":1,\"cmd\":${json.quote cmd}}"
+  elif payload.starts_with "{"
+    inner = payload[1:payload.length - 1].trim
+    if inner.is_empty
+      payload = "{\"req\":1,\"cmd\":${json.quote cmd}}"
+    else
+      payload = "{\"req\":1,\"cmd\":${json.quote cmd},${inner}}"
+  _ = net.unix_write fd "${payload}\n"
+  resp = ipc_read_line fd
+  net.unix_close fd
+  resp

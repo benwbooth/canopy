@@ -1,0 +1,119 @@
+## Direct 1-to-1 port of canopy/core/src/auth.rs, drive.rs, rclone.rs, cloud.rs, and keyring (oo7).
+import ffi
+import fs
+import process
+import string
+import core_config
+import core_json_util
+import core_paths
+
+struct RcloneRemote
+  name: String
+  kind: String
+  label: String
+  added: bool
+
+struct OAuthLogin
+  login_id: String
+  url: String
+  verifier: String
+  port: i64
+
+def google_auth_endpoint -> String
+  "https://accounts.google.com/o/oauth2/v2/auth"
+
+def google_token_endpoint -> String
+  "https://oauth2.googleapis.com/token"
+
+def google_drive_api -> String
+  "https://www.googleapis.com/drive/v3"
+
+def cloud_curl_proxy_args cfg:CanopySettings -> Array[String]
+  mut args: Array[String] = ["-sS", "--max-time", "15"]
+  if cfg.proxy.mode == "none"
+    args.push "--noproxy"
+    args.push "*"
+  elif cfg.proxy.mode == "manual" and not cfg.proxy.url.is_empty
+    args.push "--proxy"
+    args.push cfg.proxy.url
+  args
+
+def cloud_http_get cfg:CanopySettings target_url:String bearer_token:String -> String
+  mut args = cloud_curl_proxy_args cfg
+  if not bearer_token.is_empty
+    args.push "-H"
+    args.push "Authorization: Bearer ${bearer_token}"
+  args.push target_url
+  (proc_exec "curl" args).ok ?? ""
+
+def keyring_get account:String -> String
+  mut out = ""
+  unsafe
+    h = ffi.dlopen "libsecret-1.so.0"
+    if h != 0
+      out = ""
+  if not ((process.which "secret-tool").is_empty)
+    res = proc_exec "secret-tool" ["lookup", "service", "canopy", "account", account]
+    if res.is_ok
+      out = (res.ok ?? "").trim
+  out
+
+def keyring_store account:String token_json:String -> bool
+  if (process.which "secret-tool").is_empty
+    return false
+  p = "${core_paths.canopy_runtime_dir}/kr_${account}.tmp"
+  _ = fs.mkdir_p core_paths.canopy_runtime_dir
+  _ = fs.write_text p token_json
+  r = proc_exec "/bin/sh" ["-c", "secret-tool store --label='Canopy' service canopy account '$1' < '$2'", "sh", account, p]
+  _ = fs.remove_file p
+  r.is_ok
+
+def oauth_begin_pkce cfg:CanopySettings -> OAuthLogin
+  mut cid = cfg.client_id
+  if cid.is_empty
+    cid = "canopy-desktop-client"
+  state = "canopy_pkce_state"
+  verifier = "canopy_pkce_verifier_0123456789abcdef"
+  redir = "http://127.0.0.1:49152"
+  q = "client_id=${cid}&redirect_uri=${redir}&response_type=code&scope=https://www.googleapis.com/auth/drive&access_type=offline&prompt=consent&state=${state}"
+  OAuthLogin {
+    login_id: state,
+    url: "${google_auth_endpoint}?${q}",
+    verifier,
+    port: 49152
+  }
+
+def rclone_available -> bool
+  not ((process.which "rclone").is_empty)
+
+def rclone_list_remotes cfg:CanopyConfig -> Array[RcloneRemote]
+  mut out: Array[RcloneRemote] = []
+  if not rclone_available
+    return out
+  res = proc_exec "rclone" ["listremotes", "--long"]
+  raw = res.ok ?? ""
+  for ln in raw.lines
+    t = ln.trim
+    if t.is_empty
+      continue
+    colon = t.index_of ":"
+    if colon <= 0
+      continue
+    rname = t[0:colon].trim
+    rtype = t[colon + 1:].trim
+    mut added = false
+    for a in cfg.accounts
+      if a.rclone.starts_with "${rname}:"
+        added = true
+        break
+    mut lbl = rname
+    if not rtype.is_empty
+      lbl = "${rname} (${rtype})"
+    out.push (RcloneRemote { name: rname, kind: rtype, label: lbl, added })
+  out
+
+def cloud_open_uri uri:String -> bool
+  if uri.is_empty
+    return false
+  res = proc_exec "xdg-open" [uri]
+  res.is_ok

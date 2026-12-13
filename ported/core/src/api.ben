@@ -1,0 +1,122 @@
+## Auto-ported from api.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+## canopyd's unix socket ($XDG_RUNTIME_DIR/canopy/canopy.sock): one JSON
+## object per line each way.
+## 
+## → {"req": 1, "cmd": "status"}
+## ← {"req": 1, "ok": true, "result": {...}}
+## ← {"req": 1, "ok": false, "error": "plain words"}
+## 
+## (Older clients put the request number in "id"; canopyd answers those
+## too, echoing it in "id". New clients must use "req": "id" is also an
+## argument of several commands.)
+## → {"id": 2, "cmd": "subscribe"}     then events keep coming:
+## ← {"event": "status", ...}          (engine::Event and "changed")
+## 
+## Commands (arguments are fields next to "cmd"); see daemon.rs `handle`:
+## status, file_status {path}, folder_status {dir}, pause/resume
+## {account?}, sync_now, activity {before, limit}, issues, retry {id?},
+## dismiss {id?}, resolve {account, root, path, choice}, login_begin,
+## login_wait {login}, login_paste {login, text}, account_remove
+## {account}, settings, set_settings {settings}, set_account {account,
+## ...}, browse {account, section, folder?}, search {text}, select
+## {account, root, path, synced}, add_folder {account, local, parent?,
+## mode}, remove_root {account, root}, link {path}, share_info {path},
+## share {path, ...}, star {path, on}, create {account, parent, name,
+## kind}, move_base {account, to}, confirm {account, root, what}, quit.
+# use crate::paths
+# use anyhow::{anyhow,bail,Context,Result}
+# use serde_json::{json,Value}
+# use std::io::{BufRead,BufReader,Write}
+# use std::os::unix::net::UnixStream
+# use std::time::Duration
+## A connection to canopyd.
+# rs:api.rs:34
+struct Client
+  w: UnixStream
+  r: BufReader[UnixStream]
+  next: i64
+
+def Client_default -> Client
+  Client
+    next: 0
+
+# --- impl Client (rs:api.rs:40) ---
+# rs:api.rs:41
+def Client_connect -> Result[Client]
+  mut s = (UnixStream_connect paths_socket_path).context "canopy isn't running (no canopyd)"?
+  s.set_read_timeout (Some (rs_compat.Duration_from_secs 600))?
+  Ok (Client { r: (BufReader_new s.try_clone?), w: s, next: 1 })
+
+# rs:api.rs:48
+def Client_connect_or_start -> Result[Client]
+  _if0 = Client_connect
+  if _if0.is_some
+    mut c = _if0.unwrap
+    return Ok c
+  start_daemon?
+  for _ in 0..50
+    sleep (rs_compat.Duration_from_millis 100)
+    _if1 = Client_connect
+    if _if1.is_some
+      mut c = _if1.unwrap
+      return Ok c
+  bail_macro "canopyd didn't start"
+
+# rs:api.rs:64
+def Client_call inout self:Client cmd:String args:Value -> Result[Value]
+  mut id = self.next
+  self.next += 1
+  mut req = rs_compat.if_else args.is_object args (json_macro 0)
+  req["req"] = json_macro id
+  req["cmd"] = json_macro cmd
+  self.w += "$req" + "\n"?
+  self.w.flush?
+  mut line = ""
+  while true
+    line.clear
+    if self.r.read_line line? == 0
+      bail_macro "canopyd closed the connection"
+    mut v = serde_json_from_str line?
+    if (v.get "req").and_then (fn (x) = x.as_u64) != Some id
+      continue
+    if (v.get "ok").and_then (fn (x) = x.as_bool) == Some true
+      return Ok ((v.get "result") ?? Value.Null)
+    return Err (anyhow_macro "{}" (((v.get "error").and_then (fn (x) = x)) ?? "canopyd failed"))
+
+# rs:api.rs:93
+def Client_subscribe inout self:Client f_in:Any -> Result[i64]
+  mut f = f_in
+  self.call "subscribe" (json_macro 0)?
+  self.w.set_read_timeout None?
+  mut line = ""
+  while true
+    line.clear
+    if self.r.read_line line? == 0
+      return Ok 
+    _if2 = serde_json_from_str line
+    if _if2.is_some
+      mut v = _if2.unwrap
+      if (v.get "event").is_some and not (f v)
+        return Ok 
+
+## One call on a fresh connection.
+# rs:api.rs:112
+def call cmd:String args:Value -> Result[Value]
+  Client_connect?.call cmd args
+
+## Start canopyd in the background: the systemd user unit when there is
+## one, else the binary next to ours.
+# rs:api.rs:118
+def start_daemon -> Result[i64]
+  if crate_desktop_start_unit "canopyd.service"
+    return Ok 
+  mut exe = ((current_exe.ok.and_then (fn (e) = e.parent |> map (fn (d) = d.join "canopyd"))) |> filter (fn (p) = p.exists)).unwrap_or_else (fn () = "canopyd")
+  (((((rs_compat.default_new exe).stdin null).stdout null).stderr null).process_group 0).spawn.context "can't start canopyd"?
+  Ok 
+

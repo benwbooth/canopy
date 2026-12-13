@@ -1,0 +1,95 @@
+## Direct 1-to-1 port of canopy/core/src/paths.rs
+import env
+import fs
+import ffi
+
+def env_nonempty key:String -> String
+  (env.get key) ?? ""
+
+def canopy_home -> String
+  h = env_nonempty "HOME"
+  if not h.is_empty
+    return h
+  "/home/ben"
+
+def canopy_config_home -> String
+  x = env_nonempty "XDG_CONFIG_HOME"
+  if not x.is_empty
+    return x
+  "${canopy_home}/.config"
+
+def canopy_config_dir -> String
+  c = env_nonempty "CANOPY_CONFIG_DIR"
+  if not c.is_empty
+    return c
+  "${canopy_config_home}/canopy"
+
+def canopy_data_dir -> String
+  d = env_nonempty "CANOPY_DATA_DIR"
+  if not d.is_empty
+    return d
+  x = env_nonempty "XDG_DATA_HOME"
+  if not x.is_empty
+    return "${x}/canopy"
+  "${canopy_home}/.local/share/canopy"
+
+def canopy_uid -> i64
+  unsafe
+    h = ffi.dlopen ""
+    fn_getuid = ffi.dlsym h "getuid"
+    ffi.call0 fn_getuid
+
+def canopy_runtime_dir -> String
+  r = env_nonempty "CANOPY_RUNTIME_DIR"
+  if not r.is_empty
+    return r
+  x = env_nonempty "XDG_RUNTIME_DIR"
+  if not x.is_empty
+    return "${x}/canopy-ben"
+  "/tmp/canopy-ben-${canopy_uid}"
+
+def canopy_socket_path -> String
+  "${canopy_runtime_dir}/canopy.sock"
+
+def canopy_accounts_path -> String
+  "${canopy_config_dir}/accounts.json"
+
+def canopy_settings_path -> String
+  "${canopy_config_dir}/settings.json"
+
+def canopy_hearth_settings_path -> String
+  "${canopy_config_home}/hearth/settings.json"
+
+def canopy_account_dir account:String -> String
+  "${canopy_data_dir}/accounts/${account}"
+
+def canopy_account_db_path account:String -> String
+  "${canopy_account_dir account}/state.db"
+
+def canopy_default_base -> String
+  "${canopy_home}/Canopy"
+
+def canopy_hostname -> String
+  raw = ((fs.read_text "/etc/hostname") ?? "").trim
+  if not raw.is_empty
+    return raw
+  "this computer"
+
+## True when config/data dirs are overridden or HOME is not the live user's /home/ben
+def canopy_can_persist_live -> bool
+  if not ((env_nonempty "CANOPY_CONFIG_DIR").is_empty)
+    return true
+  if not ((env_nonempty "CANOPY_DATA_DIR").is_empty)
+    return true
+  if not ((env_nonempty "CANOPY_SAVE_LIVE").is_empty)
+    return true
+  canopy_home != "/home/ben"
+
+def canopy_shadow_dir -> String
+  "${canopy_runtime_dir}/state"
+
+def canopy_shadow_accounts_path -> String
+  "${canopy_shadow_dir}/accounts.json"
+
+def canopy_shadow_settings_path -> String
+  "${canopy_shadow_dir}/settings.json"

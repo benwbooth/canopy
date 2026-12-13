@@ -1,0 +1,24 @@
+## Pure-BenLang `canopyd` background sync daemon entrypoint.
+import env
+import string
+import core_daemon
+
+def main_daemon args:Array[String] -> i64
+  for a in args
+    if a == "--version"
+      print "canopyd 0.1.0"
+      return 0
+    if a == "--help" or a == "-h"
+      print "canopyd: keeps Google Drive and your folders in sync.\n\nUsually started by canopy. Talk to it with `canopy status`, `canopy pause`..."
+      return 0
+  core_daemon.canopy_daemon_run
+
+def run_daemon raw_args:Array[String] -> i64
+  mut args: Array[String] = []
+  mut ai: i64 = 1
+  while ai < raw_args.length
+    args.push raw_args[ai]
+    ai += 1
+  main_daemon args
+
+exit (run_daemon cli_args)

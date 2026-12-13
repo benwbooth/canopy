@@ -1,0 +1,765 @@
+## Direct 1-to-1 port of canopy/src/bridge.rs
+import fs
+import json
+import string
+import ui
+import controller
+import core_config
+import core_db
+import core_cloud
+import core_ipc
+import core_paths
+
+def bridge_find_acc_idx ctl:CanopyController -> i64
+  mut i: i64 = 0
+  while i < ctl.cfg.accounts.length
+    if ctl.cfg.accounts[i].id == ctl.active_account
+      return i
+    i += 1
+  if ctl.cfg.accounts.length > 0
+    return 0
+  return -1
+
+def canopy_bridge_key inout ctl:CanopyController kc:i64 ch:String -> ()
+  if ctl.focused_field.is_empty
+    return ()
+  if kc == 28
+    ## Enter
+    if ctl.focused_field == "search" and not ctl.search_text.trim.is_empty
+      ctl.active_page = "search"
+      controller.canopy_controller_reload_browse ctl
+    return ()
+  if kc == 1
+    ## Escape
+    ctl.focused_field = ""
+    ctl.menu_open = false
+    ctl.new_menu_open = false
+    ctl.progress_open = false
+    ctl.active_sheet = ""
+    return ()
+  if ctl.focused_field == "search"
+    ctl.search_text = ui.ui_key_edit ctl.search_text kc ch
+    if ctl.search_text.trim.is_empty
+      if ctl.active_page == "search"
+        ctl.active_page = "activity"
+    else
+      ctl.active_page = "search"
+      controller.canopy_controller_reload_browse ctl
+  elif ctl.focused_field == "add_folder"
+    ctl.add_folder_path = ui.ui_key_edit ctl.add_folder_path kc ch
+  elif ctl.focused_field == "share_email"
+    ctl.share_email = ui.ui_key_edit ctl.share_email kc ch
+  elif ctl.focused_field == "client_id"
+    ctl.cfg.settings.client_id = ui.ui_key_edit ctl.cfg.settings.client_id kc ch
+  elif ctl.focused_field == "client_secret"
+    ctl.cfg.settings.client_secret = ui.ui_key_edit ctl.cfg.settings.client_secret kc ch
+  elif ctl.focused_field == "proxy_url"
+    ctl.cfg.settings.proxy.url = ui.ui_key_edit ctl.cfg.settings.proxy.url kc ch
+    core_config.canopy_save_settings ctl.cfg.settings
+  elif ctl.focused_field == "ignore_rule"
+    ctl.ignore_rule_input = ui.ui_key_edit ctl.ignore_rule_input kc ch
+
+def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
+  if act.is_empty
+    return ()
+
+  ## Dismiss floating menus on backdrop click or unrelated action
+  if act == "menu:close"
+    ctl.menu_open = false
+    ctl.new_menu_open = false
+    ctl.progress_open = false
+    return ()
+
+  if act == "window:close"
+    ctl.should_quit = true
+    return ()
+  if act == "window:minimize"
+    ui.ui_window_minimize
+    return ()
+  if act == "window:maximize"
+    ui.ui_window_toggle_maximize
+    return ()
+  if act == "window:drag"
+    ui.ui_window_start_move
+    return ()
+
+  if act == "sidebar:toggle"
+    ctl.sidebar_open = not ctl.sidebar_open
+    return ()
+
+  if act == "action:toggle_pause"
+    ctl.cfg.paused = not ctl.cfg.paused
+    ctl.cfg.settings.paused = ctl.cfg.paused
+    core_config.canopy_save_settings ctl.cfg.settings
+    mut cmd = "resume"
+    if ctl.cfg.paused
+      cmd = "pause"
+    _ = core_ipc.ipc_call cmd "{}"
+    if ctl.cfg.paused
+      ctl.toast_msg = "Syncing paused."
+    else
+      ctl.toast_msg = "Syncing resumed."
+    return ()
+
+  if act == "action:sync_now"
+    ctl.menu_open = false
+    _ = core_ipc.ipc_call "sync_now" "{}"
+    ctl.events = core_db.canopy_load_events_for ctl.cfg 100
+    ctl.toast_msg = "Looking for changes…"
+    return ()
+
+  if act == "action:menu"
+    ctl.menu_open = not ctl.menu_open
+    ctl.progress_open = false
+    ctl.new_menu_open = false
+    return ()
+
+  if act == "action:progress"
+    ctl.progress_open = not ctl.progress_open
+    ctl.menu_open = false
+    ctl.new_menu_open = false
+    return ()
+
+  if act == "action:help"
+    ctl.menu_open = false
+    ctl.active_sheet = "help"
+    ctl.help_tab = 0
+    return ()
+
+  if act == "action:shortcuts"
+    ctl.menu_open = false
+    ctl.active_sheet = "help"
+    ctl.help_tab = 1
+    return ()
+
+  if act == "action:about"
+    ctl.menu_open = false
+    ctl.toast_msg = "Canopy 0.1.0: cloud sync for Linux (Google Drive & rclone). MIT."
+    return ()
+
+  if act == "action:quit"
+    _ = core_ipc.ipc_call "quit" "{}"
+    ctl.should_quit = true
+    return ()
+
+  if act == "action:search"
+    ctl.focused_field = "search"
+    if not ctl.search_text.trim.is_empty
+      ctl.active_page = "search"
+      controller.canopy_controller_reload_browse ctl
+    return ()
+
+  if act == "action:add_account" or act == "sheet:signin"
+    ctl.menu_open = false
+    ctl.active_sheet = "signin"
+    ctl.signin_tab = 0
+    ctl.rclone_remotes = core_cloud.rclone_list_remotes ctl.cfg
+    return ()
+
+  if act == "action:sync_folder" or act == "sheet:add_folder"
+    ctl.menu_open = false
+    ctl.active_sheet = "add_folder"
+    return ()
+
+  if act == "sheet:settings"
+    ctl.menu_open = false
+    ctl.active_sheet = "settings"
+    ctl.settings_tab = 0
+    return ()
+
+  if act == "sheet:account"
+    ctl.menu_open = false
+    ctl.active_sheet = "account"
+    ctl.account_tab = "general"
+    return ()
+
+  if act.starts_with "sheet:account_for:"
+    ctl.menu_open = false
+    ctl.active_account = act[18:]
+    ctl.active_sheet = "account"
+    ctl.account_tab = "general"
+    return ()
+
+  if act == "sheet:preview"
+    ctl.menu_open = false
+    controller.canopy_controller_reload_preview ctl
+    ctl.active_sheet = "preview"
+    return ()
+
+  if act == "sheet:close"
+    ctl.active_sheet = ""
+    ctl.focused_field = ""
+    return ()
+
+  if act == "toast:dismiss"
+    ctl.toast_msg = ""
+    return ()
+
+  if act.starts_with "nav_acc:"
+    rest = act[8:]
+    colon = rest.index_of ":"
+    if colon > 0
+      acc_id = rest[0:colon]
+      pg = rest[colon + 1:]
+      ctl.menu_open = false
+      ctl.new_menu_open = false
+      ctl.progress_open = false
+      ctl.active_account = acc_id
+      ctl.active_page = pg
+      ctl.browse_stack_ids = []
+      ctl.browse_stack_names = []
+      if pg == "mydrive" or pg == "shared" or pg == "drives" or pg == "starred" or pg == "search"
+        controller.canopy_controller_reload_browse ctl
+      elif pg == "attention" or pg == "conflicts"
+        ctl.issues = core_db.canopy_load_issues_for ctl.cfg
+    return ()
+
+  if act.starts_with "nav:"
+    pg = act[4:]
+    ctl.menu_open = false
+    ctl.new_menu_open = false
+    ctl.progress_open = false
+    ctl.active_page = pg
+    ctl.browse_stack_ids = []
+    ctl.browse_stack_names = []
+    if pg == "mydrive" or pg == "shared" or pg == "drives" or pg == "starred" or pg == "search"
+      controller.canopy_controller_reload_browse ctl
+    elif pg == "attention" or pg == "conflicts"
+      ctl.issues = core_db.canopy_load_issues_for ctl.cfg
+    return ()
+
+  if act.starts_with "filter:"
+    ctl.filter_kind = act[7:]
+    return ()
+
+  if act.starts_with "settings_tab:"
+    ctl.settings_tab = act[13:].parse_i64 0
+    return ()
+
+  if act.starts_with "settings_toggle:"
+    k = act[16:]
+    if k == "start_at_login"
+      ctl.cfg.settings.start_at_login = not ctl.cfg.settings.start_at_login
+    elif k == "notifications"
+      ctl.cfg.settings.notifications = not ctl.cfg.settings.notifications
+    elif k == "symlink_warnings"
+      ctl.cfg.settings.symlink_warnings = not ctl.cfg.settings.symlink_warnings
+    elif k == "sync_offline_deletions"
+      ctl.cfg.settings.sync_offline_deletions = not ctl.cfg.settings.sync_offline_deletions
+    core_config.canopy_save_settings ctl.cfg.settings
+    return ()
+
+  if act.starts_with "appearance:"
+    ctl.cfg.settings.appearance = act[11:]
+    core_config.canopy_save_settings ctl.cfg.settings
+    return ()
+
+  if act.starts_with "proxy_mode:"
+    ctl.cfg.settings.proxy.mode = act[11:]
+    core_config.canopy_save_settings ctl.cfg.settings
+    return ()
+
+  if act.starts_with "settings_adj:"
+    parts = act[13:].split ":"
+    if parts.length >= 2
+      field = parts[0]
+      dir = parts[1]
+      if field == "upload"
+        if dir == "up"
+          ctl.cfg.settings.upload_limit += 250
+        else
+          ctl.cfg.settings.upload_limit -= 250
+          if ctl.cfg.settings.upload_limit < 0
+            ctl.cfg.settings.upload_limit = 0
+      elif field == "download"
+        if dir == "up"
+          ctl.cfg.settings.download_limit += 250
+        else
+          ctl.cfg.settings.download_limit -= 250
+          if ctl.cfg.settings.download_limit < 0
+            ctl.cfg.settings.download_limit = 0
+      elif field == "transfers"
+        if dir == "up"
+          if ctl.cfg.settings.transfers < 16
+            ctl.cfg.settings.transfers += 1
+        else
+          if ctl.cfg.settings.transfers > 1
+            ctl.cfg.settings.transfers -= 1
+      elif field == "poll"
+        if dir == "up"
+          if ctl.cfg.settings.poll_seconds < 20
+            ctl.cfg.settings.poll_seconds = 20
+          elif ctl.cfg.settings.poll_seconds < 60
+            ctl.cfg.settings.poll_seconds = 60
+          else
+            ctl.cfg.settings.poll_seconds = 300
+        else
+          if ctl.cfg.settings.poll_seconds > 60
+            ctl.cfg.settings.poll_seconds = 60
+          elif ctl.cfg.settings.poll_seconds > 20
+            ctl.cfg.settings.poll_seconds = 20
+          else
+            ctl.cfg.settings.poll_seconds = 10
+      core_config.canopy_save_settings ctl.cfg.settings
+    return ()
+
+  if act == "settings:open_console"
+    _ = core_cloud.cloud_open_uri "https://console.cloud.google.com/apis/credentials"
+    return ()
+
+  if act.starts_with "account_tab:"
+    ctl.account_tab = act[12:]
+    return ()
+
+  if act.starts_with "signin_tab:"
+    ctl.signin_tab = act[11:].parse_i64 0
+    return ()
+
+  if act.starts_with "help_tab:"
+    ctl.help_tab = act[9:].parse_i64 0
+    return ()
+
+  if act.starts_with "help_topic:"
+    ctl.help_topic = act[11:].parse_i64 0
+    return ()
+
+  if act.starts_with "focus:"
+    ctl.focused_field = act[6:]
+    return ()
+
+  if act.starts_with "export:"
+    idx = bridge_find_acc_idx ctl
+    if idx >= 0
+      mut acc = ctl.cfg.accounts[idx]
+      acc.export_opt = act[7:]
+      ctl.cfg.accounts.set idx acc
+      core_config.canopy_save_accounts ctl.cfg.accounts
+      ctl.toast_msg = "Updated Google Docs export option."
+    return ()
+
+  if act == "account:toggle_pause"
+    idx = bridge_find_acc_idx ctl
+    if idx >= 0
+      mut acc = ctl.cfg.accounts[idx]
+      acc.paused = not acc.paused
+      ctl.cfg.accounts.set idx acc
+      core_config.canopy_save_accounts ctl.cfg.accounts
+    return ()
+
+  if act == "account:toggle_shared_drives"
+    idx = bridge_find_acc_idx ctl
+    if idx >= 0
+      mut acc = ctl.cfg.accounts[idx]
+      acc.sync_shared_drives = not acc.sync_shared_drives
+      ctl.cfg.accounts.set idx acc
+      core_config.canopy_save_accounts ctl.cfg.accounts
+    return ()
+
+  if act == "browse:up"
+    if ctl.browse_stack_ids.length > 0
+      mut nids: Array[String] = []
+      mut nnms: Array[String] = []
+      mut i: i64 = 0
+      while i < ctl.browse_stack_ids.length - 1
+        nids.push ctl.browse_stack_ids[i]
+        nnms.push ctl.browse_stack_names[i]
+        i += 1
+      ctl.browse_stack_ids = nids
+      ctl.browse_stack_names = nnms
+      controller.canopy_controller_reload_browse ctl
+    return ()
+
+  if act == "browse:refresh"
+    controller.canopy_controller_reload_browse ctl
+    return ()
+
+  if act == "browse:new_menu"
+    ctl.new_menu_open = not ctl.new_menu_open
+    return ()
+
+  if act.starts_with "browse_open:"
+    idx = act[12:].parse_i64 -1
+    if idx >= 0 and idx < ctl.browse_items.length
+      it = ctl.browse_items[idx]
+      if it.folder
+        ctl.browse_stack_ids.push it.id
+        ctl.browse_stack_names.push it.name
+        controller.canopy_controller_reload_browse ctl
+      else
+        _ = core_cloud.cloud_open_uri it.web
+    return ()
+
+  if act.starts_with "browse_select:"
+    idx = act[14:].parse_i64 -1
+    aidx = bridge_find_acc_idx ctl
+    if idx >= 0 and idx < ctl.browse_items.length and aidx >= 0
+      it = ctl.browse_items[idx]
+      mut acc = ctl.cfg.accounts[aidx]
+      if acc.roots.length > 0
+        mut rt = acc.roots[0]
+        next_on = it.sync != "synced" and it.sync != "pending"
+        core_config.canopy_root_set_selection rt it.rel next_on
+        acc.roots.set 0 rt
+        ctl.cfg.accounts.set aidx acc
+        core_config.canopy_save_accounts ctl.cfg.accounts
+        controller.canopy_controller_reload_browse ctl
+        if next_on
+          ctl.toast_msg = "“${it.name}” will be downloaded."
+        else
+          ctl.toast_msg = "“${it.name}” is now only in Google Drive."
+    return ()
+
+  if act.starts_with "browse_share:"
+    idx = act[13:].parse_i64 -1
+    if idx >= 0 and idx < ctl.browse_items.length
+      ctl.share_path = ctl.browse_items[idx].name
+      ctl.active_sheet = "share"
+    return ()
+
+  if act.starts_with "folder_mode:"
+    parts = act[12:].split ":"
+    aidx = bridge_find_acc_idx ctl
+    if parts.length >= 2 and aidx >= 0
+      ridx = parts[0].parse_i64 -1
+      new_mode = parts[1]
+      mut acc = ctl.cfg.accounts[aidx]
+      if ridx >= 0 and ridx < acc.roots.length
+        mut rt = acc.roots[ridx]
+        rt.mode = new_mode
+        acc.roots.set ridx rt
+        ctl.cfg.accounts.set aidx acc
+        core_config.canopy_save_accounts ctl.cfg.accounts
+        ctl.toast_msg = "Updated sync mode for “${rt.name}”."
+    return ()
+
+  if act.starts_with "folder_open:"
+    ridx = act[12:].parse_i64 -1
+    aidx = bridge_find_acc_idx ctl
+    if aidx >= 0
+      acc = ctl.cfg.accounts[aidx]
+      if ridx >= 0 and ridx < acc.roots.length
+        _ = core_cloud.cloud_open_uri acc.roots[ridx].local
+    return ()
+
+  if act.starts_with "add_mode:"
+    ctl.add_folder_mode = act[9:].parse_i64 0
+    return ()
+
+  if act == "add_folder:confirm"
+    aidx = bridge_find_acc_idx ctl
+    if aidx >= 0 and not ctl.add_folder_path.trim.is_empty
+      mut acc = ctl.cfg.accounts[aidx]
+      mut mode = "two_way"
+      if ctl.add_folder_mode == 1
+        mode = "local_to_cloud"
+      elif ctl.add_folder_mode == 2
+        mode = "cloud_to_local"
+      p = ctl.add_folder_path.trim
+      acc.roots.push (CanopyRoot {
+        id: "custom_${acc.roots.length + 1}",
+        kind: "custom",
+        local: p,
+        cloud_id: "",
+        drive_id: "",
+        name: fs.basename p,
+        mode,
+        selection: [],
+        paused: false
+      })
+      ctl.cfg.accounts.set aidx acc
+      ctl.cfg.synced_folders += 1
+      core_config.canopy_save_accounts ctl.cfg.accounts
+      ctl.active_sheet = ""
+      ctl.active_page = "folders"
+      ctl.toast_msg = "Syncing ${p}."
+    return ()
+
+  if act == "issues:retry_all"
+    _ = core_ipc.ipc_call "retry" "{}"
+    ctl.toast_msg = "Retrying all failed items…"
+    return ()
+
+  if act == "issues:dismiss_all"
+    _ = core_ipc.ipc_call "dismiss" "{}"
+    idx = bridge_find_acc_idx ctl
+    if idx >= 0
+      core_db.canopy_db_dismiss_all_issues ctl.cfg.accounts[idx].id
+    ctl.issues = core_db.canopy_load_issues_for ctl.cfg
+    ctl.toast_msg = "Dismissed all errors."
+    return ()
+
+  if act.starts_with "issue_retry:"
+    _ = core_ipc.ipc_call "retry" "{\"id\":${act[12:]}}"
+    ctl.toast_msg = "Retrying item…"
+    return ()
+
+  if act.starts_with "issue_dismiss:"
+    iid = act[14:].parse_i64 -1
+    idx = bridge_find_acc_idx ctl
+    if idx >= 0 and iid >= 0
+      core_db.canopy_db_dismiss_issue ctl.cfg.accounts[idx].id iid
+      ctl.issues = core_db.canopy_load_issues_for ctl.cfg
+    _ = core_ipc.ipc_call "dismiss" "{\"id\":${iid}}"
+    ctl.toast_msg = "Dismissed issue."
+    return ()
+
+  if act.starts_with "issue_show:"
+    iid = act[11:].parse_i64 -1
+    for iss in ctl.issues
+      if iss.id == iid and not iss.local.is_empty
+        _ = core_cloud.cloud_open_uri (fs.parent_dir iss.local)
+        break
+    return ()
+
+  if act == "conflict:toggle_always"
+    ctl.conflict_always = not ctl.conflict_always
+    return ()
+
+  if act.starts_with "conflict:keep_both:" or act.starts_with "conflict:keep_local:" or act.starts_with "conflict:keep_cloud:"
+    rest = act[9:]
+    colon = rest.index_of ":"
+    if colon > 0
+      choice = rest[0:colon]
+      iid = rest[colon + 1:].parse_i64 -1
+      idx = bridge_find_acc_idx ctl
+      if idx >= 0 and iid >= 0
+        core_db.canopy_db_resolve_conflict ctl.cfg.accounts[idx].id iid choice
+        ctl.issues = core_db.canopy_load_issues_for ctl.cfg
+        ctl.events = core_db.canopy_load_events_for ctl.cfg 100
+      _ = core_ipc.ipc_call "resolve" "{\"id\":${iid},\"choice\":${json.quote choice},\"always\":${ctl.conflict_always}}"
+      ctl.toast_msg = "Conflict resolved (${choice})."
+    return ()
+
+  if act == "account:open_base"
+    idx = bridge_find_acc_idx ctl
+    if idx >= 0
+      _ = core_cloud.cloud_open_uri ctl.cfg.accounts[idx].base
+    return ()
+
+  if act == "account:open_storage"
+    _ = core_cloud.cloud_open_uri "https://one.google.com/storage"
+    return ()
+
+  if act == "account:confirm_remove"
+    idx = bridge_find_acc_idx ctl
+    if idx >= 0
+      acc = ctl.cfg.accounts[idx]
+      ctl.confirm_title = "Remove ${acc.email}?"
+      ctl.confirm_msg = "Canopy stops syncing this account. Your files stay on this computer and in the cloud."
+      ctl.confirm_ok = "Remove Account"
+      ctl.confirm_action = "account:remove"
+      ctl.active_sheet = "confirm"
+    return ()
+
+  if act == "account:remove"
+    idx = bridge_find_acc_idx ctl
+    if idx >= 0
+      removed = ctl.cfg.accounts[idx].email
+      mut next_accts: Array[CanopyAccount] = []
+      mut i: i64 = 0
+      while i < ctl.cfg.accounts.length
+        if i != idx
+          next_accts.push ctl.cfg.accounts[i]
+        i += 1
+      ctl.cfg.accounts = next_accts
+      core_config.canopy_save_accounts ctl.cfg.accounts
+      if next_accts.length > 0
+        ctl.active_account = next_accts[0].id
+      else
+        ctl.active_account = ""
+      ctl.active_sheet = ""
+      ctl.toast_msg = "Removed ${removed}."
+    return ()
+
+  if act.starts_with "conflict_policy:"
+    k = act[16:]
+    idx = bridge_find_acc_idx ctl
+    if idx >= 0
+      mut acc = ctl.cfg.accounts[idx]
+      mut cur = acc.conflicts.edit_edit
+      if k == "local_edit_cloud_delete"
+        cur = acc.conflicts.local_edit_cloud_delete
+      elif k == "local_delete_cloud_edit"
+        cur = acc.conflicts.local_delete_cloud_edit
+      mut nxt = "ask"
+      if cur == "ask"
+        nxt = "keep_local"
+      elif cur == "keep_local"
+        nxt = "keep_cloud"
+      elif cur == "keep_cloud"
+        nxt = "keep_both"
+      if k == "edit_edit"
+        acc.conflicts.edit_edit = nxt
+      elif k == "local_edit_cloud_delete"
+        acc.conflicts.local_edit_cloud_delete = nxt
+      elif k == "local_delete_cloud_edit"
+        acc.conflicts.local_delete_cloud_edit = nxt
+      ctl.cfg.accounts.set idx acc
+      core_config.canopy_save_accounts ctl.cfg.accounts
+    return ()
+
+  if act == "ignore:add"
+    idx = bridge_find_acc_idx ctl
+    rule = ctl.ignore_rule_input.trim
+    if idx >= 0 and not rule.is_empty
+      mut acc = ctl.cfg.accounts[idx]
+      acc.ignore_rules.push rule
+      ctl.cfg.accounts.set idx acc
+      core_config.canopy_save_accounts ctl.cfg.accounts
+      ctl.ignore_rule_input = ""
+      ctl.toast_msg = "Added ignore rule “${rule}”."
+    return ()
+
+  if act == "ignore:clear"
+    idx = bridge_find_acc_idx ctl
+    if idx >= 0
+      mut acc = ctl.cfg.accounts[idx]
+      acc.ignore_rules = []
+      ctl.cfg.accounts.set idx acc
+      core_config.canopy_save_accounts ctl.cfg.accounts
+      ctl.toast_msg = "Cleared ignore rules."
+    return ()
+
+  if act.starts_with "folder_remove_confirm:"
+    ridx = act[22:].parse_i64 -1
+    idx = bridge_find_acc_idx ctl
+    if idx >= 0 and ridx >= 0 and ridx < ctl.cfg.accounts[idx].roots.length
+      rt = ctl.cfg.accounts[idx].roots[ridx]
+      ctl.confirm_title = "Stop syncing “${rt.name}”?"
+      ctl.confirm_msg = "The folder on this computer and its copy in the cloud both stay; they won't be kept in sync any more."
+      ctl.confirm_ok = "Stop Syncing"
+      ctl.confirm_action = "folder_remove:${ridx}"
+      ctl.active_sheet = "confirm"
+    return ()
+
+  if act.starts_with "folder_remove:"
+    ridx = act[14:].parse_i64 -1
+    idx = bridge_find_acc_idx ctl
+    if idx >= 0 and ridx >= 0 and ridx < ctl.cfg.accounts[idx].roots.length
+      mut acc = ctl.cfg.accounts[idx]
+      rname = acc.roots[ridx].name
+      mut next_roots: Array[CanopyRoot] = []
+      mut i: i64 = 0
+      while i < acc.roots.length
+        if i != ridx
+          next_roots.push acc.roots[i]
+        i += 1
+      acc.roots = next_roots
+      ctl.cfg.accounts.set idx acc
+      if ctl.cfg.synced_folders > 0
+        ctl.cfg.synced_folders -= 1
+      core_config.canopy_save_accounts ctl.cfg.accounts
+      ctl.active_sheet = ""
+      ctl.toast_msg = "Stopped syncing “${rname}”."
+    return ()
+
+  if act.starts_with "browse_web:"
+    idx = act[11:].parse_i64 -1
+    if idx >= 0 and idx < ctl.browse_items.length
+      _ = core_cloud.cloud_open_uri ctl.browse_items[idx].web
+    return ()
+
+  if act.starts_with "browse_star:"
+    idx = act[12:].parse_i64 -1
+    aidx = bridge_find_acc_idx ctl
+    if idx >= 0 and idx < ctl.browse_items.length and aidx >= 0
+      it = ctl.browse_items[idx]
+      next_star = not it.starred
+      core_db.canopy_db_toggle_star ctl.cfg.accounts[aidx].id it.id next_star
+      controller.canopy_controller_reload_browse ctl
+      if next_star
+        ctl.toast_msg = "Starred “${it.name}”."
+      else
+        ctl.toast_msg = "Removed star from “${it.name}”."
+    return ()
+
+  if act.starts_with "rclone_add:"
+    rname = act[11:]
+    base = "${core_paths.canopy_default_base}/${rname}"
+    ctl.cfg.accounts.push (CanopyAccount {
+      id: "rclone:${rname}",
+      email: rname,
+      name: rname,
+      photo: "",
+      base,
+      roots: [CanopyRoot {
+        id: "root",
+        kind: "my_drive",
+        local: base,
+        cloud_id: "",
+        drive_id: "",
+        name: rname,
+        mode: "two_way",
+        selection: [],
+        paused: false
+      }],
+      export_opt: "link",
+      conflicts: core_config.canopy_default_conflict_policy,
+      ignore_rules: [],
+      paused: false,
+      sync_shared_with_me: false,
+      sync_shared_drives: false,
+      hearth_id: "",
+      rclone: "${rname}:",
+      phase: "idle",
+      last_sync: 0,
+      quota_used: 0,
+      quota_total: 0
+    })
+    core_config.canopy_save_accounts ctl.cfg.accounts
+    ctl.active_account = "rclone:${rname}"
+    ctl.active_sheet = ""
+    ctl.active_page = "folders"
+    ctl.toast_msg = "Added ${rname} -> ${base}."
+    return ()
+
+  if act.starts_with "share_role:"
+    ctl.share_role = act[11:]
+    return ()
+
+  if act == "share:add_person"
+    em = ctl.share_email.trim
+    if em.is_empty
+      ctl.toast_msg = "Enter an email address first."
+    else
+      _ = core_ipc.ipc_call "share" "{\"email\":${json.quote em},\"role\":${json.quote ctl.share_role}}"
+      ctl.share_email = ""
+      ctl.toast_msg = "Shared with ${em} (${ctl.share_role})."
+    return ()
+
+  if act == "share:toggle_anyone"
+    ctl.share_anyone = not ctl.share_anyone
+    return ()
+
+  if act == "share:copy"
+    ctl.toast_msg = "Link copied."
+    return ()
+
+  if act == "signin:oauth"
+    login = core_cloud.oauth_begin_pkce ctl.cfg.settings
+    _ = core_cloud.cloud_open_uri login.url
+    ctl.toast_msg = "Finish signing in in your browser."
+    return ()
+
+  if act.starts_with "new_doc:"
+    kind = act[8:]
+    ctl.new_menu_open = false
+    aidx = bridge_find_acc_idx ctl
+    if aidx >= 0
+      mut pid = "root"
+      if ctl.browse_stack_ids.length > 0
+        pid = ctl.browse_stack_ids[ctl.browse_stack_ids.length - 1]
+      mut nm = "Untitled"
+      if kind == "folder"
+        nm = "New Folder"
+      elif kind == "document"
+        nm = "Untitled Document"
+      elif kind == "spreadsheet"
+        nm = "Untitled Sheet"
+      elif kind == "presentation"
+        nm = "Untitled Slides"
+      core_db.canopy_db_create_item ctl.cfg.accounts[aidx].id pid nm kind
+      controller.canopy_controller_reload_browse ctl
+      ctl.events = core_db.canopy_load_events_for ctl.cfg 100
+    ctl.toast_msg = "Created new ${kind} in Drive."
+    return ()

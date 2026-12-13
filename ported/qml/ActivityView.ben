@@ -1,0 +1,175 @@
+## Auto-ported from ActivityView.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Controls . Basic
+# qml:ActivityView.qml:5 (Item)
+ui.Box
+  id = av
+  mut win: Any = None
+  mut rows: Any = []
+  mut filter: i64 = 0
+  filters: Any = [{ text : "All", kinds :[], tip : "Everything" }
+  ,:
+    text = "Uploads", kinds :["upload", "edit"], tip : "Files sent to the cloud"
+  ,:
+    text = "Downloads", kinds :["download", "add"], tip : "Files brought to this computer"
+  ,:
+    text = "Moves", kinds :["move", "rename"], tip : "Renamed or moved files"
+  ,:
+    text = "Deletions", kinds :["delete", "local_delete", "unsync"], tip : "Files moved to a trash or removed from this computer"
+  ,:
+    text = "Other", kinds :["conflict", "ignore", "share"], tip : "Conflicts, sharing and ignored files"
+  shown: Any = filter == = 0 ? rows : rows.filter(r => filters[filter].kinds.indexOf(r.kind) >= 0)
+  # qml:ActivityView.qml:19 (ListModel)
+  ui.ListModel
+    id = lm
+  mut shownFilter: i64 = - 1
+  # qml:ActivityView.qml:21
+  def row r:Any -> Any
+    { return { key : r.account + "/" + r.id, at : r.at, kind : r.kind, path : r.path, detail : r.detail or "", account : r.account, root : r.root, dayText : day(r.at) } }
+  onShownChanged = { const keys = new Set() for(let i = 0; i < lm.count; i + +) keys.add(lm.get(i).key) const incremental = shownFilter == = filter and lm.count > 0 and shown.length >= lm.count and keys.has(shown[shown.length - 1] ? row(shown[Math.min(shown.length - 1, lm.count - 1)]).key : "") if(!incremental) { lm.clear() for(const r of shown) lm.append(row(r)) } else { let at = 0 for(const r of shown) { const k = row(r).key if(keys.has(k)) break lm.insert(at + +, row(r)) } while(lm.count > shown.length) lm.remove(lm.count - 1) } shownFilter = filter }
+  onVisibleChanged = if(visible) reload()
+  # qml:ActivityView.qml:44
+  def reload -> Any
+    { win.api("activity", { limit : 400 }, r => { if(!win.same(av.rows, r or[])) av.rows = r or[] }) }
+  # qml:ActivityView.qml:46
+  def rootPath r:Any -> Any
+    { const a = win.accounts.find(x => x.id == = r.account) const root = a ?(a.roots or[]).find(x => x.id == = r.root) : null return root ? root.local + "/" + r.path : "" }
+  # qml:ActivityView.qml:51
+  def kindIcon k:Any -> Any
+    { return({ upload : "cloud-upload|go-up", edit : "document-edit|go-up", download : "cloud-download|download|go-down", add : "list-add|folder-new", move : "go-next|document-send", rename : "edit-rename|document-edit", delete : "user-trash|edit-delete", local_delete : "user-trash|edit-delete", unsync : "list-remove|edit-delete", conflict : "dialog-warning", share : "emblem-shared|document-share", ignore : "dialog-cancel|action-unavailable" })[k] or "dialog-information" }
+  # qml:ActivityView.qml:58
+  def topName r:Any -> Any
+    { const a = win.accounts.find(x => x.id == = r.account) const root = a ?(a.roots or[]).find(x => x.id == = r.root) : null const name = root ? root.name : "My Drive" if(win.accounts.length < 2 or !a) return name return a.kind == = "rclone" ? name : name + " (" + a.email + ")" }
+  # qml:ActivityView.qml:65
+  def kindText k:Any r:Any -> Any
+    { return({ upload : "Uploaded", edit : "Uploaded changes", download : "Downloaded", add : "Added", move : "Moved", rename : "Renamed", delete : "Deleted in " + win.cloudName(r ? r.account : ""), local_delete : "Moved to the Trash here", unsync : "Removed from this computer", conflict : "Conflict", share : "Sharing changed", ignore : "Ignored" })[k] or k }
+  # qml:ActivityView.qml:70
+  def day t:Any -> Any
+    { const d = new Date(t * 1000), now = new Date() const y = new Date(now.getTime() - 86400000) if(d.toDateString() == = now.toDateString()) return "Today" if(d.toDateString() == = y.toDateString()) return "Yesterday" return d.toLocaleDateString(Qt.locale(), "dddd d MMMM yyyy") }
+  # qml:ActivityView.qml:78 (Item)
+  ui.Box
+    id = head
+    width = parent.width
+    height = Math.round(52 * Theme.pt)
+    # qml:ActivityView.qml:82 (GLabel)
+    ui.GLabel
+      anchors.left = parent.left
+      anchors.leftMargin = 20
+      anchors.verticalCenter = parent.verticalCenter
+      text = "Activity"
+      font.pixelSize = Theme.title
+      font.weight = Font.DemiBold
+    # qml:ActivityView.qml:83 (Segmented)
+    ui.Segmented
+      anchors.right = parent.right
+      anchors.rightMargin = 16
+      anchors.verticalCenter = parent.verticalCenter
+      model = av.filters
+      current = av.filter
+      onPicked = i => av.filter = i
+  # qml:ActivityView.qml:92 (ListView)
+  ui.List
+    id = list
+    anchors.top = head.bottom
+    anchors.bottom = parent.bottom
+    width = parent.width
+    clip = true
+    model = lm
+    ScrollBar.vertical:
+      # qml:ActivityView.qml:99 (ScrollBar)
+      ui.ScrollBar
+        policy = ScrollBar.AsNeeded
+    # qml:ActivityView.qml:100 (KineticWheel)
+    ui.KineticWheel
+      flickable = list
+      notch = Math.round(44 * Theme.pt) * 2
+    section.property = "dayText"
+    section.delegate:
+      # qml:ActivityView.qml:102 (Item)
+      ui.Box
+        mut section: String = None
+        width = list.width
+        height = Math.round(30 * Theme.pt)
+        # qml:ActivityView.qml:106 (GLabel)
+        ui.GLabel
+          anchors.left = parent.left
+          anchors.leftMargin = 20
+          anchors.bottom = parent.bottom
+          anchors.bottomMargin = 4
+          text = parent.section
+          font.pixelSize = Theme.small
+          font.weight = Font.DemiBold
+          color = Theme.fgSecondary
+    delegate:
+      # qml:ActivityView.qml:108 (Item)
+      ui.Box
+        id = row
+        mut model: Any = None
+        r: Any = model
+        width = list.width
+        height = Math.round(44 * Theme.pt)
+        # qml:ActivityView.qml:114 (HoverHandler)
+        ui.HoverHandler
+          id = rowHover
+        # qml:ActivityView.qml:115 (Rectangle)
+        ui.Rect
+          anchors.fill = parent
+          anchors.leftMargin = 10
+          anchors.rightMargin = 10
+          radius = Theme.radius
+          color = rowHover.hovered ? Theme.hover : "transparent"
+        # qml:ActivityView.qml:116 (GIcon)
+        ui.GIcon
+          id = ic
+          x = 22
+          anchors.verticalCenter = parent.verticalCenter
+          name = av.kindIcon(row.r.kind)
+          size = 20
+        # qml:ActivityView.qml:117 (Column)
+        ui.Column
+          anchors.left = ic.right
+          anchors.leftMargin = 12
+          anchors.right = when.left
+          anchors.rightMargin = 12
+          anchors.verticalCenter = parent.verticalCenter
+          # qml:ActivityView.qml:123 (GLabel)
+          ui.GLabel
+            width = parent.width
+            text = row.r.path.split("/").pop() or row.r.path
+          # qml:ActivityView.qml:124 (GLabel)
+          ui.GLabel
+            width = parent.width
+            font.pixelSize = Theme.small
+            color = Theme.fgSecondary
+            text = av.kindText(row.r.kind, row.r) +(row.r.detail ? " · " + row.r.detail : "") + " · " +(row.r.path.indexOf("/") >= 0 ? row.r.path.substring(0, row.r.path.lastIndexOf("/")) : av.topName(row.r))
+        # qml:ActivityView.qml:126 (GLabel)
+        ui.GLabel
+          id = when
+          anchors.right = show.left
+          anchors.rightMargin = 8
+          anchors.verticalCenter = parent.verticalCenter
+          text = new Date(row.r.at * 1000).toLocaleTimeString(Qt.locale(), "HH:mm")
+          color = Theme.fgSecondary
+          font.pixelSize = Theme.small
+        # qml:ActivityView.qml:127 (GButton)
+        ui.GButton
+          id = show
+          anchors.right = parent.right
+          anchors.rightMargin = 18
+          anchors.verticalCenter = parent.verticalCenter
+          opacity = rowHover.hovered ? 1 : 0 Behavior on
+          opacity:
+            duration = Theme.fast
+        iconName = "folder-open"
+        tip = "Show in its folder"
+        onClicked = { const p = av.rootPath(row.r); if(p) av.win.cn.showInFiles(p) }
+  # qml:ActivityView.qml:139 (GLabel)
+  ui.GLabel
+    anchors.centerIn = parent
+    visible = av.shown.length == = 0
+    text = av.rows.length ? "Nothing of this kind yet." : "Nothing has happened yet. Changes show up here as canopy syncs them."
+    color = Theme.fgSecondary
+# qml:ActivityView.qml:146 (})
+ui.}

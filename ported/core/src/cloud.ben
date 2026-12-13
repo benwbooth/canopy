@@ -1,0 +1,121 @@
+## Auto-ported from cloud.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+## What the sync engine needs from a cloud drive. `drive::Drive` talks to
+## Google; `rclone::RcloneCloud` to any of rclone's services (Dropbox,
+## OneDrive, S3, SFTP...); `fake::FakeCloud` keeps everything in memory for
+## tests.
+# use anyhow::Result
+# use serde::{Deserialize,Serialize}
+# use std::path::Path
+# rs:cloud.rs:10
+def FOLDER_MIME -> String
+  "application/vnd.google-apps.folder"
+# rs:cloud.rs:11
+def SHORTCUT_MIME -> String
+  "application/vnd.google-apps.shortcut"
+## One file or folder in the cloud (the fields canopy keeps).
+# rs:cloud.rs:15
+struct CloudItem
+  id: String
+  name: String
+  mime: String
+  parents: Array[String]
+  hash: Option[String]
+  size: Option[i64]
+  mtime: f64
+  version: i64
+  trashed: bool
+  drive_id: Option[String]
+  web_link: Option[String]
+  target_id: Option[String]
+  can_edit: bool
+  shared: bool
+  starred: bool
+  owned_by_me: bool
+  created: f64
+
+def CloudItem_default -> CloudItem
+  CloudItem
+    id: ""
+    name: ""
+    mime: ""
+    parents: []
+    hash: None
+    size: None
+    mtime: 0.0
+    version: 0
+    trashed: false
+    drive_id: None
+    web_link: None
+    target_id: None
+    can_edit: false
+    shared: false
+    starred: false
+    owned_by_me: false
+    created: 0.0
+
+# --- impl CloudItem (rs:cloud.rs:59) ---
+# rs:cloud.rs:60
+def CloudItem_is_folder self:CloudItem -> bool
+  self.mime == FOLDER_MIME
+
+# rs:cloud.rs:65
+def CloudItem_is_google_format self:CloudItem -> bool
+  self.mime.starts_with "application/vnd.google-apps." and not self.is_folder
+
+## One entry of the changes feed.
+# rs:cloud.rs:72
+enum Change
+  Item(CloudItem)
+  Removed(String)
+
+# rs:cloud.rs:80
+struct ChangePage
+  changes: Array[Change]
+  next: Option[String]
+  new_start: Option[String]
+
+def ChangePage_default -> ChangePage
+  ChangePage
+    changes: []
+    next: None
+    new_start: None
+
+# rs:cloud.rs:89
+struct About
+  email: String
+  name: String
+  photo: Option[String]
+  root_id: String
+  quota_used: Option[i64]
+  quota_total: Option[i64]
+
+def About_default -> About
+  About
+    email: ""
+    name: ""
+    photo: None
+    root_id: ""
+    quota_used: None
+    quota_total: None
+
+# rs:cloud.rs:100
+struct SharedDrive
+  id: String
+  name: String
+
+def SharedDrive_default -> SharedDrive
+  SharedDrive
+    id: ""
+    name: ""
+
+## Bytes moved so far (called from the transfer thread).
+# type Progress = Any
+## The operations the engine uses. Every call blocks; the engine runs on
+## its own threads.
+# trait Cloud (rs:cloud.rs:110)

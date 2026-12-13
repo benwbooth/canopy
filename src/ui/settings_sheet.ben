@@ -1,0 +1,225 @@
+## Direct 1-to-1 port of canopy/qml/SettingsSheet.qml
+import ui
+import controller
+import ui_theme
+
+def settings_seg_tab inout t:UiTree label:String idx:i64 active:i64 th:CanopyTheme -> i64
+  b = ui.ui_pill_button t label 130 26 (idx == active) true "settings_tab:${idx}"
+  ui.ui_set_radius t b 13
+  if idx == active
+    ui.ui_set_bg t b (ui.color_rgb 82 84 90)
+    ui.ui_set_fg t b th.fg
+  else
+    ui.ui_set_bg t b ui.color_none
+    ui.ui_set_fg t b th.fg_muted
+  b
+
+def settings_app_btn inout t:UiTree label:String val:String cur:String th:CanopyTheme -> i64
+  b = ui.ui_pill_button t label 68 24 (val == cur) true "appearance:${val}"
+  ui.ui_set_radius t b 12
+  if val == cur
+    ui.ui_set_bg t b (ui.color_rgb 82 84 90)
+    ui.ui_set_fg t b th.fg
+  else
+    ui.ui_set_bg t b ui.color_none
+    ui.ui_set_fg t b th.fg_muted
+  b
+
+def settings_proxy_btn inout t:UiTree label:String val:String cur:String th:CanopyTheme -> i64
+  b = ui.ui_pill_button t label 68 24 (val == cur) true "proxy_mode:${val}"
+  ui.ui_set_radius t b 12
+  if val == cur
+    ui.ui_set_bg t b (ui.color_rgb 82 84 90)
+    ui.ui_set_fg t b th.fg
+  else
+    ui.ui_set_bg t b ui.color_none
+    ui.ui_set_fg t b th.fg_muted
+  b
+
+def settings_stepper inout t:UiTree val_str:String minus_act:String plus_act:String th:CanopyTheme -> i64
+  row = ui.ui_row t 4 0 28 0
+  mb = ui.ui_pill_button t "−" 28 26 false true minus_act
+  ui.ui_set_bg t mb th.field_bg
+  ui.ui_set_radius t mb 7
+  vl = ui.ui_label t val_str 78 22 0
+  ui.ui_set_fg t vl th.fg
+  ui.ui_set_align t vl 1
+  pb = ui.ui_pill_button t "+" 28 26 false true plus_act
+  ui.ui_set_bg t pb th.field_bg
+  ui.ui_set_radius t pb 7
+  ui.ui_append t row mb
+  ui.ui_append t row vl
+  ui.ui_append t row pb
+  row
+
+def qml_canopy_settings inout t:UiTree ctl:CanopyController th:CanopyTheme -> i64
+  bd = ui.ui_sheet_backdrop t
+  ui.ui_set_action t bd "sheet:close"
+
+  card = ui.ui_card t 20 14 0 0 14
+  ui.ui_set_bg t card (Color { r: 30, g: 32, b: 38, a: 235 })
+  ui.ui_set_border t card (Color { r: 255, g: 255, b: 255, a: 42 })
+  mut card_n = t.nodes[card]
+  card_n.fixed_w = 560
+  card_n.fixed_h = 480
+  t.nodes.set card card_n
+
+  hdr = ui.ui_row t 10 0 28 0
+  tl = ui.ui_label t "Settings" 0 24 1
+  ui.ui_set_font t tl 17 true
+  ui.ui_set_fg t tl th.fg
+  xb = ui.ui_add_node t "button" "@icon:window-close-symbolic|window-close" fixed_w=28 fixed_h=28 flex=0 padding=6 spacing=0 radius=14
+  ui.ui_set_fg t xb th.fg
+  ui.ui_set_bg t xb th.field_bg
+  ui.ui_set_action t xb "sheet:close"
+  ui.ui_append t hdr tl
+  ui.ui_append t hdr xb
+  ui.ui_append t card hdr
+
+  seg = ui.ui_row t 2 3 32 0
+  ui.ui_set_bg t seg th.bg
+  ui.ui_set_radius t seg 16
+  ui.ui_append t seg (settings_seg_tab t "General" 0 ctl.settings_tab th)
+  ui.ui_append t seg (settings_seg_tab t "Network" 1 ctl.settings_tab th)
+  ui.ui_append t seg (settings_seg_tab t "Google Sign-In" 2 ctl.settings_tab th)
+  ui.ui_append t card seg
+
+  body = ui.ui_column t 12 4 0 1
+  if ctl.settings_tab == 0
+    r1 = ui.ui_row t 10 0 36 0
+    l1 = ui.ui_label t "Start canopy when you log in" 0 20 1
+    ui.ui_set_fg t l1 th.fg
+    s1 = ui.ui_switch t "" ctl.cfg.settings.start_at_login 38 "settings_toggle:start_at_login"
+    ui.ui_append t r1 l1
+    ui.ui_append t r1 s1
+    ui.ui_append t body r1
+
+    r2 = ui.ui_row t 10 0 36 0
+    l2 = ui.ui_label t "Notifications" 0 20 1
+    ui.ui_set_fg t l2 th.fg
+    s2 = ui.ui_switch t "" ctl.cfg.settings.notifications 38 "settings_toggle:notifications"
+    ui.ui_append t r2 l2
+    ui.ui_append t r2 s2
+    ui.ui_append t body r2
+
+    r3 = ui.ui_row t 10 0 36 0
+    l3 = ui.ui_label t "Warn about symbolic links" 0 20 1
+    ui.ui_set_fg t l3 th.fg
+    s3 = ui.ui_switch t "" ctl.cfg.settings.symlink_warnings 38 "settings_toggle:symlink_warnings"
+    ui.ui_append t r3 l3
+    ui.ui_append t r3 s3
+    ui.ui_append t body r3
+
+    r4 = ui.ui_row t 10 0 36 0
+    l4 = ui.ui_label t "Sync deletions made while offline" 0 20 1
+    ui.ui_set_fg t l4 th.fg
+    s4 = ui.ui_switch t "" ctl.cfg.settings.sync_offline_deletions 38 "settings_toggle:sync_offline_deletions"
+    ui.ui_append t r4 l4
+    ui.ui_append t r4 s4
+    ui.ui_append t body r4
+
+    r5 = ui.ui_row t 10 0 36 0
+    l5 = ui.ui_label t "Appearance" 0 20 1
+    ui.ui_set_fg t l5 th.fg
+    aseg = ui.ui_row t 2 3 30 0
+    ui.ui_set_bg t aseg th.bg
+    ui.ui_set_radius t aseg 15
+    ui.ui_append t aseg (settings_app_btn t "Auto" "auto" ctl.cfg.settings.appearance th)
+    ui.ui_append t aseg (settings_app_btn t "Light" "light" ctl.cfg.settings.appearance th)
+    ui.ui_append t aseg (settings_app_btn t "Dark" "dark" ctl.cfg.settings.appearance th)
+    ui.ui_append t r5 l5
+    ui.ui_append t r5 aseg
+    ui.ui_append t body r5
+
+  elif ctl.settings_tab == 1
+    r1 = ui.ui_row t 10 0 34 0
+    l1 = ui.ui_label t "Upload speed limit (KB/s, 0 = none)" 0 20 1
+    ui.ui_set_fg t l1 th.fg
+    mut up_str = "Unlimited"
+    if ctl.cfg.settings.upload_limit > 0
+      up_str = "${ctl.cfg.settings.upload_limit} KB/s"
+    ui.ui_append t r1 l1
+    ui.ui_append t r1 (settings_stepper t up_str "settings_adj:upload:down" "settings_adj:upload:up" th)
+    ui.ui_append t body r1
+
+    r2 = ui.ui_row t 10 0 34 0
+    l2 = ui.ui_label t "Download speed limit (KB/s, 0 = none)" 0 20 1
+    ui.ui_set_fg t l2 th.fg
+    mut dl_str = "Unlimited"
+    if ctl.cfg.settings.download_limit > 0
+      dl_str = "${ctl.cfg.settings.download_limit} KB/s"
+    ui.ui_append t r2 l2
+    ui.ui_append t r2 (settings_stepper t dl_str "settings_adj:download:down" "settings_adj:download:up" th)
+    ui.ui_append t body r2
+
+    r3 = ui.ui_row t 10 0 34 0
+    l3 = ui.ui_label t "Files transferred at once" 0 20 1
+    ui.ui_set_fg t l3 th.fg
+    ui.ui_append t r3 l3
+    ui.ui_append t r3 (settings_stepper t "${ctl.cfg.settings.transfers}" "settings_adj:transfers:down" "settings_adj:transfers:up" th)
+    ui.ui_append t body r3
+
+    r4 = ui.ui_row t 10 0 34 0
+    l4 = ui.ui_label t "Check cloud for changes every" 0 20 1
+    ui.ui_set_fg t l4 th.fg
+    ui.ui_append t r4 l4
+    ui.ui_append t r4 (settings_stepper t "${ctl.cfg.settings.poll_seconds}s" "settings_adj:poll:down" "settings_adj:poll:up" th)
+    ui.ui_append t body r4
+
+    r5 = ui.ui_row t 10 0 34 0
+    l5 = ui.ui_label t "Proxy" 0 20 1
+    ui.ui_set_fg t l5 th.fg
+    pseg = ui.ui_row t 2 3 30 0
+    ui.ui_set_bg t pseg th.bg
+    ui.ui_set_radius t pseg 15
+    ui.ui_append t pseg (settings_proxy_btn t "System" "system" ctl.cfg.settings.proxy.mode th)
+    ui.ui_append t pseg (settings_proxy_btn t "None" "none" ctl.cfg.settings.proxy.mode th)
+    ui.ui_append t pseg (settings_proxy_btn t "Manual" "manual" ctl.cfg.settings.proxy.mode th)
+    ui.ui_append t r5 l5
+    ui.ui_append t r5 pseg
+    ui.ui_append t body r5
+
+    if ctl.cfg.settings.proxy.mode == "manual"
+      pf = ui.ui_textfield t ctl.cfg.settings.proxy.url "socks5://host:1080 or http://host:3128" (ctl.focused_field == "proxy_url") "focus:proxy_url"
+      ui.ui_append t body pf
+
+  else
+    desc = ui.ui_wrap_label t "Canopy signs in to Google through your Desktop OAuth client ID and secret." 0 0
+    ui.ui_set_font t desc 12 false
+    ui.ui_set_fg t desc th.fg_muted
+    ui.ui_append t body desc
+
+    btns = ui.ui_row t 8 0 30 0
+    cb1 = ui.ui_pill_button t "Google Cloud Console" 172 28 false true "settings:open_console"
+    ui.ui_set_bg t cb1 th.field_bg
+    ui.ui_set_radius t cb1 8
+    cb2 = ui.ui_pill_button t "Show the Steps" 126 28 false true "action:help"
+    ui.ui_set_bg t cb2 th.field_bg
+    ui.ui_set_radius t cb2 8
+    ui.ui_append t btns cb1
+    ui.ui_append t btns cb2
+    ui.ui_append t body btns
+
+    cl = ui.ui_label t "Client ID" 0 18 0
+    ui.ui_set_fg t cl th.fg
+    ui.ui_append t body cl
+    cf = ui.ui_textfield t ctl.cfg.settings.client_id "1234567890-abc….apps.googleusercontent.com" (ctl.focused_field == "client_id") "focus:client_id"
+    ui.ui_append t body cf
+
+    sl = ui.ui_label t "Client secret" 0 18 0
+    ui.ui_set_fg t sl th.fg
+    ui.ui_append t body sl
+    sf = ui.ui_textfield t ctl.cfg.settings.client_secret "GOCSPX-…" (ctl.focused_field == "client_secret") "focus:client_secret"
+    ui.ui_append t body sf
+
+  ui.ui_append t card body
+
+  ftr = ui.ui_row t 8 0 34 0
+  ui.ui_append t ftr (ui.ui_spacer t 1)
+  done_b = ui.ui_pill_button t "Done" 88 32 true true "sheet:close"
+  ui.ui_set_radius t done_b 8
+  ui.ui_append t ftr done_b
+  ui.ui_append t card ftr
+
+  ui.ui_append t bd card
+  bd

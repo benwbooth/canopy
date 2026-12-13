@@ -1,0 +1,95 @@
+## Direct 1-to-1 port of canopy/qml/SignInSheet.qml
+import ui
+import controller
+import ui_theme
+
+def signin_tab_btn inout t:UiTree label:String idx:i64 active:i64 th:CanopyTheme -> i64
+  b = ui.ui_pill_button t label 150 26 (idx == active) true "signin_tab:${idx}"
+  ui.ui_set_radius t b 13
+  if idx == active
+    ui.ui_set_bg t b (ui.color_rgb 82 84 90)
+    ui.ui_set_fg t b th.fg
+  else
+    ui.ui_set_bg t b ui.color_none
+    ui.ui_set_fg t b th.fg_muted
+  b
+
+def qml_canopy_signin inout t:UiTree ctl:CanopyController th:CanopyTheme -> i64
+  bd = ui.ui_sheet_backdrop t
+  ui.ui_set_action t bd "sheet:close"
+
+  card = ui.ui_card t 20 14 0 0 14
+  ui.ui_set_bg t card (Color { r: 30, g: 32, b: 38, a: 235 })
+  ui.ui_set_border t card (Color { r: 255, g: 255, b: 255, a: 42 })
+  mut card_n = t.nodes[card]
+  card_n.fixed_w = 520
+  card_n.fixed_h = 380
+  t.nodes.set card card_n
+
+  hdr = ui.ui_row t 10 0 28 0
+  tl = ui.ui_label t "Add an Account" 0 24 1
+  ui.ui_set_font t tl 17 true
+  ui.ui_set_fg t tl th.fg
+  xb = ui.ui_add_node t "button" "@icon:window-close-symbolic|window-close" fixed_w=28 fixed_h=28 flex=0 padding=6 spacing=0 radius=14
+  ui.ui_set_fg t xb th.fg
+  ui.ui_set_bg t xb th.field_bg
+  ui.ui_set_action t xb "sheet:close"
+  ui.ui_append t hdr tl
+  ui.ui_append t hdr xb
+  ui.ui_append t card hdr
+
+  seg = ui.ui_row t 2 3 32 0
+  ui.ui_set_bg t seg th.bg
+  ui.ui_set_radius t seg 16
+  ui.ui_append t seg (signin_tab_btn t "Google Drive" 0 ctl.signin_tab th)
+  ui.ui_append t seg (signin_tab_btn t "Other Clouds" 1 ctl.signin_tab th)
+  ui.ui_append t card seg
+
+  body = ui.ui_column t 12 4 0 1
+  if ctl.signin_tab == 0
+    dl = ui.ui_wrap_label t "Sign in with Google OAuth (PKCE) to sync My Drive, Shared with Me, and Shared Drives." 0 0
+    ui.ui_set_fg t dl th.fg_muted
+    ui.ui_append t body dl
+
+    ob = ui.ui_pill_button t "Sign In with Google…" 190 34 true true "signin:oauth"
+    ui.ui_set_radius t ob 8
+    ui.ui_append t body ob
+  else
+    dl = ui.ui_wrap_label t "Sync Dropbox, OneDrive, Box, S3, SFTP, or WebDAV drives configured in rclone:" 0 0
+    ui.ui_set_fg t dl th.fg_muted
+    ui.ui_append t body dl
+    if ctl.rclone_remotes.length == 0
+      rl = ui.ui_label t "No rclone remotes found (run `rclone config` to add one)." 0 22 0
+      ui.ui_set_fg t rl th.fg_muted
+      ui.ui_append t body rl
+    else
+      for rm in ctl.rclone_remotes
+        rr = ui.ui_row t 8 8 38 0
+        ui.ui_set_bg t rr th.field_bg
+        ui.ui_set_radius t rr 8
+        rl = ui.ui_label t "${rm.name}: ${rm.label}" 0 20 1
+        ui.ui_set_fg t rl th.fg
+        ui.ui_append t rr rl
+        if rm.added
+          ab = ui.ui_pill_button t "Synced" 74 26 false false ""
+          ui.ui_set_bg t ab (ui.color_rgb 58 60 66)
+          ui.ui_set_radius t ab 7
+          ui.ui_append t rr ab
+        else
+          ab = ui.ui_pill_button t "Sync…" 74 26 true true "rclone_add:${rm.name}"
+          ui.ui_set_radius t ab 7
+          ui.ui_append t rr ab
+        ui.ui_append t body rr
+
+  ui.ui_append t card body
+
+  ftr = ui.ui_row t 8 0 34 0
+  ui.ui_append t ftr (ui.ui_spacer t 1)
+  cb = ui.ui_pill_button t "Close" 88 32 false true "sheet:close"
+  ui.ui_set_bg t cb th.field_bg
+  ui.ui_set_radius t cb 8
+  ui.ui_append t ftr cb
+  ui.ui_append t card ftr
+
+  ui.ui_append t bd card
+  bd

@@ -1,0 +1,261 @@
+## Auto-ported from Sidebar.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Controls . Basic
+# qml:Sidebar.qml:6 (Rectangle)
+ui.Rect
+  id = sb
+  mut win: Any = None
+  color = Theme.sidebar component
+  Row_:
+    # qml:Sidebar.qml:11 (Item)
+    ui.Box
+      id = r
+      mut label: String = ""
+      mut icon: String = ""
+      mut selected: bool = false
+      mut count: i64 = 0
+      mut alert: bool = false
+      mut tip: String = ""
+      mut indent: i64 = 0
+      # signal clicked()
+      width = ListView.view ? ListView.view.width : parent.width
+      height = Theme.sidebarRow
+      # qml:Sidebar.qml:23 (Rectangle)
+      ui.Rect
+        anchors.fill = parent
+        anchors.leftMargin = 8
+        anchors.rightMargin = 8
+        radius = Theme.radius
+        color = r.selected ? Theme.accent : ma.containsMouse ? Theme.hover : "transparent"
+      # qml:Sidebar.qml:30 (Row)
+      ui.Row
+        anchors.left = parent.left
+        anchors.leftMargin = 16 + r.indent
+        anchors.verticalCenter = parent.verticalCenter
+        spacing = 8
+        # qml:Sidebar.qml:35 (GIcon)
+        ui.GIcon
+          name = r.icon
+          size = 16
+          anchors.verticalCenter = parent.verticalCenter
+          tint = r.selected ? Theme.accentText : "transparent"
+        # qml:Sidebar.qml:36 (GLabel)
+        ui.GLabel
+          text = r.label
+          color = r.selected ? Theme.accentText : Theme.fg
+          width = Math.min(implicitWidth, sb.width - 90 - r.indent)
+      # qml:Sidebar.qml:38 (Rectangle)
+      ui.Rect
+        visible = r.count > 0
+        anchors.right = parent.right
+        anchors.rightMargin = 16
+        anchors.verticalCenter = parent.verticalCenter
+        height = 17
+        width = Math.max(17, n.implicitWidth + 10)
+        radius = 8.5
+        color = r.selected ? Qt.rgba(1, 1, 1, 0.25) : r.alert ? Theme.danger : Theme.field
+        # qml:Sidebar.qml:45 (GLabel)
+        ui.GLabel
+          id = n
+          anchors.centerIn = parent
+          text = String(r.count)
+          font.pixelSize = Theme.caption
+          font.bold = true
+          color = r.alert or r.selected ? "white" : Theme.fgSecondary
+      # qml:Sidebar.qml:47 (MouseArea)
+      ui.MouseArea
+        id = ma
+        anchors.fill = parent
+        hoverEnabled = true
+        onClicked = r.clicked()
+      # qml:Sidebar.qml:48 (GTip)
+      ui.GTip
+        visible = ma.containsMouse and r.tip != = ""
+        text = r.tip
+  Header_:
+    # qml:Sidebar.qml:50 (Item)
+    ui.Box
+      mut label: String = ""
+      mut sync: String = ""
+      mut tip: String = ""
+      mut menu: bool = false
+      # signal settings()
+      width = parent.width
+      height = Math.round(30 * Theme.pt)
+      # qml:Sidebar.qml:58 (GLabel)
+      ui.GLabel
+        anchors.left = parent.left
+        anchors.leftMargin = 16
+        anchors.bottom = parent.bottom
+        anchors.bottomMargin = 4
+        text = parent.label
+        font.pixelSize = Theme.small
+        font.weight = Font.DemiBold
+        color = Theme.fgSecondary
+        width = Math.min(implicitWidth, sb.width - 70)
+      # qml:Sidebar.qml:69 (SyncBadge)
+      ui.SyncBadge
+        anchors.right = gear.left
+        anchors.rightMargin = 4
+        anchors.bottom = parent.bottom
+        anchors.bottomMargin = 5
+        sync = parent.sync
+        size = 13
+        tip = parent.tip
+      # qml:Sidebar.qml:70 (GButton)
+      ui.GButton
+        id = gear
+        visible = parent.menu
+        anchors.right = parent.right
+        anchors.rightMargin = 8
+        anchors.bottom = parent.bottom
+        implicitHeight = 22
+        iconName = "configure|preferences-system"
+        iconSize = 13
+        tip = "This account's settings: Google Docs, conflicts, ignore rules, folder, sign out"
+        onClicked = parent.settings()
+  # qml:Sidebar.qml:84 (Flickable)
+  ui.Scroll
+    id = sideFlick
+    anchors.fill = parent
+    anchors.topMargin = 6
+    contentHeight = col.implicitHeight + 20
+    clip = true
+    ScrollBar.vertical:
+      # qml:Sidebar.qml:90 (ScrollBar)
+      ui.ScrollBar
+        policy = ScrollBar.AsNeeded
+    # qml:Sidebar.qml:91 (KineticWheel)
+    ui.KineticWheel
+      flickable = sideFlick
+      notch = Theme.sidebarRow * 2
+    # qml:Sidebar.qml:92 (Column)
+    ui.Column
+      id = col
+      width = parent.width
+      # qml:Sidebar.qml:95 (Header_)
+      ui.Header_
+        label = "Canopy"
+      # qml:Sidebar.qml:96 (Row_)
+      ui.Row_
+        width = col.width
+        label = "Activity"
+        icon = "document-open-recent|view-history|appointment-soon"
+        selected = sb.win.page == = "activity"
+        tip = Help.tip("What canopy uploaded, downloaded, moved and deleted", "activity")
+        onClicked = sb.win.go("activity")
+      # qml:Sidebar.qml:97 (Row_)
+      ui.Row_
+        width = col.width
+        label = "Needs Attention"
+        icon = "dialog-warning"
+        count = sb.win.errorCount
+        alert = true
+        selected = sb.win.page == = "attention"
+        tip = Help.tip("Files canopy couldn't sync, and why", "attention")
+        onClicked = sb.win.go("attention")
+      # qml:Sidebar.qml:98 (Row_)
+      ui.Row_
+        width = col.width
+        label = "Conflicts"
+        icon = "dialog-question|vcs-conflicting"
+        count = sb.win.conflictCount
+        alert = true
+        selected = sb.win.page == = "conflicts"
+        tip = Help.tip("Files changed in two places: choose which version to keep", "conflicts")
+        onClicked = sb.win.go("conflicts")
+      # qml:Sidebar.qml:100 (Repeater)
+      ui.List
+        model = sb.win.accountIds
+        delegate:
+          # qml:Sidebar.qml:102 (Column)
+          ui.Column
+            mut modelData: Any = None
+            a: Any = sb.win.accounts.find(x => x.id == = modelData) or({ id : modelData, email : "", roots :[], state : { } }
+            width = col.width
+            phase: String = (a.state or { }
+            google: bool = a.kind != = "rclone"
+            # qml:Sidebar.qml:111 (Header_)
+            ui.Header_
+              label = google ? a.email :(a.name or a.email)
+              menu = true
+              sync = a.paused ? "paused" : phase == = "idle" ? "synced" : phase
+              tip = phase == = "signed_out" ? "Sign in again to keep syncing" : phase == = "offline" ? "Offline" : a.paused ? "Paused" : phase == = "syncing" ? "Syncing…" : "Up to date"
+              onSettings = accountSheetOpen(a.id)
+            # qml:Sidebar.qml:118 (Row_)
+            ui.Row_
+              visible = phase == = "signed_out"
+              width = col.width
+              label = "Sign In Again…"
+              icon = "dialog-password|system-lock-screen"
+              alert = true
+              tip = "Google access for this account stopped working. Sign in to continue syncing."
+              onClicked = sb.win.signInAgain(a.id)
+            # qml:Sidebar.qml:124 (Row_)
+            ui.Row_
+              width = col.width
+              label = google ? "My Drive" : "All Files"
+              icon = "folder-cloud|folder-remote"
+              selected = sb.win.page == = "browse" and sb.win.account == = a.id and sb.win.section == = "my_drive"
+              tip = google ? "Everything in your Drive: tick what to keep on this computer" : "Everything in " +(a.name or "this cloud") + " (" + a.email + "): tick what to keep on this computer"
+              onClicked = sb.win.go("browse", a.id, "my_drive")
+            # qml:Sidebar.qml:125 (Row_)
+            ui.Row_
+              visible = google
+              width = col.width
+              label = "Shared with Me"
+              icon = "folder-publicshare|folder-remote"
+              selected = sb.win.page == = "browse" and sb.win.account == = a.id and sb.win.section == = "shared"
+              tip = "Files other people shared with you"
+              onClicked = sb.win.go("browse", a.id, "shared")
+            # qml:Sidebar.qml:126 (Row_)
+            ui.Row_
+              visible = google
+              width = col.width
+              label = "Shared Drives"
+              icon = "network-server|folder-remote"
+              selected = sb.win.page == = "browse" and sb.win.account == = a.id and sb.win.section == = "shared_drives"
+              tip = "Your team's shared drives"
+              onClicked = sb.win.go("browse", a.id, "shared_drives")
+            # qml:Sidebar.qml:127 (Row_)
+            ui.Row_
+              visible = google
+              width = col.width
+              label = "Starred"
+              icon = "starred|emblem-favorite"
+              selected = sb.win.page == = "browse" and sb.win.account == = a.id and sb.win.section == = "starred"
+              tip = "Files you starred in Google Drive"
+              onClicked = sb.win.go("browse", a.id, "starred")
+            # qml:Sidebar.qml:128 (Row_)
+            ui.Row_
+              width = col.width
+              label = "Synced Folders"
+              icon = "folder-sync|folder"
+              count = (a.roots or[]).length
+              selected = sb.win.page == = "folders" and sb.win.account == = a.id
+              tip = Help.tip("The folders on this computer kept in sync with this account", "folders")
+              onClicked = sb.win.go("folders", a.id)
+      # qml:Sidebar.qml:137 (Item)
+      ui.Box
+        width = 1
+        height = 10
+      # qml:Sidebar.qml:138 (Row_)
+      ui.Row_
+        width = col.width
+        label = "Add Account…"
+        icon = "list-add-user|list-add"
+        tip = "Sync another Google account, or Dropbox, OneDrive, S3 and other clouds set up in rclone (each gets its own folder)"
+        onClicked = sb.win.act("addaccount")
+      # qml:Sidebar.qml:139 (Row_)
+      ui.Row_
+        width = col.width
+        visible = sb.win.accounts.length > 0
+        label = "Sync a Folder…"
+        icon = "folder-new|list-add"
+        tip = Help.tip("Keep any folder on this computer in sync with Google Drive (or back it up)", "addfolder")
+        onClicked = sb.win.act("addfolder")
+  # qml:Sidebar.qml:142
+  def accountSheetOpen id:Any -> Any
+    { sb.win.account = id; sb.win.act("accountsettings") }

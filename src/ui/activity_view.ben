@@ -1,0 +1,99 @@
+## Direct 1-to-1 port of canopy/qml/ActivityView.qml
+import ui
+import controller
+import ui_theme
+import ui_icons
+
+def filter_pill inout t:UiTree label:String key:String active_key:String w:i64 th:CanopyTheme -> i64
+  b = ui.ui_add_node t "button" label fixed_w=w fixed_h=26 flex=0 padding=6 spacing=0 radius=13
+  ui.ui_set_align t b 1
+  ui.ui_set_action t b ("filter:" <> key)
+  if key == active_key
+    mut act_bg = ui.color_rgb 78 80 86
+    if not th.dark
+      act_bg = ui.color_rgb 255 255 255
+    ui.ui_set_bg t b act_bg
+    ui.ui_set_fg t b th.fg
+    ui.ui_set_font t b 13 true
+  else
+    ui.ui_set_bg t b ui.color_none
+    ui.ui_set_fg t b th.fg
+    ui.ui_set_font t b 13 false
+  b
+
+def activity_overlay_for kind:String -> String
+  if kind == "uploads"
+    return "circle_up"
+  if kind == "moves"
+    return "circle_right"
+  if kind == "deletions"
+    return "circle_del"
+  if kind == "other"
+    return "circle_other"
+  "circle_down"
+
+def qml_canopy_activity inout t:UiTree ctl:CanopyController scroll_y:i64 th:CanopyTheme inout ovs:Array[CanopyIconOverlay] -> i64
+  sv = ui.ui_scroll t scroll_y 20 12 1
+
+  ## Activity header + segmented filter bar
+  ahdr = ui.ui_row t 10 0 36 0
+  albl = ui.ui_label t "Activity" 0 26 1
+  ui.ui_set_font t albl 18 true
+  ui.ui_set_fg t albl th.fg
+  ui.ui_append t ahdr albl
+
+  seg = ui.ui_row t 2 3 32 0
+  ui.ui_set_bg t seg th.field_bg
+  ui.ui_set_radius t seg 16
+  ui.ui_append t seg (filter_pill t "All" "all" ctl.filter_kind 64 th)
+  ui.ui_append t seg (filter_pill t "Uploads" "uploads" ctl.filter_kind 76 th)
+  ui.ui_append t seg (filter_pill t "Downloads" "downloads" ctl.filter_kind 90 th)
+  ui.ui_append t seg (filter_pill t "Moves" "moves" ctl.filter_kind 68 th)
+  ui.ui_append t seg (filter_pill t "Deletions" "deletions" ctl.filter_kind 82 th)
+  ui.ui_append t seg (filter_pill t "Other" "other" ctl.filter_kind 64 th)
+  ui.ui_append t ahdr seg
+  ui.ui_append t sv ahdr
+
+  ## Grouped activity list
+  mut last_group = ""
+  mut shown: i64 = 0
+  for ev in ctl.events
+    if ctl.filter_kind == "all" or ctl.filter_kind == ev.kind
+      shown += 1
+      if ev.date_group != last_group
+        last_group = ev.date_group
+        gl = ui.ui_label t ev.date_group 0 22 0
+        ui.ui_set_font t gl 12 true
+        ui.ui_set_fg t gl th.fg_muted
+        ui.ui_append t sv gl
+
+      row = ui.ui_row t 14 4 42 0
+      ico_wrap = ui.ui_add_node t "label" "" fixed_w=22 fixed_h=22 flex=0 padding=0 spacing=0 radius=0
+      ovs.push (CanopyIconOverlay { node_id: ico_wrap, kind: activity_overlay_for ev.kind, fg: th.fg_muted, clip_id: sv })
+
+      col = ui.ui_column t 2 0 0 1
+      fn_l = ui.ui_label t ev.filename 0 18 0
+      ui.ui_set_font t fn_l 13 false
+      ui.ui_set_fg t fn_l th.fg
+      act_l = ui.ui_label t ev.action_label 0 16 0
+      ui.ui_set_font t act_l 12 false
+      ui.ui_set_fg t act_l th.fg_muted
+      ui.ui_append t col fn_l
+      ui.ui_append t col act_l
+
+      tm = ui.ui_label t ev.time_str 56 20 0
+      ui.ui_set_font t tm 12 false
+      ui.ui_set_fg t tm th.fg_muted
+      ui.ui_set_align t tm 2
+
+      ui.ui_append t row ico_wrap
+      ui.ui_append t row col
+      ui.ui_append t row tm
+      ui.ui_append t sv row
+
+  if shown == 0
+    emp = ui.ui_label t "No activity matching this filter yet." 0 40 0
+    ui.ui_set_font t emp 13 false
+    ui.ui_set_fg t emp th.fg_muted
+    ui.ui_append t sv emp
+  sv

@@ -1,0 +1,124 @@
+## Direct 1-to-1 port of canopy/src/controller.rs
+import core_config
+import core_db
+import core_engine
+import core_cloud
+
+struct CanopyController
+  cfg: CanopyConfig
+  events: Array[CanopyEvent]
+  issues: Array[CanopyIssue]
+  browse_items: Array[CanopyCloudItem]
+  active_page: String
+  active_account: String
+  filter_kind: String
+  sidebar_open: bool
+  should_quit: bool
+  search_text: String
+  focused_field: String
+  browse_stack_ids: Array[String]
+  browse_stack_names: Array[String]
+  menu_open: bool
+  new_menu_open: bool
+  progress_open: bool
+  active_sheet: String
+  settings_tab: i64
+  account_tab: String
+  signin_tab: i64
+  help_tab: i64
+  help_topic: i64
+  add_folder_path: String
+  add_folder_mode: i64
+  share_path: String
+  share_anyone: bool
+  share_role: String
+  share_email: String
+  confirm_title: String
+  confirm_msg: String
+  confirm_ok: String
+  confirm_action: String
+  conflict_always: bool
+  toast_msg: String
+  preview_lines: Array[String]
+  rclone_remotes: Array[RcloneRemote]
+  ignore_rule_input: String
+
+def canopy_controller_reload_browse inout ctl:CanopyController -> ()
+  if ctl.active_page == "search"
+    ctl.browse_items = core_db.canopy_search_items ctl.cfg ctl.search_text
+    return ()
+  mut sec = "my_drive"
+  if ctl.active_page == "shared"
+    sec = "shared"
+  elif ctl.active_page == "drives"
+    sec = "shared_drives"
+  elif ctl.active_page == "starred"
+    sec = "starred"
+  mut fid = ""
+  if ctl.browse_stack_ids.length > 0
+    fid = ctl.browse_stack_ids[ctl.browse_stack_ids.length - 1]
+  mut prels: Array[String] = []
+  for nm in ctl.browse_stack_names
+    prels.push nm
+  ctl.browse_items = core_db.canopy_browse_items ctl.cfg ctl.active_account sec fid (prels.join "/")
+
+def canopy_controller_reload_preview inout ctl:CanopyController -> ()
+  mut lines: Array[String] = []
+  if ctl.cfg.accounts.length > 0
+    acc = ctl.cfg.accounts[0]
+    for r in acc.roots
+      plan = core_engine.engine_plan_root acc r
+      if plan.length == 0
+        lines.push "${r.name}: nothing to do"
+      else
+        lines.push "${r.name} (${plan.length} change(s)):"
+        for p in plan
+          lines.push "  ${p.summary}"
+  ctl.preview_lines = lines
+
+def canopy_controller_new -> CanopyController
+  cfg = core_config.canopy_load_config
+  evs = core_db.canopy_load_events_for cfg 100
+  iss = core_db.canopy_load_issues_for cfg
+  mut acc_id = cfg.email
+  if cfg.accounts.length > 0
+    acc_id = cfg.accounts[0].id
+  CanopyController {
+    cfg,
+    events: evs,
+    issues: iss,
+    browse_items: [],
+    active_page: "activity",
+    active_account: acc_id,
+    filter_kind: "all",
+    sidebar_open: true,
+    should_quit: false,
+    search_text: "",
+    focused_field: "",
+    browse_stack_ids: [],
+    browse_stack_names: [],
+    menu_open: false,
+    new_menu_open: false,
+    progress_open: false,
+    active_sheet: "",
+    settings_tab: 0,
+    account_tab: "general",
+    signin_tab: 0,
+    help_tab: 0,
+    help_topic: 0,
+    add_folder_path: "",
+    add_folder_mode: 0,
+    share_path: "",
+    share_anyone: false,
+    share_role: "reader",
+    share_email: "",
+    confirm_title: "",
+    confirm_msg: "",
+    confirm_ok: "OK",
+    confirm_action: "",
+    conflict_always: false,
+    toast_msg: "",
+    preview_lines: [],
+    rclone_remotes: [],
+    ignore_rule_input: ""
+  }

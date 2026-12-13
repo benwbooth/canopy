@@ -1,0 +1,84 @@
+## Auto-ported from single.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+## One canopy window at a time. The first `canopy` takes the session-bus
+## name io.github.benwbooth.Canopy (before Qt starts, so two launches at
+## once can't both win); a later one hands over what it was asked to open,
+## plus its XDG activation token, and exits. The running window then raises
+## itself (and opens the Share/Add sheet if asked).
+# use crate::bridge::ffi
+# use cxx_qt::CxxQtThread
+# use std::sync::{Mutex,OnceLock}
+# rs:single.rs:11
+def NAME -> String
+  "io.github.benwbooth.Canopy"
+# rs:single.rs:12
+def PATH -> String
+  "/io/github/benwbooth/Canopy"
+# type Qt = CxxQtThread[Canopy]
+## Requests that came in before the window's controller existed.
+# rs:single.rs:17
+struct State
+  qt: Option[Qt]
+  pending: Array[String]
+
+def State_default -> State
+  State
+    qt: None
+    pending: []
+
+# rs:single.rs:21
+def STATE -> State
+  rs_compat.mutex_new (State { qt: None, pending: [] })
+## Holds the name for the life of the process.
+# rs:single.rs:23
+def CONN -> OnceLock[Connection]
+  OnceLock_new
+# rs:single.rs:25
+struct Own
+
+# --- impl Own (rs:single.rs:28) ---
+# rs:single.rs:30
+def Own_activate self:Own request:String -> i64
+  deliver request
+
+# rs:single.rs:35
+def deliver req:String -> i64
+  mut st = STATE.lock.unwrap
+  _m0 = st.qt
+  match _m0
+    Some ->
+      mut qt = _m0.unwrap
+      qt.queue (fn (s) = crate_controller_activate s req)
+    None -> st.pending.push req
+
+## The controller exists: deliver what waited, and everything after.
+# rs:single.rs:46
+def attach qt:Qt -> i64
+  mut st = STATE.lock.unwrap
+  for req in st.pending.drain rs_compat.range_full
+    qt.queue (fn (s) = crate_controller_activate s req)
+  st.qt = Some qt
+
+## True: this process is the window (it now holds the name, or there's no
+## session bus). False: a running canopy took the request; exit.
+# rs:single.rs:56
+def claim_or_forward request:Value -> bool
+  mut conn = (zbus_blocking_connection_Builder_session.and_then (fn (b) = b.serve_at PATH Own)).and_then (fn (b) = b.build)
+  _opt1 = conn
+  if _opt1.is_none
+    return true
+  mut c = _opt1.unwrap
+  _m2 = c.request_name_with_flags NAME RequestNameFlags.DoNotQueue
+  match _m2
+    Ok ->
+      CONN.set c
+      true
+    Ok ->
+      (c.call_method (Some NAME) PATH (Some NAME) "Activate" request).is_none
+    Err -> true
+

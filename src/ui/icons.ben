@@ -1,0 +1,127 @@
+## Crisp vector icon overlays for Breeze status/places & circular activity icons
+import ui
+
+struct CanopyIconOverlay
+  node_id: i64
+  kind: String
+  fg: Color
+  clip_id: i64
+
+def draw_warning_triangle c:i64 cx:i64 cy:i64 fg:Color -> ()
+  ## Filled amber triangle (13px high, 14px wide) with crisp white '!'
+  top_y = cy - 6
+  mut dy: i64 = 0
+  while dy <= 12
+    hw = (dy * 7) / 12
+    ui.ui_draw_line c (cx - hw) (top_y + dy) (cx + hw) (top_y + dy) fg.r fg.g fg.b 255
+    dy += 1
+  ## Exclamation mark inside triangle
+  ui.ui_fill_rect c cx (top_y + 4) 2 5 0 255 255 255 255
+  ui.ui_fill_rect c cx (top_y + 10) 2 2 0 255 255 255 255
+
+def draw_conflict_badge c:i64 cx:i64 cy:i64 bg:Color -> ()
+  ## Rounded purple square with crisp white '?'
+  bx = cx - 7
+  by = cy - 7
+  ui.ui_fill_rect c bx by 14 14 3 bg.r bg.g bg.b 255
+  tw = ui.ui_measure_text_bold "?" 10
+  ui.ui_draw_text c (cx - tw / 2) (by + 1) "?" 10 true 255 255 255 255
+
+def draw_cloud_outline c:i64 cx:i64 cy:i64 fg:Color -> ()
+  ## Crisp transparent cloud outline matching Breeze folder-cloud-symbolic
+  r = fg.r
+  g = fg.g
+  b = fg.b
+  a = fg.a
+  ## Bottom base
+  ui.ui_draw_line c (cx - 4) (cy + 4) (cx + 4) (cy + 4) r g b a
+  ## Right lobe
+  ui.ui_draw_line c (cx + 4) (cy + 4) (cx + 6) (cy + 2) r g b a
+  ui.ui_draw_line c (cx + 6) (cy + 2) (cx + 6) cy r g b a
+  ui.ui_draw_line c (cx + 6) cy (cx + 4) (cy - 1) r g b a
+  ## Top dome
+  ui.ui_draw_line c (cx + 4) (cy - 1) (cx + 3) (cy - 3) r g b a
+  ui.ui_draw_line c (cx + 3) (cy - 3) (cx + 1) (cy - 4) r g b a
+  ui.ui_draw_line c (cx + 1) (cy - 4) (cx - 2) (cy - 4) r g b a
+  ui.ui_draw_line c (cx - 2) (cy - 4) (cx - 4) (cy - 2) r g b a
+  ui.ui_draw_line c (cx - 4) (cy - 2) (cx - 4) (cy - 1) r g b a
+  ## Left lobe
+  ui.ui_draw_line c (cx - 4) (cy - 1) (cx - 6) cy r g b a
+  ui.ui_draw_line c (cx - 6) cy (cx - 6) (cy + 2) r g b a
+  ui.ui_draw_line c (cx - 6) (cy + 2) (cx - 4) (cy + 4) r g b a
+
+def draw_circle_arrow c:i64 cx:i64 cy:i64 sz:i64 kind:String fg:Color -> ()
+  rad = sz / 2
+  ui.ui_stroke_rect c (cx - rad) (cy - rad) sz sz rad fg.r fg.g fg.b 210
+  r = fg.r
+  g = fg.g
+  b = fg.b
+  a = 240
+  if kind == "circle_down" or kind == "header_download"
+    ui.ui_draw_line c cx (cy - 4) cx (cy + 4) r g b a
+    ui.ui_draw_line c (cx - 3) (cy + 1) cx (cy + 4) r g b a
+    ui.ui_draw_line c (cx + 3) (cy + 1) cx (cy + 4) r g b a
+  elif kind == "circle_up"
+    ui.ui_draw_line c cx (cy + 4) cx (cy - 4) r g b a
+    ui.ui_draw_line c (cx - 3) (cy - 1) cx (cy - 4) r g b a
+    ui.ui_draw_line c (cx + 3) (cy - 1) cx (cy - 4) r g b a
+  elif kind == "circle_right"
+    ui.ui_draw_line c (cx - 4) cy (cx + 4) cy r g b a
+    ui.ui_draw_line c (cx + 1) (cy - 3) (cx + 4) cy r g b a
+    ui.ui_draw_line c (cx + 1) (cy + 3) (cx + 4) cy r g b a
+  elif kind == "circle_del"
+    ui.ui_draw_line c (cx - 3) (cy - 3) (cx + 3) (cy + 3) r g b a
+    ui.ui_draw_line c (cx + 3) (cy - 3) (cx - 3) (cy + 3) r g b a
+  else
+    ui.ui_fill_rect c (cx - 2) (cy - 2) 4 4 2 r g b a
+
+def draw_circle_question c:i64 cx:i64 cy:i64 sz:i64 fg:Color -> ()
+  rad = sz / 2
+  ui.ui_stroke_rect c (cx - rad) (cy - rad) sz sz rad fg.r fg.g fg.b 210
+  tw = ui.ui_measure_text "?" 12
+  ui.ui_draw_text c (cx - tw / 2) (cy - 6) "?" 12 false fg.r fg.g fg.b 235
+
+def rect_overlaps a:Rect b:Rect -> bool
+  (a.x < b.x + b.w) and (a.x + a.w > b.x) and (a.y < b.y + b.h) and (a.y + a.h > b.y)
+
+def draw_icon_overlays c:i64 tree:UiTree overlays:Array[CanopyIconOverlay] modal_id:i64=-1 -> ()
+  mut has_modal = false
+  mut mr = Rect x=0 y=0 w=0 h=0
+  if modal_id >= 0 and modal_id < tree.nodes.length
+    mr = tree.nodes[modal_id].rect
+    if mr.w > 0 and mr.h > 0
+      has_modal = true
+  for ov in overlays
+    if ov.node_id < 0 or ov.node_id >= tree.nodes.length
+      continue
+    r = tree.nodes[ov.node_id].rect
+    if r.w <= 0 or r.h <= 0
+      continue
+    if has_modal and (rect_overlaps r mr)
+      continue
+    mut clipped = false
+    if ov.clip_id >= 0 and ov.clip_id < tree.nodes.length
+      cr = tree.nodes[ov.clip_id].rect
+      if r.y + r.h <= cr.y or r.y >= cr.y + cr.h
+        continue
+      ui.ui_clip_set c cr.x cr.y cr.w cr.h
+      clipped = true
+    cx = r.x + r.w / 2
+    cy = r.y + r.h / 2
+    mut fg = ov.fg
+    if has_modal
+      fg = Color { r: (fg.r * 110) / 255, g: (fg.g * 110) / 255, b: (fg.b * 110) / 255, a: fg.a }
+    if ov.kind == "warning"
+      draw_warning_triangle c cx cy fg
+    elif ov.kind == "conflict"
+      draw_conflict_badge c cx cy fg
+    elif ov.kind == "cloud" or ov.kind == "cloud_active"
+      draw_cloud_outline c cx cy fg
+    elif ov.kind == "header_download"
+      draw_circle_arrow c cx cy 18 ov.kind fg
+    elif ov.kind == "header_help"
+      draw_circle_question c cx cy 18 fg
+    else
+      draw_circle_arrow c cx cy 20 ov.kind fg
+    if clipped
+      ui.ui_clip_clear c

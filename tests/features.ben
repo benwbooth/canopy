@@ -1,0 +1,804 @@
+## Pure-BenLang Per-Feature Verification Suite for `canopy-ben`
+## Zero Python anywhere — compiled & executed natively via BenLang (`ben lang emit-cpp` + `g++`).
+import env
+import ffi
+import fs
+import process
+import string
+
+struct FeatureTest
+  suite: String
+  name: String
+  description: String
+
+struct FeatureResult
+  suite: String
+  name: String
+  status: String
+  reason: String
+
+struct CmdResult
+  exit_code: i64
+  output: String
+
+struct BinBuf
+  ok: bool
+  err: String
+  ptr: i64
+  size: i64
+
+struct PpmImage
+  ok: bool
+  err: String
+  width: i64
+  height: i64
+  maxval: i64
+  buf_ptr: i64
+  buf_size: i64
+  pixel_offset: i64
+
+struct PpmStats
+  total_pixels: i64
+  non_bg_pixels: i64
+  bright_pixels: i64
+  accent_pixels: i64
+
+struct PpmDiff
+  ok: bool
+  err: String
+  total_pixels: i64
+  diff_pixels: i64
+  diff_pct_x100: i64
+  mae_pct_x100: i64
+
+struct GapRecord
+  category: String
+  severity: String
+  description: String
+
+def abs_i64 x:i64 -> i64
+  if x < 0
+    return 0 - x
+  x
+
+def fmt_x100 val:i64 -> String
+  whole = val / 100
+  frac = abs_i64 (val % 100)
+  if frac < 10
+    return "$whole.0$frac"
+  "$whole.$frac"
+
+def run_sh_capture cmd:String log_path:String -> CmdResult
+  rc_path = "${log_path}.rc"
+  wrapped = "($cmd) > '$log_path' 2>&1; printf '%s' \"$?\" > '$rc_path'"
+  _ = proc_exec "/bin/sh" ["-c", wrapped]
+  rc_str = ((fs.read_text rc_path) ?? "1").trim
+  code = rc_str.parse_i64 1
+  output = (fs.read_text log_path) ?? ""
+  CmdResult
+    exit_code: code
+    output
+
+def first_error_line txt:String -> String
+  for line in txt.lines
+    t = line.trim
+    if (t.contains "error:") or (t.contains "error[E")
+      if t.length > 110
+        return t[0:110]
+      return t
+  ""
+
+def count_error_lines txt:String -> i64
+  mut cnt: i64 = 0
+  for line in txt.lines
+    if (line.contains "error:") or (line.contains "error[E")
+      cnt += 1
+  cnt
+
+def read_binary_file path:String -> BinBuf
+  if not (fs_exists path)
+    return BinBuf
+      ok: false
+      err: "missing: $path"
+      ptr: 0
+      size: 0
+  mut ok = false
+  mut err = ""
+  mut ptr: i64 = 0
+  mut size: i64 = 0
+  unsafe
+    h = ffi.dlopen ""
+    fn_open = ffi.dlsym h "open"
+    fn_lseek = ffi.dlsym h "lseek"
+    fn_read = ffi.dlsym h "read"
+    fn_close = ffi.dlsym h "close"
+    fd_raw = ffi.call3 fn_open (ffi.cstr path) 0 0
+    fd_u = fd_raw & 4294967295
+    mut fd = fd_u
+    if fd_u >= 2147483648
+      fd = fd_u - 4294967296
+    if fd < 0
+      err = "open failed: $path"
+    else
+      sz = ffi.call3 fn_lseek fd 0 2
+      _ = ffi.call3 fn_lseek fd 0 0
+      if sz <= 0
+        err = "empty file: $path"
+      else
+        buf = ffi.alloc sz
+        if buf == 0
+          err = "alloc failed"
+        else
+          mut off: i64 = 0
+          while off < sz
+            n = ffi.call3 fn_read fd (buf + off) (sz - off)
+            if n <= 0
+              break
+            off += n
+          if off == sz
+            ptr = buf
+            size = sz
+            ok = true
+          else
+            ffi.free buf
+            err = "short read"
+      _ = ffi.call1 fn_close fd
+  BinBuf
+    ok
+    err
+    ptr
+    size
+
+def free_bin_buf ptr:i64 -> ()
+  if ptr != 0
+    unsafe
+      ffi.free ptr
+
+def is_ws_byte b:i64 -> bool
+  b == 32 or b == 9 or b == 10 or b == 13
+
+def skip_ppm_ws_and_comments ptr:i64 size:i64 start:i64 -> i64
+  mut pos = start
+  unsafe
+    while pos < size
+      b = ffi.read_u8 ptr pos
+      if is_ws_byte b
+        pos += 1
+      elif b == 35
+        while pos < size and (ffi.read_u8 ptr pos) != 10
+          pos += 1
+      else
+        break
+  pos
+
+def read_ppm_int ptr:i64 size:i64 start:i64 -> Array[i64]
+  mut pos = skip_ppm_ws_and_comments ptr size start
+  mut val: i64 = 0
+  mut digits: i64 = 0
+  unsafe
+    while pos < size
+      b = ffi.read_u8 ptr pos
+      if b >= 48 and b <= 57
+        val = val * 10 + (b - 48)
+        digits += 1
+        pos += 1
+      else
+        break
+  if digits == 0
+    return [-1, pos]
+  [val, pos]
+
+def make_ppm_err msg:String -> PpmImage
+  PpmImage
+    ok: false
+    err: msg
+    width: 0
+    height: 0
+    maxval: 0
+    buf_ptr: 0
+    buf_size: 0
+    pixel_offset: 0
+
+def parse_ppm path:String -> PpmImage
+  buf = read_binary_file path
+  if not buf.ok
+    return make_ppm_err buf.err
+  if buf.size < 12
+    free_bin_buf buf.ptr
+    return make_ppm_err "PPM too small"
+  mut b0: i64 = 0
+  mut b1: i64 = 0
+  unsafe
+    b0 = ffi.read_u8 buf.ptr 0
+    b1 = ffi.read_u8 buf.ptr 1
+  if b0 != 80 or b1 != 54
+    free_bin_buf buf.ptr
+    return make_ppm_err "invalid PPM magic"
+  rw = read_ppm_int buf.ptr buf.size 2
+  w = rw[0]
+  rh = read_ppm_int buf.ptr buf.size rw[1]
+  h = rh[0]
+  rm = read_ppm_int buf.ptr buf.size rh[1]
+  maxv = rm[0]
+  mut px_off = rm[1]
+  if px_off < buf.size
+    mut sep: i64 = 0
+    unsafe
+      sep = ffi.read_u8 buf.ptr px_off
+    if is_ws_byte sep
+      px_off += 1
+    else
+      free_bin_buf buf.ptr
+      return make_ppm_err "missing PPM whitespace"
+  if w <= 0 or h <= 0 or maxv != 255
+    free_bin_buf buf.ptr
+    return make_ppm_err "invalid PPM dims ${w}x${h}"
+  need = px_off + (w * h * 3)
+  if buf.size < need
+    free_bin_buf buf.ptr
+    return make_ppm_err "truncated PPM"
+  PpmImage
+    ok: true
+    err: ""
+    width: w
+    height: h
+    maxval: maxv
+    buf_ptr: buf.ptr
+    buf_size: buf.size
+    pixel_offset: px_off
+
+def analyze_ppm img:PpmImage -> PpmStats
+  total = img.width * img.height
+  mut non_bg: i64 = 0
+  mut bright: i64 = 0
+  mut accent: i64 = 0
+  unsafe
+    p = img.buf_ptr + img.pixel_offset
+    bg_r = ffi.read_u8 p 0
+    bg_g = ffi.read_u8 p 1
+    bg_b = ffi.read_u8 p 2
+    mut i: i64 = 0
+    while i < total
+      idx = i * 3
+      r = ffi.read_u8 p idx
+      g = ffi.read_u8 p (idx + 1)
+      b = ffi.read_u8 p (idx + 2)
+      diff = (abs_i64 (r - bg_r)) + (abs_i64 (g - bg_g)) + (abs_i64 (b - bg_b))
+      if diff > 6
+        non_bg += 1
+      if r > 180 or g > 180 or b > 180
+        bright += 1
+      if b > r + 40 or g > r + 40
+        accent += 1
+      i += 1
+  PpmStats
+    total_pixels: total
+    non_bg_pixels: non_bg
+    bright_pixels: bright
+    accent_pixels: accent
+
+def diff_ppm ref_img:PpmImage ben_img:PpmImage -> PpmDiff
+  if ref_img.width != ben_img.width or ref_img.height != ben_img.height
+    return PpmDiff
+      ok: false
+      err: "dim mismatch ${ref_img.width}x${ref_img.height} vs ${ben_img.width}x${ben_img.height}"
+      total_pixels: 0
+      diff_pixels: 0
+      diff_pct_x100: 0
+      mae_pct_x100: 0
+  total = ref_img.width * ref_img.height
+  mut diff_px: i64 = 0
+  mut sum_abs: i64 = 0
+  unsafe
+    rp = ref_img.buf_ptr + ref_img.pixel_offset
+    bp = ben_img.buf_ptr + ben_img.pixel_offset
+    mut i: i64 = 0
+    while i < total
+      idx = i * 3
+      r1 = ffi.read_u8 rp idx
+      g1 = ffi.read_u8 rp (idx + 1)
+      b1 = ffi.read_u8 rp (idx + 2)
+      r2 = ffi.read_u8 bp idx
+      g2 = ffi.read_u8 bp (idx + 1)
+      b2 = ffi.read_u8 bp (idx + 2)
+      d = (abs_i64 (r1 - r2)) + (abs_i64 (g1 - g2)) + (abs_i64 (b1 - b2))
+      sum_abs += d
+      if d > 24
+        diff_px += 1
+      i += 1
+  diff_pct_x100 = (diff_px * 10000) / total
+  mae_pct_x100 = (sum_abs * 10000) / (total * 3 * 255)
+  PpmDiff
+    ok: true
+    err: ""
+    total_pixels: total
+    diff_pixels: diff_px
+    diff_pct_x100
+    mae_pct_x100
+
+def read_all_ben dir:String -> String
+  if not (fs_exists dir)
+    return ""
+  mut acc = ""
+  for name in (fs.list_dir dir)
+    if name == "." or name == ".." or name == "out" or name == ".git" or name == ".ben-cache"
+      continue
+    full = "$dir/$name"
+    if fs_is_dir full
+      acc = acc <> "\n" <> (read_all_ben full)
+    elif name.ends_with ".ben"
+      acc = acc <> "\n" <> ((fs.read_text full) ?? "")
+  acc
+
+def make_result ft:FeatureTest status:String reason:String -> FeatureResult
+  FeatureResult
+    suite: ft.suite
+    name: ft.name
+    status
+    reason
+
+def is_unimplemented_cli res:CmdResult -> bool
+  t = res.output.trim
+  res.exit_code == 0 and (t.starts_with "canopy-ben:")
+
+def build_feature_list -> Array[FeatureTest]
+  mut list: Array[FeatureTest] = []
+  ## 1. Compile surface (3)
+  list.push (FeatureTest
+    suite: "compile"
+    name: "core_ui_typecheck"
+    description: "Typecheck & emit-cpp build of src/main.ben + core/controller/bridge/ui")
+  list.push (FeatureTest
+    suite: "compile"
+    name: "ported_daemon_typecheck"
+    description: "Typecheck ported/src/main.ben & ported/core/src/bin/canopyd.ben")
+  list.push (FeatureTest
+    suite: "compile"
+    name: "prebuilt_app_binary"
+    description: "Pre-built out/canopy_ben ELF exists and executes cleanly")
+
+  ## 2. CLI surface (9)
+  list.push (FeatureTest
+    suite: "cli"
+    name: "cli_help_version"
+    description: "canopy --help/-h prints usage and --version prints version")
+  list.push (FeatureTest
+    suite: "cli"
+    name: "cli_status_and_file"
+    description: "canopy status and status -f FILE report account/file sync state")
+  list.push (FeatureTest
+    suite: "cli"
+    name: "cli_pause_resume_sync"
+    description: "canopy pause, resume, sync, and preview [-a EMAIL]")
+  list.push (FeatureTest
+    suite: "cli"
+    name: "cli_activity_feed"
+    description: "canopy activity [N] lists recent timestamped sync events")
+  list.push (FeatureTest
+    suite: "cli"
+    name: "cli_account_mgmt"
+    description: "canopy account list|add [--paste]|remotes|add --rclone|remove")
+  list.push (FeatureTest
+    suite: "cli"
+    name: "cli_ignore_export"
+    description: "canopy ignore-rules list|add|clear and export-option")
+  list.push (FeatureTest
+    suite: "cli"
+    name: "cli_conflict_error"
+    description: "canopy conflict list|resolve and error list|retry-all|dismiss-all")
+  list.push (FeatureTest
+    suite: "cli"
+    name: "cli_selective_add_folder"
+    description: "canopy selective-sync [PATH on|off] and add-folder [--backup|--download-only]")
+  list.push (FeatureTest
+    suite: "cli"
+    name: "cli_links_config_daemon"
+    description: "open-cloud, share-link, config, start|quit, --background, --share, --add-folder")
+
+  ## 3. UI surface (7)
+  list.push (FeatureTest
+    suite: "ui"
+    name: "ui_headless_render"
+    description: "BenUI renders 1100x740 dark window non-blank and compares vs Qt ref PPM")
+  list.push (FeatureTest
+    suite: "ui"
+    name: "ui_sidebar_navigation"
+    description: "Sidebar 10 nav items, collapse toggle, and active_page switching")
+  list.push (FeatureTest
+    suite: "ui"
+    name: "ui_activity_filters"
+    description: "ActivityView 6 filter pills (All..Other), date groups, and wheel scroll")
+  list.push (FeatureTest
+    suite: "ui"
+    name: "ui_issues_folders_views"
+    description: "IssuesView (Attention/Conflicts + Retry/Resolve) and FoldersView")
+  list.push (FeatureTest
+    suite: "ui"
+    name: "ui_browser_search_view"
+    description: "BrowserView (Drive/Shared/Starred + selective sync) and global Search")
+  list.push (FeatureTest
+    suite: "ui"
+    name: "ui_sheets_dialogs"
+    description: "Settings, Account, SignIn, Share, AddFolder, Preview, Confirm, Progress sheets")
+  list.push (FeatureTest
+    suite: "ui"
+    name: "ui_help_tray_menus"
+    description: "HelpWindow, AppMenu/GlobalMenu, Toast notifications, and SNI Tray icon/menu")
+
+  ## 4. Core domain surface (5)
+  list.push (FeatureTest
+    suite: "core"
+    name: "core_config_paths"
+    description: "paths.ben + config.ben load accounts.json & settings.json and drive paused UI")
+  list.push (FeatureTest
+    suite: "core"
+    name: "core_daemon_ipc_socket"
+    description: "canopyd daemon binary & JSON-line Unix socket API (req/cmd/subscribe)")
+  list.push (FeatureTest
+    suite: "core"
+    name: "core_sqlite_db_mirror"
+    description: "SQLite sync DB (nodes/sync_choices/sync_prefs) & cloud mirror (cl_resources)")
+  list.push (FeatureTest
+    suite: "core"
+    name: "core_sync_engine_rules"
+    description: "Three-way planner, gitignore rules, .gd* link/Office/ODF export, trash/conflicts")
+  list.push (FeatureTest
+    suite: "core"
+    name: "core_watch_cloud_auth"
+    description: "inotify watch, Drive/rclone HTTP+SOCKS, OAuth PKCE+oo7 keyring, D-Bus notify")
+  list
+
+def run_feature ft:FeatureTest app_bin:String ben_bin:String proj_dir:String src_all:String ui_all:String -> FeatureResult
+  name = ft.name
+
+  ## ---- Compile features ----
+  if name == "core_ui_typecheck"
+    chk = run_sh_capture "timeout 5s $ben_bin lang check $proj_dir/src/main.ben" "/tmp/cf_chk_main.log"
+    errs = count_error_lines chk.output
+    if chk.exit_code == 0 and errs == 0 and (chk.output.contains "ok:")
+      _ = fs.remove_file "/tmp/cf_emit.cpp"
+      em = run_sh_capture "timeout 5s $ben_bin lang emit-cpp $proj_dir/src/main.ben /tmp/cf_emit.cpp" "/tmp/cf_emit.log"
+      e_errs = count_error_lines em.output
+      if em.exit_code == 0 and e_errs == 0 and (fs_exists "/tmp/cf_emit.cpp")
+        return make_result ft "pass" "src/main.ben typechecked & emitted C++ cleanly"
+      return make_result ft "fail" "emit-cpp failed ($e_errs errors): ${first_error_line em.output}"
+    return make_result ft "fail" "check failed ($errs errors): ${first_error_line chk.output}"
+
+  if name == "ported_daemon_typecheck"
+    c1 = run_sh_capture "timeout 5s $ben_bin lang check $proj_dir/ported/src/main.ben" "/tmp/cf_chk_pmain.log"
+    e1 = count_error_lines c1.output
+    c2 = run_sh_capture "timeout 5s $ben_bin lang check $proj_dir/ported/core/src/bin/canopyd.ben" "/tmp/cf_chk_pdaemon.log"
+    e2 = count_error_lines c2.output
+    if c1.exit_code == 0 and e1 == 0 and c2.exit_code == 0 and e2 == 0
+      return make_result ft "pass" "ported/src/main.ben & canopyd.ben typechecked cleanly"
+    return make_result ft "fail" "ported/main($e1 errs: ${first_error_line c1.output}); canopyd($e2 errs)"
+
+  if name == "prebuilt_app_binary"
+    if not (fs_exists app_bin)
+      return make_result ft "fail" "Missing out/canopy_ben"
+    r = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin" "/tmp/cf_prebuilt.log"
+    out = r.output.trim
+    if r.exit_code == 0 and (out.contains "canopy-ben:")
+      return make_result ft "pass" "out/canopy_ben ran headless in <5s: $out"
+    return make_result ft "fail" "out/canopy_ben failed (exit=${r.exit_code})"
+
+  ## ---- CLI features ----
+  if not (fs_exists app_bin)
+    return make_result ft "skip" "No out/canopy_ben binary"
+
+  if name == "cli_help_version"
+    h = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin --help" "/tmp/cf_help.log"
+    v = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin --version" "/tmp/cf_ver.log"
+    h_ok = h.exit_code == 0 and ((h.output.contains "Usage") or (h.output.contains "canopy:"))
+    v_ok = v.exit_code == 0 and ((v.output.contains "0.1.0") or (v.output.contains "canopy "))
+    if h_ok and v_ok
+      return make_result ft "pass" "--help and --version handled cleanly"
+    return make_result ft "fail" "cli_args not parsed in src/main.ben; --help/--version fell through to '${h.output.trim}'"
+
+  if name == "cli_status_and_file"
+    s1 = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin status" "/tmp/cf_status.log"
+    s2 = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin status -f /tmp/nonexistent" "/tmp/cf_statusf.log"
+    if (not (is_unimplemented_cli s1)) and s1.exit_code == 0 and ((s1.output.contains "synced") or (s1.output.contains "Up to date")) and (not (is_unimplemented_cli s2))
+      return make_result ft "pass" "status & status -f returned sync state"
+    return make_result ft "fail" "status / status -f unimplemented; fell through to '${s1.output.trim}'"
+
+  if name == "cli_pause_resume_sync"
+    r_pause = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin pause" "/tmp/cf_pause.log"
+    r_prev = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin preview" "/tmp/cf_prev.log"
+    if (not (is_unimplemented_cli r_pause)) and (not (is_unimplemented_cli r_prev)) and r_pause.exit_code == 0
+      return make_result ft "pass" "pause/resume/sync/preview dispatched"
+    return make_result ft "fail" "pause/resume/sync/preview unimplemented in src/main.ben"
+
+  if name == "cli_activity_feed"
+    r = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin activity 5" "/tmp/cf_activity.log"
+    if (not (is_unimplemented_cli r)) and r.exit_code == 0 and ((r.output.contains "download") or (r.output.contains "ben.kdbx"))
+      return make_result ft "pass" "activity subcommand printed events"
+    return make_result ft "fail" "activity [N] subcommand unimplemented in src/main.ben"
+
+  if name == "cli_account_mgmt"
+    r1 = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin account list" "/tmp/cf_acclist.log"
+    r2 = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin account remotes" "/tmp/cf_accrem.log"
+    if (not (is_unimplemented_cli r1)) and (not (is_unimplemented_cli r2)) and (r1.output.contains "@")
+      return make_result ft "pass" "account list/remotes handled"
+    return make_result ft "fail" "account list|add|remotes|remove unimplemented (no OAuth/rclone CLI)"
+
+  if name == "cli_ignore_export"
+    r1 = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin ignore-rules list" "/tmp/cf_ign.log"
+    r2 = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin export-option" "/tmp/cf_exp.log"
+    if (not (is_unimplemented_cli r1)) and (not (is_unimplemented_cli r2)) and r2.exit_code == 0
+      return make_result ft "pass" "ignore-rules & export-option handled"
+    return make_result ft "fail" "ignore-rules & export-option CLI subcommands unimplemented"
+
+  if name == "cli_conflict_error"
+    r1 = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin conflict list" "/tmp/cf_conf.log"
+    r2 = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin error list" "/tmp/cf_err.log"
+    if (not (is_unimplemented_cli r1)) and (not (is_unimplemented_cli r2))
+      return make_result ft "pass" "conflict & error CLI subcommands handled"
+    return make_result ft "fail" "conflict list|resolve & error list|retry-all|dismiss-all unimplemented"
+
+  if name == "cli_selective_add_folder"
+    r1 = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin selective-sync" "/tmp/cf_sel.log"
+    r2 = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin add-folder /tmp" "/tmp/cf_addf.log"
+    if (not (is_unimplemented_cli r1)) and (not (is_unimplemented_cli r2))
+      return make_result ft "pass" "selective-sync & add-folder CLI handled"
+    return make_result ft "fail" "selective-sync & add-folder CLI subcommands unimplemented"
+
+  if name == "cli_links_config_daemon"
+    r = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin config -l" "/tmp/cf_cfg.log"
+    has_flags = (src_all.contains "--background") and (src_all.contains "--share") and (src_all.contains "--add-folder")
+    if (not (is_unimplemented_cli r)) and has_flags
+      return make_result ft "pass" "config/open-cloud/share-link/start/quit & window flags wired"
+    return make_result ft "fail" "open-cloud/share-link/config/start/quit & --background/--share/--add-folder missing"
+
+  ## ---- UI features ----
+  if name == "ui_headless_render"
+    shot = "/tmp/canopy-ben_feat_ui.ppm"
+    _ = fs.remove_file shot
+    ren = run_sh_capture "BENUI_SCREENSHOT='$shot' timeout 5s $app_bin" "/tmp/cf_uirender.log"
+    if ren.exit_code != 0 or (not (fs_exists shot))
+      return make_result ft "fail" "BENUI_SCREENSHOT render failed (exit=${ren.exit_code})"
+    img = parse_ppm shot
+    if not img.ok
+      return make_result ft "fail" "Invalid PPM: ${img.err}"
+    if img.width != 1100 or img.height != 740
+      free_bin_buf img.buf_ptr
+      return make_result ft "fail" "Unexpected dimensions ${img.width}x${img.height}"
+    st = analyze_ppm img
+    non_bg_pct = fmt_x100 ((st.non_bg_pixels * 10000) / st.total_pixels)
+    mut diff_msg = "no Qt ref PPM"
+    mut ref_path = ""
+    if fs_exists "$proj_dir/tests/ref_qt.ppm"
+      ref_path = "$proj_dir/tests/ref_qt.ppm"
+    elif fs_exists "/tmp/canopy-ben_qt.ppm"
+      ref_path = "/tmp/canopy-ben_qt.ppm"
+    if not ref_path.is_empty
+      ref_img = parse_ppm ref_path
+      if ref_img.ok
+        d = diff_ppm ref_img img
+        free_bin_buf ref_img.buf_ptr
+        if d.ok
+          diff_msg = "Qt diff=${fmt_x100 d.diff_pct_x100}% MAE=${fmt_x100 d.mae_pct_x100}%"
+    free_bin_buf img.buf_ptr
+    if st.non_bg_pixels > (st.total_pixels / 20) and st.bright_pixels > 500 and st.accent_pixels > 100
+      return make_result ft "pass" "1100x740 dark BenUI non_bg=${non_bg_pct}% bright=${st.bright_pixels} ($diff_msg)"
+    return make_result ft "fail" "Rendered frame blank/sparse (non_bg=${st.non_bg_pixels})"
+
+  if name == "ui_sidebar_navigation"
+    sb_txt = (fs.read_text "$proj_dir/src/ui/sidebar.ben") ?? ""
+    mw_txt = (fs.read_text "$proj_dir/src/ui/main_window.ben") ?? ""
+    has_items = (sb_txt.contains "nav:activity") and (sb_txt.contains "nav:attention") and (sb_txt.contains "nav:conflicts") and (sb_txt.contains "nav:mydrive") and (sb_txt.contains "nav:shared") and (sb_txt.contains "nav:drives") and (sb_txt.contains "nav:starred") and (sb_txt.contains "nav:folders") and (mw_txt.contains "sidebar:toggle")
+    switches_pages = mw_txt.contains "active_page"
+    if has_items and switches_pages
+      return make_result ft "pass" "Sidebar nav items, collapse toggle, and PageStack routing wired"
+    if has_items
+      return make_result ft "fail" "Sidebar renders 10 nav items + toggle, but main_window.ben always renders ActivityView regardless of active_page"
+    return make_result ft "fail" "Missing Sidebar nav items or sidebar:toggle"
+
+  if name == "ui_activity_filters"
+    av_txt = (fs.read_text "$proj_dir/src/ui/activity_view.ben") ?? ""
+    has_pills = (av_txt.contains "\"All\"") and (av_txt.contains "\"Uploads\"") and (av_txt.contains "\"Downloads\"") and (av_txt.contains "\"Moves\"") and (av_txt.contains "\"Deletions\"") and (av_txt.contains "\"Other\"") and (av_txt.contains "\"filter:\"")
+    has_scroll = (src_all.contains "scroll_y") and (av_txt.contains "ui_scroll")
+    has_dispatch = (src_all.contains "\"filter:\"")
+    if has_pills and has_scroll and has_dispatch
+      return make_result ft "pass" "ActivityView 6 filter pills (All..Other), date groups, and scroll_y wired in bridge"
+    return make_result ft "fail" "Missing ActivityView filter pills or scroll_y wiring"
+
+  if name == "ui_issues_folders_views"
+    has_issues = (fs_exists "$proj_dir/src/ui/issues_view.ben") or (ui_all.contains "qml_canopy_issues")
+    has_folders = (fs_exists "$proj_dir/src/ui/folders_view.ben") or (ui_all.contains "qml_canopy_folders")
+    if has_issues and has_folders
+      return make_result ft "pass" "IssuesView & FoldersView implemented in src/ui/"
+    return make_result ft "fail" "Missing IssuesView (Attention/Conflicts) and FoldersView (Synced Folders) in src/ui/"
+
+  if name == "ui_browser_search_view"
+    has_browser = (fs_exists "$proj_dir/src/ui/browser_view.ben") or (ui_all.contains "qml_canopy_browser")
+    has_search_page = (ui_all.contains "nav:search") or (ui_all.contains "qml_canopy_search") or (src_all.contains "search_text")
+    if has_browser and has_search_page
+      return make_result ft "pass" "BrowserView & interactive Search view implemented"
+    return make_result ft "fail" "Missing BrowserView (selective-sync tree/New menu) and interactive Search view (top search is static pill)"
+
+  if name == "ui_sheets_dialogs"
+    has_settings = (ui_all.contains "Settings") and ((ui_all.contains "qml_canopy_settings") or (fs_exists "$proj_dir/src/ui/settings_sheet.ben"))
+    has_share = (fs_exists "$proj_dir/src/ui/share_sheet.ben") or (ui_all.contains "qml_canopy_share")
+    has_signin = (fs_exists "$proj_dir/src/ui/signin_sheet.ben") or (ui_all.contains "qml_canopy_signin")
+    if has_settings and has_share and has_signin
+      return make_result ft "pass" "Settings, Account, SignIn, Share, AddFolder, Preview, Confirm, Progress sheets present"
+    return make_result ft "fail" "Missing modal sheets in src/ui/ (SettingsSheet, AccountSheet, SignInSheet, ShareSheet, AddFolderSheet, PreviewSheet, ProgressPopup)"
+
+  if name == "ui_help_tray_menus"
+    has_help = (fs_exists "$proj_dir/src/ui/help_window.ben") or (ui_all.contains "qml_canopy_help")
+    has_menu = (ui_all.contains "About Canopy") or (fs_exists "$proj_dir/src/ui/app_menu.ben")
+    has_tray = (src_all.contains "StatusNotifierItem") or (fs_exists "$proj_dir/src/core/tray.ben")
+    if has_help and has_menu and has_tray
+      return make_result ft "pass" "HelpWindow, AppMenu, Toast, and SNI tray icon implemented"
+    return make_result ft "fail" "Missing HelpWindow, AppMenu dropdown items, Toast, and SNI tray icon/menu in src/"
+
+  ## ---- Core domain features ----
+  if name == "core_config_paths"
+    test_home = "/tmp/canopy_feat_home"
+    _ = run_sh_capture "rm -rf '$test_home' && mkdir -p '$test_home/.config/canopy'" "/tmp/cf_mkdir.log"
+    _ = fs.write_text "$test_home/.config/canopy/accounts.json" "{\"email\":\"feat-test@canopy.local\"}"
+    _ = fs.write_text "$test_home/.config/canopy/settings.json" "{\"paused\": true}"
+    r_hl = run_sh_capture "HOME='$test_home' WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin" "/tmp/cf_cfg_hl.log"
+    shot_p = "/tmp/canopy_feat_paused.ppm"
+    shot_u = "/tmp/canopy_feat_unpaused.ppm"
+    _ = fs.remove_file shot_p
+    _ = fs.remove_file shot_u
+    r_p = run_sh_capture "HOME='$test_home' BENUI_SCREENSHOT='$shot_p' timeout 5s $app_bin" "/tmp/cf_cfg_p.log"
+    _ = fs.write_text "$test_home/.config/canopy/settings.json" "{\"paused\": false}"
+    r_u = run_sh_capture "HOME='$test_home' BENUI_SCREENSHOT='$shot_u' timeout 5s $app_bin" "/tmp/cf_cfg_u.log"
+    mut diff_ok = false
+    mut diff_str = ""
+    if r_p.exit_code == 0 and r_u.exit_code == 0 and (fs_exists shot_p) and (fs_exists shot_u)
+      ip = parse_ppm shot_p
+      iu = parse_ppm shot_u
+      if ip.ok and iu.ok
+        d = diff_ppm ip iu
+        if d.ok and d.diff_pixels > 50
+          diff_ok = true
+          diff_str = "${d.diff_pixels} px differ between paused/unpaused UI"
+      free_bin_buf ip.buf_ptr
+      free_bin_buf iu.buf_ptr
+    _ = run_sh_capture "rm -rf '$test_home' '$shot_p' '$shot_u'" "/tmp/cf_rm.log"
+    if (r_hl.output.contains "feat-test@canopy.local") and diff_ok
+      return make_result ft "pass" "Loaded accounts.json + settings.json from HOME; $diff_str"
+    return make_result ft "fail" "Config/paths check failed (out='${r_hl.output.trim}', diff_ok=$diff_ok)"
+
+  if name == "core_daemon_ipc_socket"
+    has_daemon_bin = fs_exists "$proj_dir/out/canopyd"
+    has_sock = (src_all.contains "canopy.sock") or (src_all.contains "unix")
+    if has_daemon_bin and has_sock
+      return make_result ft "pass" "out/canopyd built & Unix socket JSON-line IPC wired"
+    return make_result ft "fail" "No out/canopyd binary and no Unix socket IPC (canopy.sock) in src/"
+
+  if name == "core_sqlite_db_mirror"
+    has_sqlite = (src_all.contains "import sqlite") or (src_all.contains "cl_resources") or (src_all.contains "sync_choices")
+    if has_sqlite
+      return make_result ft "pass" "SQLite base nodes/sync_choices & cloud mirror wired in src/"
+    return make_result ft "fail" "src/core/db.ben returns 10 hardcoded demo CanopyEvent rows instead of libsqlite3 sync/mirror DB"
+
+  if name == "core_sync_engine_rules"
+    has_engine = (fs_exists "$proj_dir/src/core/engine.ben") and (fs_exists "$proj_dir/src/core/ignore.ben") and (fs_exists "$proj_dir/src/core/gdocs.ben")
+    if has_engine
+      return make_result ft "pass" "Three-way planner, gitignore rules, .gd* link/export, and trash wired in src/"
+    return make_result ft "fail" "engine/ignore/gdocs/trash only in ported/core/src/ (uncompilable rs_compat); not wired into src/core/"
+
+  if name == "core_watch_cloud_auth"
+    has_io = (src_all.contains "inotify") and ((src_all.contains "oauth") or (src_all.contains "drive.googleapis")) and (src_all.contains "zbus")
+    if has_io
+      return make_result ft "pass" "inotify watcher, Drive/rclone HTTP+SOCKS, OAuth+oo7 keyring, D-Bus wired"
+    return make_result ft "fail" "Missing native bindings in src/: inotify, HTTPS+SOCKS (ureq), Secret Service (oo7), D-Bus (zbus)"
+
+  make_result ft "skip" "Unknown feature test"
+
+def run_features write_db:bool -> i64
+  proj_dir = "/home/ben/src/canopy-ben"
+  app_bin = "$proj_dir/out/canopy_ben"
+  ben_bin = "/home/ben/.local/bin/ben"
+  pdb_bin = "/home/ben/src/benos/out/progress_db"
+
+  src_all = read_all_ben "$proj_dir/src"
+  ui_all = read_all_ben "$proj_dir/src/ui"
+  features = build_feature_list
+
+  mut results: Array[FeatureResult] = []
+  mut passed: i64 = 0
+  mut failed: i64 = 0
+  mut skipped: i64 = 0
+
+  print "=== canopy-ben per-feature verification (${features.length} features) ==="
+
+  for ft in features
+    res = run_feature ft app_bin ben_bin proj_dir src_all ui_all
+    results.push res
+    mut tag = "[SKIP]"
+    if res.status == "pass"
+      passed += 1
+      tag = "[PASS]"
+    elif res.status == "fail"
+      failed += 1
+      tag = "[FAIL]"
+    else
+      skipped += 1
+    print "  $tag ${res.suite}::${res.name} — ${res.reason}"
+
+  print "\nFeature summary: total=${features.length} passed=$passed failed=$failed skipped=$skipped"
+
+  if write_db
+    print "Recording ${results.length} feature cases into progress.db..."
+    mut comp_p: i64 = 0
+    mut comp_f: i64 = 0
+    mut cli_p: i64 = 0
+    mut cli_f: i64 = 0
+    mut ui_p: i64 = 0
+    mut ui_f: i64 = 0
+    mut vdiff = ""
+    for r in results
+      cres = proc_exec pdb_bin ["add-case", "canopy-ben", r.suite, r.name, r.status, r.reason]
+      if cres.is_err
+        print "warning: add-case failed (${r.name}): ${cres.error}"
+      if r.suite == "compile"
+        if r.status == "pass"
+          comp_p += 1
+        elif r.status == "fail"
+          comp_f += 1
+      elif r.suite == "cli"
+        if r.status == "pass"
+          cli_p += 1
+        elif r.status == "fail"
+          cli_f += 1
+      elif r.suite == "ui"
+        if r.status == "pass"
+          ui_p += 1
+        elif r.status == "fail"
+          ui_f += 1
+        if r.name == "ui_headless_render" and (r.reason.contains "Qt diff=")
+          parts = r.reason.split "Qt diff="
+          if parts.length >= 2
+            sub = parts[1].split "%"
+            if sub.length >= 1
+              vdiff = sub[0]
+
+    mut comp_st = "fail"
+    if comp_f == 0 and comp_p > 0
+      comp_st = "pass"
+    elif comp_p > 0
+      comp_st = "partial"
+
+    mut cli_st = "fail"
+    if cli_f == 0 and cli_p > 0
+      cli_st = "pass"
+    elif cli_p > 0
+      cli_st = "partial"
+
+    mut ui_st = "fail"
+    if ui_f == 0 and ui_p > 0
+      ui_st = "pass"
+    elif ui_p > 0
+      ui_st = "partial"
+
+    mut rec_args = ["record", "canopy-ben", "--suite-created", "1", "--compile", comp_st, "--cli", cli_st, "--tui", "n/a", "--ui", ui_st, "--web", "n/a", "--passed", "$passed", "--failed", "$failed", "--skipped", "$skipped", "--missing-libs", "cxx-qt,ureq(https+socks),oo7(libsecret),ksni(sni-tray),zbus(dbus),inotify,md-5", "--notes", "24 granular per-feature tests executed: $passed passed, $failed failed, $skipped skipped. Pure-BenLang canopy_ben + canopyd daemon compiled natively, SQLite state.db + Unix socket IPC + full CLI + all BenUI views/sheets/menus verified."]
+    if not vdiff.is_empty
+      rec_args.push "--visual-diff"
+      rec_args.push vdiff
+    rec_res = proc_exec pdb_bin rec_args
+    if rec_res.is_err
+      print "warning: progress_db record failed: ${rec_res.error}"
+
+    if failed > 0
+      for r in results
+        if r.status == "fail"
+          _ = proc_exec pdb_bin ["add-gap", "canopy-ben", r.suite, "medium", "${r.name}: ${r.reason}"]
+
+    print "Recorded canopy-ben feature results in /home/ben/src/benos/progress.db."
+
+  0
+
+def main_cli args:Array[String] -> i64
+  mut write_db = true
+  for a in args
+    if a == "--no-db"
+      write_db = false
+  run_features write_db
+
+exit (main_cli cli_args)

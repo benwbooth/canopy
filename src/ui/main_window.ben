@@ -1,0 +1,253 @@
+## Direct 1-to-1 port of canopy/qml/Main.qml
+import ui
+import controller
+import ui_theme
+import ui_icons
+import ui_sidebar
+import ui_activity_view
+import ui_issues_view
+import ui_folders_view
+import ui_browser_view
+import ui_settings_sheet
+import ui_account_sheet
+import ui_signin_sheet
+import ui_share_sheet
+import ui_add_folder_sheet
+import ui_preview_sheet
+import ui_confirm_sheet
+import ui_progress_popup
+import ui_help_window
+import ui_app_menu
+
+struct CanopyIds
+  tree: UiTree
+  scroll_id: i64
+  overlays: Array[CanopyIconOverlay]
+  modal_id: i64
+
+def new_doc_menu inout t:UiTree win_w:i64 th:CanopyTheme -> i64
+  mw: i64 = 200
+  mx = win_w - mw - 60
+  pop = ui.ui_add_node t "popup" "" fixed_w=mw fixed_h=0 flex=0 padding=mx spacing=104 radius=0
+  ui.ui_set_action t pop "menu:close"
+
+  card = ui.ui_card t 6 2 0 0 12
+  ui.ui_set_bg t card (Color { r: 28, g: 30, b: 36, a: 222 })
+  ui.ui_set_border t card (Color { r: 255, g: 255, b: 255, a: 44 })
+
+  for item in [["Folder", "folder"], ["Google Doc", "document"], ["Google Sheet", "spreadsheet"], ["Google Slides", "presentation"]]
+    b = ui.ui_pill_button t "  ${item[0]}" 186 28 false true "new_doc:${item[1]}"
+    ui.ui_set_bg t b ui.color_none
+    ui.ui_set_fg t b th.fg
+    ui.ui_set_radius t b 7
+    ui.ui_set_align t b 0
+    ui.ui_append t card b
+
+  ui.ui_append t pop card
+  pop
+
+def qml_canopy_window ctl:CanopyController win_w:i64 win_h:i64 scroll_y:i64 -> CanopyIds
+  th = ui_theme.canopy_theme_for ctl.cfg.settings.appearance
+  mut base_theme = ui.hearth_dark
+  if not th.dark
+    base_theme = ui.hearth_light
+  mut t = ui.ui_tree_new base_theme
+  mut ovs: Array[CanopyIconOverlay] = []
+
+  root = ui.ui_column t 0 0 0 1
+  ui.ui_set_bg t root th.bg
+
+  ## Full-width top header bar (56px matching Theme.toolbarHeight = 52 * 1.125)
+  hdr = ui.ui_row t 10 10 56 0
+  ui.ui_set_bg t hdr th.header_bg
+  ui.ui_set_action t hdr "window:drag"
+
+  tbtn = ui.ui_add_node t "button" "@icon:sidebar" fixed_w=32 fixed_h=28 flex=0 padding=6 spacing=0 radius=7
+  ui.ui_set_bg t tbtn th.field_bg
+  ui.ui_set_border t tbtn (ui.color_rgb 64 66 72)
+  ui.ui_set_fg t tbtn th.fg
+  ui.ui_set_action t tbtn "sidebar:toggle"
+  ui.ui_append t hdr tbtn
+
+  mut ico_txt = "✓"
+  mut ico_bg = th.green
+  mut ico_fg = ui.color_rgb 255 255 255
+  if ctl.cfg.paused
+    ico_txt = "‖"
+    ico_bg = th.fg_muted
+    ico_fg = ui.color_rgb 255 255 255
+  st_ico = ui.ui_add_node t "button" ico_txt fixed_w=22 fixed_h=22 flex=0 padding=0 spacing=0 radius=11
+  ui.ui_set_bg t st_ico ico_bg
+  ui.ui_set_fg t st_ico ico_fg
+  ui.ui_set_font t st_ico 12 true
+  ui.ui_append t hdr st_ico
+
+  st_col = ui.ui_column t 1 0 150 0
+  mut st_title = "Up to date"
+  if ctl.cfg.paused
+    st_title = "Paused"
+  elif ctl.issues.length > 0
+    st_title = "Needs attention"
+  st1 = ui.ui_label t st_title 0 17 0
+  ui.ui_set_font t st1 13 true
+  ui.ui_set_fg t st1 th.fg
+  mut sub_txt = "Checked just now"
+  if ctl.cfg.paused
+    sub_txt = ctl.cfg.email
+  st2 = ui.ui_label t sub_txt 0 14 0
+  ui.ui_set_font t st2 11 false
+  ui.ui_set_fg t st2 th.fg_muted
+  ui.ui_append t st_col st1
+  ui.ui_append t st_col st2
+  ui.ui_append t hdr st_col
+
+  ui.ui_append t hdr (ui.ui_spacer t 1)
+
+  ## Search field pill with magnifying glass icon
+  search_box = ui.ui_row t 8 10 30 0
+  ui.ui_set_bg t search_box th.field_bg
+  ui.ui_set_radius t search_box 15
+  ui.ui_set_action t search_box "action:search"
+  if ctl.focused_field == "search"
+    ui.ui_set_border t search_box th.accent
+  s_ico = ui.ui_add_node t "label" "@icon:edit-find-symbolic|edit-find" fixed_w=14 fixed_h=14 flex=0 padding=0 spacing=0 radius=0
+  ui.ui_set_fg t s_ico th.fg_muted
+  mut s_txt = ctl.search_text
+  mut s_fg = th.fg
+  if s_txt.is_empty
+    s_txt = "Search Google Drive"
+    s_fg = th.fg_dim
+  s_lbl = ui.ui_label t s_txt 296 20 0
+  ui.ui_set_font t s_lbl 13 false
+  ui.ui_set_fg t s_lbl s_fg
+  ui.ui_set_action t s_lbl "action:search"
+  ui.ui_append t search_box s_ico
+  ui.ui_append t search_box s_lbl
+  ui.ui_append t hdr search_box
+
+  ui.ui_append t hdr (ui.ui_spacer t 1)
+
+  ## Right header controls: Transfers (↓), Pause/Resume, Menu (⋮), Help (?), Chrome
+  dl_btn = ui.ui_add_node t "button" "" fixed_w=28 fixed_h=28 flex=0 padding=0 spacing=0 radius=7
+  ui.ui_set_bg t dl_btn ui.color_none
+  ui.ui_set_action t dl_btn "action:progress"
+  ovs.push (CanopyIconOverlay { node_id: dl_btn, kind: "header_download", fg: th.fg, clip_id: -1 })
+  ui.ui_append t hdr dl_btn
+
+  mut p_lbl = "Pause"
+  mut p_ico_name = "media-playback-pause-symbolic|media-playback-pause"
+  if ctl.cfg.paused
+    p_lbl = "Resume"
+    p_ico_name = "media-playback-start-symbolic|media-playback-start"
+  pbtn = ui.ui_row t 6 10 28 0
+  mut pbtn_n = t.nodes[pbtn]
+  pbtn_n.fixed_w = 84
+  t.nodes.set pbtn pbtn_n
+  ui.ui_set_bg t pbtn th.field_bg
+  ui.ui_set_border t pbtn (ui.color_rgb 64 66 72)
+  ui.ui_set_radius t pbtn 7
+  ui.ui_set_action t pbtn "action:toggle_pause"
+  pico = ui.ui_add_node t "label" "@icon:${p_ico_name}" fixed_w=13 fixed_h=13 flex=0 padding=0 spacing=0 radius=0
+  ui.ui_set_fg t pico th.fg
+  plbl = ui.ui_label t p_lbl 0 18 1
+  ui.ui_set_font t plbl 13 false
+  ui.ui_set_fg t plbl th.fg
+  ui.ui_append t pbtn pico
+  ui.ui_append t pbtn plbl
+  ui.ui_append t hdr pbtn
+
+  mbtn = ui.ui_add_node t "button" "@icon:menu" fixed_w=28 fixed_h=28 flex=0 padding=6 spacing=0 radius=7
+  ui.ui_set_bg t mbtn ui.color_none
+  ui.ui_set_fg t mbtn th.fg
+  ui.ui_set_action t mbtn "action:menu"
+  ui.ui_append t hdr mbtn
+
+  hbtn = ui.ui_add_node t "button" "" fixed_w=28 fixed_h=28 flex=0 padding=0 spacing=0 radius=7
+  ui.ui_set_bg t hbtn ui.color_none
+  ui.ui_set_action t hbtn "action:help"
+  ovs.push (CanopyIconOverlay { node_id: hbtn, kind: "header_help", fg: th.fg, clip_id: -1 })
+  ui.ui_append t hdr hbtn
+
+  chrome = ui.ui_chrome_buttons t
+  ui.ui_append t hdr chrome
+  ui.ui_append t root hdr
+
+  hdiv = ui.ui_divider t false
+  ui.ui_set_bg t hdiv th.divider
+  ui.ui_append t root hdiv
+
+  ## Split body: Sidebar + PageStack
+  body = ui.ui_row t 0 0 0 1
+  if ctl.sidebar_open
+    sb = ui_sidebar.qml_canopy_sidebar t ctl th ovs
+    ui.ui_append t body sb
+    vdiv = ui.ui_divider t true
+    ui.ui_set_bg t vdiv th.divider
+    ui.ui_append t body vdiv
+
+  mut page_id: i64 = -1
+  mut scroll_id: i64 = -1
+  if ctl.active_page == "attention"
+    page_id = ui_issues_view.qml_canopy_issues t ctl false scroll_y th
+    scroll_id = page_id
+  elif ctl.active_page == "conflicts"
+    page_id = ui_issues_view.qml_canopy_issues t ctl true scroll_y th
+    scroll_id = page_id
+  elif ctl.active_page == "folders"
+    page_id = ui_folders_view.qml_canopy_folders t ctl scroll_y th
+    scroll_id = page_id
+  elif ctl.active_page == "mydrive" or ctl.active_page == "shared" or ctl.active_page == "drives" or ctl.active_page == "starred" or ctl.active_page == "search"
+    page_id = ui_browser_view.qml_canopy_browser t ctl scroll_y th
+    scroll_id = -1
+  else
+    page_id = ui_activity_view.qml_canopy_activity t ctl scroll_y th ovs
+    scroll_id = page_id
+
+  ui.ui_append t body page_id
+  ui.ui_append t root body
+
+  ## Floating popups & modal sheets
+  if ctl.menu_open
+    ui.ui_append t root (ui_app_menu.qml_canopy_app_menu t ctl win_w th)
+  if ctl.progress_open
+    ui.ui_append t root (ui_progress_popup.qml_canopy_progress t ctl win_w th)
+  if ctl.new_menu_open
+    ui.ui_append t root (new_doc_menu t win_w th)
+
+  mut sheet_id: i64 = -1
+  if ctl.active_sheet == "settings"
+    sheet_id = ui_settings_sheet.qml_canopy_settings t ctl th
+  elif ctl.active_sheet == "account"
+    sheet_id = ui_account_sheet.qml_canopy_account t ctl th
+  elif ctl.active_sheet == "signin"
+    sheet_id = ui_signin_sheet.qml_canopy_signin t ctl th
+  elif ctl.active_sheet == "share"
+    sheet_id = ui_share_sheet.qml_canopy_share t ctl th
+  elif ctl.active_sheet == "add_folder"
+    sheet_id = ui_add_folder_sheet.qml_canopy_add_folder t ctl th
+  elif ctl.active_sheet == "preview"
+    sheet_id = ui_preview_sheet.qml_canopy_preview t ctl th
+  elif ctl.active_sheet == "confirm"
+    sheet_id = ui_confirm_sheet.qml_canopy_confirm t ctl th
+  elif ctl.active_sheet == "help"
+    sheet_id = ui_help_window.qml_canopy_help t ctl th
+  mut modal_id: i64 = -1
+  if sheet_id >= 0
+    ov_wrap = ui.ui_add_node t "sheet" "" fixed_w=0 fixed_h=0 flex=0 padding=0 spacing=0 radius=0
+    ui.ui_append t ov_wrap sheet_id
+    ui.ui_append t root ov_wrap
+    if t.nodes[sheet_id].children.length > 0
+      modal_id = t.nodes[sheet_id].children[0]
+
+  if not ctl.toast_msg.is_empty
+    tw: i64 = 420
+    tx = (win_w - tw) / 2
+    ty = win_h - 54
+    tpop = ui.ui_add_node t "popup" "" fixed_w=tw fixed_h=0 flex=0 padding=tx spacing=ty radius=0
+    tst = ui.ui_toast t ctl.toast_msg
+    ui.ui_set_action t tst "toast:dismiss"
+    ui.ui_append t tpop tst
+    ui.ui_append t root tpop
+
+  ui.ui_layout t root 0 0 win_w win_h
+  CanopyIds { tree: t, scroll_id, overlays: ovs, modal_id }

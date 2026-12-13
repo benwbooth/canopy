@@ -1,0 +1,137 @@
+## Direct 1-to-1 port of canopy/qml/Sidebar.qml
+import ui
+import controller
+import ui_theme
+import ui_icons
+
+def sidebar_icon inout t:UiTree icon_spec:String fg:Color sz:i64=16 -> i64
+  id = ui.ui_add_node t "label" "@icon:${icon_spec}" fixed_w=sz fixed_h=sz flex=0 padding=0 spacing=0 radius=0
+  ui.ui_set_fg t id fg
+  id
+
+def canopy_nav_item inout t:UiTree label:String icon_spec:String icon_fg:Color active:bool badge:String badge_alert:bool act:String th:CanopyTheme inout ovs:Array[CanopyIconOverlay] -> i64
+  row = ui.ui_row t 8 8 29 0
+  ui.ui_set_radius t row 7
+  ui.ui_set_action t row act
+  if active
+    ui.ui_set_bg t row th.accent
+  mut ifg = icon_fg
+  if active
+    ifg = ui.color_rgb 255 255 255
+  if icon_spec.starts_with "@ov:"
+    ov_kind = icon_spec[4:]
+    mut ov_k = ov_kind
+    if ov_kind == "cloud" and active
+      ov_k = "cloud_active"
+    ph = ui.ui_add_node t "label" "" fixed_w=16 fixed_h=16 flex=0 padding=0 spacing=0 radius=0
+    ui.ui_append t row ph
+    ovs.push (CanopyIconOverlay { node_id: ph, kind: ov_k, fg: ifg, clip_id: -1 })
+  else
+    ui.ui_append t row (sidebar_icon t icon_spec ifg 16)
+  lbl = ui.ui_label t label 0 20 1
+  ui.ui_set_font t lbl 13 false
+  if active
+    ui.ui_set_fg t lbl (ui.color_rgb 255 255 255)
+  else
+    ui.ui_set_fg t lbl th.fg
+  ui.ui_append t row lbl
+  if not badge.is_empty
+    b = ui.ui_pill_button t badge 20 17 false false ""
+    if active
+      ui.ui_set_bg t b (ui.color_rgb 58 158 255)
+      ui.ui_set_fg t b (ui.color_rgb 255 255 255)
+    elif badge_alert
+      ui.ui_set_bg t b th.danger
+      ui.ui_set_fg t b (ui.color_rgb 255 255 255)
+    else
+      ui.ui_set_bg t b (ui.color_rgb 70 72 78)
+      ui.ui_set_fg t b (ui.color_rgb 200 202 208)
+    ui.ui_set_font t b 11 true
+    ui.ui_set_radius t b 9
+    ui.ui_append t row b
+  row
+
+def qml_canopy_sidebar inout t:UiTree ctl:CanopyController th:CanopyTheme inout ovs:Array[CanopyIconOverlay] -> i64
+  sb = ui.ui_column t 2 8 258 0
+  ui.ui_set_bg t sb th.sidebar_bg
+
+  s1 = ui.ui_label t "Canopy" 0 22 0
+  ui.ui_set_font t s1 11 true
+  ui.ui_set_fg t s1 th.fg_muted
+  ui.ui_append t sb s1
+
+  mut err_cnt: i64 = 0
+  mut conf_cnt: i64 = 0
+  for iss in ctl.issues
+    if iss.kind == "conflict"
+      conf_cnt += 1
+    else
+      err_cnt += 1
+  mut err_badge = ""
+  if err_cnt > 0
+    err_badge = "${err_cnt}"
+  mut conf_badge = ""
+  if conf_cnt > 0
+    conf_badge = "${conf_cnt}"
+
+  ui.ui_append t sb (canopy_nav_item t "Activity" "view-history-symbolic|clock-symbolic" th.fg (ctl.active_page == "activity") "" false "nav:activity" th ovs)
+  ui.ui_append t sb (canopy_nav_item t "Needs Attention" "@ov:warning" th.amber (ctl.active_page == "attention") err_badge true "nav:attention" th ovs)
+  ui.ui_append t sb (canopy_nav_item t "Conflicts" "@ov:conflict" th.purple (ctl.active_page == "conflicts") conf_badge true "nav:conflicts" th ovs)
+
+  ic = th.fg
+  for acc in ctl.cfg.accounts
+    ui.ui_append t sb (ui.ui_label t "" 0 8 0)
+    acc_row = ui.ui_row t 6 4 24 0
+    mut acc_title = acc.email
+    if acc.rclone != "" and not acc.name.is_empty
+      acc_title = acc.name
+    acc_lbl = ui.ui_label t acc_title 0 20 1
+    ui.ui_set_font t acc_lbl 11 true
+    ui.ui_set_fg t acc_lbl th.fg_muted
+    mut st_glyph = "✓"
+    mut st_bg = th.green
+    if ctl.cfg.paused or acc.paused
+      st_glyph = "‖"
+      st_bg = th.fg_muted
+    acc_ok = ui.ui_add_node t "button" st_glyph fixed_w=14 fixed_h=14 flex=0 padding=0 spacing=0 radius=7
+    ui.ui_set_bg t acc_ok st_bg
+    ui.ui_set_fg t acc_ok (ui.color_rgb 255 255 255)
+    ui.ui_set_font t acc_ok 9 true
+    acc_gear = ui.ui_add_node t "button" "@icon:configure-symbolic|configure|preferences-system" fixed_w=20 fixed_h=20 flex=0 padding=3 spacing=0 radius=5
+    ui.ui_set_fg t acc_gear th.fg_muted
+    ui.ui_set_action t acc_gear "sheet:account_for:${acc.id}"
+    ui.ui_append t acc_row acc_lbl
+    ui.ui_append t acc_row acc_ok
+    ui.ui_append t acc_row acc_gear
+    ui.ui_append t sb acc_row
+
+    is_cur_acc = ctl.active_account == acc.id
+    is_google = acc.rclone.is_empty
+    mut drive_lbl = "My Drive"
+    if not is_google
+      drive_lbl = "All Files"
+    mut act_mydrive = "nav_acc:${acc.id}:mydrive"
+    mut act_shared = "nav_acc:${acc.id}:shared"
+    mut act_drives = "nav_acc:${acc.id}:drives"
+    mut act_starred = "nav_acc:${acc.id}:starred"
+    mut act_folders = "nav_acc:${acc.id}:folders"
+    if is_cur_acc
+      act_mydrive = "nav:mydrive"
+      act_shared = "nav:shared"
+      act_drives = "nav:drives"
+      act_starred = "nav:starred"
+      act_folders = "nav:folders"
+    ui.ui_append t sb (canopy_nav_item t drive_lbl "@ov:cloud" ic (is_cur_acc and ctl.active_page == "mydrive") "" false act_mydrive th ovs)
+    if is_google
+      ui.ui_append t sb (canopy_nav_item t "Shared with Me" "group-symbolic|user-group-new" ic (is_cur_acc and ctl.active_page == "shared") "" false act_shared th ovs)
+      ui.ui_append t sb (canopy_nav_item t "Shared Drives" "globe-symbolic|network-connect" ic (is_cur_acc and ctl.active_page == "drives") "" false act_drives th ovs)
+      ui.ui_append t sb (canopy_nav_item t "Starred" "draw-star-symbolic|draw-star" ic (is_cur_acc and ctl.active_page == "starred") "" false act_starred th ovs)
+    ui.ui_append t sb (canopy_nav_item t "Synced Folders" "folder-sync-symbolic|folder-sync" ic (is_cur_acc and ctl.active_page == "folders") "${acc.roots.length}" false act_folders th ovs)
+
+  ui.ui_append t sb (ui.ui_label t "" 0 8 0)
+  ui.ui_append t sb (canopy_nav_item t "Add Account..." "list-add-user-symbolic|list-add-user" ic false "" false "action:add_account" th ovs)
+  if ctl.cfg.accounts.length > 0
+    ui.ui_append t sb (canopy_nav_item t "Sync a Folder..." "folder-new-symbolic|folder-new" ic false "" false "action:sync_folder" th ovs)
+
+  ui.ui_append t sb (ui.ui_spacer t 1)
+  sb
