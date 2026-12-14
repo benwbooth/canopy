@@ -479,9 +479,10 @@ def drive_share_add cfg:CanopySettings bearer:String file_id:String perm_type:St
   (proc_exec "curl" args).ok ?? ""
 
 def drive_permission_update cfg:CanopySettings bearer:String file_id:String perm_id:String role:String -> bool
-  if bearer.is_empty or file_id.is_empty or perm_id.is_empty
+  if bearer.is_empty or file_id.is_empty or perm_id.is_empty or role.is_empty
     return false
   mut args = cloud_curl_proxy_args cfg
+  args.push "-f"
   args.push "-X"
   args.push "PATCH"
   args.push "-H"
@@ -492,12 +493,18 @@ def drive_permission_update cfg:CanopySettings bearer:String file_id:String perm
   args.push "{\"role\":${json.quote role}}"
   args.push "${google_drive_api}/files/${file_id}/permissions/${perm_id}?supportsAllDrives=true"
   res = proc_exec "curl" args
-  res.is_ok
+  if not res.is_ok
+    return false
+  body = res.ok ?? ""
+  if not ((core_json_util.j_raw_field body "error").is_empty)
+    return false
+  true
 
 def drive_permission_remove cfg:CanopySettings bearer:String file_id:String perm_id:String -> bool
   if bearer.is_empty or file_id.is_empty or perm_id.is_empty
     return false
   mut args = cloud_curl_proxy_args cfg
+  args.push "-f"
   args.push "-X"
   args.push "DELETE"
   args.push "-H"

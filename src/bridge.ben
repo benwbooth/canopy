@@ -40,6 +40,21 @@ def bridge_find_acc_idx ctl:CanopyController -> i64
     return 0
   return -1
 
+def bridge_sync_settings ctl:CanopyController -> ()
+  resp = core_ipc.ipc_call "set_settings" "{\"settings\":${core_config.canopy_settings_to_json ctl.cfg.settings}}"
+  if resp.is_empty or not (core_json_util.j_bool_field resp "ok" false)
+    core_config.canopy_save_settings ctl.cfg.settings
+
+def bridge_sync_account ctl:CanopyController acc:CanopyAccount -> ()
+  mut ig_parts: Array[String] = []
+  for ig in acc.ignore_rules
+    ig_parts.push (json.quote ig)
+  conf_json = "{\"edit_edit\":${json.quote acc.conflicts.edit_edit},\"local_edit_cloud_delete\":${json.quote acc.conflicts.local_edit_cloud_delete},\"local_delete_cloud_edit\":${json.quote acc.conflicts.local_delete_cloud_edit}}"
+  payload = "{\"account\":${json.quote acc.id},\"paused\":${acc.paused},\"export\":${json.quote acc.export_opt},\"sync_shared_with_me\":${acc.sync_shared_with_me},\"sync_shared_drives\":${acc.sync_shared_drives},\"ignore_rules\":[${ig_parts.join ","}],\"conflicts\":${conf_json}}"
+  resp = core_ipc.ipc_call "set_account" payload
+  if resp.is_empty or not (core_json_util.j_bool_field resp "ok" false)
+    core_config.canopy_save_accounts ctl.cfg.accounts
+
 def canopy_bridge_key inout ctl:CanopyController kc:i64 ch:String mods:i64=0 -> ()
   shift = (mods % 2) == 1
   ctrl = ((mods / 4) % 2) == 1
@@ -162,13 +177,13 @@ def canopy_bridge_key inout ctl:CanopyController kc:i64 ch:String mods:i64=0 -> 
     ctl.share_email = ui.ui_key_edit ctl.share_email kc ch
   elif ctl.focused_field == "client_id"
     ctl.cfg.settings.client_id = ui.ui_key_edit ctl.cfg.settings.client_id kc ch
-    core_config.canopy_save_settings ctl.cfg.settings
+    bridge_sync_settings ctl
   elif ctl.focused_field == "client_secret"
     ctl.cfg.settings.client_secret = ui.ui_key_edit ctl.cfg.settings.client_secret kc ch
-    core_config.canopy_save_settings ctl.cfg.settings
+    bridge_sync_settings ctl
   elif ctl.focused_field == "proxy_url"
     ctl.cfg.settings.proxy.url = ui.ui_key_edit ctl.cfg.settings.proxy.url kc ch
-    core_config.canopy_save_settings ctl.cfg.settings
+    bridge_sync_settings ctl
   elif ctl.focused_field == "ignore_rule"
     ctl.ignore_rule_input = ui.ui_key_edit ctl.ignore_rule_input kc ch
   elif ctl.focused_field == "signin_paste"
@@ -205,11 +220,12 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
   if act == "action:toggle_pause"
     ctl.cfg.paused = not ctl.cfg.paused
     ctl.cfg.settings.paused = ctl.cfg.paused
-    core_config.canopy_save_settings ctl.cfg.settings
     mut cmd = "resume"
     if ctl.cfg.paused
       cmd = "pause"
-    _ = core_ipc.ipc_call cmd "{}"
+    resp = core_ipc.ipc_call cmd "{}"
+    if resp.is_empty
+      core_config.canopy_save_settings ctl.cfg.settings
     if ctl.cfg.paused
       ctl.toast_msg = "Syncing paused."
     else
@@ -389,17 +405,17 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
       ctl.cfg.settings.symlink_warnings = not ctl.cfg.settings.symlink_warnings
     elif k == "sync_offline_deletions"
       ctl.cfg.settings.sync_offline_deletions = not ctl.cfg.settings.sync_offline_deletions
-    core_config.canopy_save_settings ctl.cfg.settings
+    bridge_sync_settings ctl
     return ()
 
   if act.starts_with "appearance:"
     ctl.cfg.settings.appearance = act[11:]
-    core_config.canopy_save_settings ctl.cfg.settings
+    bridge_sync_settings ctl
     return ()
 
   if act.starts_with "proxy_mode:"
     ctl.cfg.settings.proxy.mode = act[11:]
-    core_config.canopy_save_settings ctl.cfg.settings
+    bridge_sync_settings ctl
     return ()
 
   if act.starts_with "settings_adj:"
@@ -443,7 +459,7 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
             ctl.cfg.settings.poll_seconds = 20
           else
             ctl.cfg.settings.poll_seconds = 10
-      core_config.canopy_save_settings ctl.cfg.settings
+      bridge_sync_settings ctl
     return ()
 
   if act == "settings:open_console"
@@ -476,7 +492,7 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
       mut acc = ctl.cfg.accounts[idx]
       acc.export_opt = act[7:]
       ctl.cfg.accounts.set idx acc
-      core_config.canopy_save_accounts ctl.cfg.accounts
+      bridge_sync_account ctl acc
       ctl.toast_msg = "Updated Google Docs export option."
     return ()
 
@@ -486,7 +502,7 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
       mut acc = ctl.cfg.accounts[idx]
       acc.paused = not acc.paused
       ctl.cfg.accounts.set idx acc
-      core_config.canopy_save_accounts ctl.cfg.accounts
+      bridge_sync_account ctl acc
     return ()
 
   if act == "account:toggle_shared_drives"
@@ -495,7 +511,7 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
       mut acc = ctl.cfg.accounts[idx]
       acc.sync_shared_drives = not acc.sync_shared_drives
       ctl.cfg.accounts.set idx acc
-      core_config.canopy_save_accounts ctl.cfg.accounts
+      bridge_sync_account ctl acc
     return ()
 
   if act == "browse:up"
@@ -546,7 +562,9 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
         core_config.canopy_root_set_selection rt it.rel next_on
         acc.roots.set 0 rt
         ctl.cfg.accounts.set aidx acc
-        core_config.canopy_save_accounts ctl.cfg.accounts
+        resp = core_ipc.ipc_call "select" "{\"account\":${json.quote acc.id},\"path\":${json.quote it.rel},\"synced\":${next_on}}"
+        if resp.is_empty
+          core_config.canopy_save_accounts ctl.cfg.accounts
         controller.canopy_controller_reload_browse ctl
         if next_on
           ctl.toast_msg = "“${it.name}” will be downloaded."
@@ -588,7 +606,9 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
         rt.mode = new_mode
         acc.roots.set ridx rt
         ctl.cfg.accounts.set aidx acc
-        core_config.canopy_save_accounts ctl.cfg.accounts
+        resp = core_ipc.ipc_call "set_mode" "{\"account\":${json.quote acc.id},\"root\":${json.quote rt.id},\"mode\":${json.quote new_mode}}"
+        if resp.is_empty
+          core_config.canopy_save_accounts ctl.cfg.accounts
         ctl.toast_msg = "Updated sync mode for “${rt.name}”."
     return ()
 
@@ -628,7 +648,9 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
       })
       ctl.cfg.accounts.set aidx acc
       ctl.cfg.synced_folders += 1
-      core_config.canopy_save_accounts ctl.cfg.accounts
+      resp = core_ipc.ipc_call "add_folder" "{\"account\":${json.quote acc.id},\"local\":${json.quote p},\"mode\":${json.quote mode}}"
+      if resp.is_empty
+        core_config.canopy_save_accounts ctl.cfg.accounts
       ctl.active_sheet = ""
       ctl.active_page = "folders"
       ctl.toast_msg = "Syncing ${p}."
@@ -714,6 +736,7 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
   if act == "account:remove"
     idx = bridge_find_acc_idx ctl
     if idx >= 0
+      removed_id = ctl.cfg.accounts[idx].id
       removed = ctl.cfg.accounts[idx].email
       mut next_accts: Array[CanopyAccount] = []
       mut i: i64 = 0
@@ -722,7 +745,9 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
           next_accts.push ctl.cfg.accounts[i]
         i += 1
       ctl.cfg.accounts = next_accts
-      core_config.canopy_save_accounts ctl.cfg.accounts
+      resp = core_ipc.ipc_call "account_remove" "{\"account\":${json.quote removed_id}}"
+      if resp.is_empty
+        core_config.canopy_save_accounts ctl.cfg.accounts
       if next_accts.length > 0
         ctl.active_account = next_accts[0].id
       else
@@ -755,7 +780,7 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
       elif k == "local_delete_cloud_edit"
         acc.conflicts.local_delete_cloud_edit = nxt
       ctl.cfg.accounts.set idx acc
-      core_config.canopy_save_accounts ctl.cfg.accounts
+      bridge_sync_account ctl acc
     return ()
 
   if act == "ignore:add"
@@ -765,7 +790,7 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
       mut acc = ctl.cfg.accounts[idx]
       acc.ignore_rules.push rule
       ctl.cfg.accounts.set idx acc
-      core_config.canopy_save_accounts ctl.cfg.accounts
+      bridge_sync_account ctl acc
       ctl.ignore_rule_input = ""
       ctl.toast_msg = "Added ignore rule “${rule}”."
     return ()
@@ -776,7 +801,7 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
       mut acc = ctl.cfg.accounts[idx]
       acc.ignore_rules = []
       ctl.cfg.accounts.set idx acc
-      core_config.canopy_save_accounts ctl.cfg.accounts
+      bridge_sync_account ctl acc
       ctl.toast_msg = "Cleared ignore rules."
     return ()
 
@@ -798,6 +823,7 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
     if idx >= 0 and ridx >= 0 and ridx < ctl.cfg.accounts[idx].roots.length
       mut acc = ctl.cfg.accounts[idx]
       rname = acc.roots[ridx].name
+      rid = acc.roots[ridx].id
       mut next_roots: Array[CanopyRoot] = []
       mut i: i64 = 0
       while i < acc.roots.length
@@ -808,7 +834,9 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
       ctl.cfg.accounts.set idx acc
       if ctl.cfg.synced_folders > 0
         ctl.cfg.synced_folders -= 1
-      core_config.canopy_save_accounts ctl.cfg.accounts
+      resp = core_ipc.ipc_call "remove_root" "{\"account\":${json.quote acc.id},\"root\":${json.quote rid}}"
+      if resp.is_empty
+        core_config.canopy_save_accounts ctl.cfg.accounts
       ctl.active_sheet = ""
       ctl.toast_msg = "Stopped syncing “${rname}”."
     return ()
@@ -825,7 +853,9 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
     if idx >= 0 and idx < ctl.browse_items.length and aidx >= 0
       it = ctl.browse_items[idx]
       next_star = not it.starred
-      core_db.canopy_db_toggle_star ctl.cfg.accounts[aidx].id it.id next_star
+      resp = core_ipc.ipc_call "star" "{\"account\":${json.quote ctl.cfg.accounts[aidx].id},\"id\":${json.quote it.id},\"starred\":${next_star}}"
+      if resp.is_empty
+        core_db.canopy_db_toggle_star ctl.cfg.accounts[aidx].id it.id next_star
       controller.canopy_controller_reload_browse ctl
       if next_star
         ctl.toast_msg = "Starred “${it.name}”."
@@ -866,7 +896,9 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
       quota_used: 0,
       quota_total: 0
     })
-    core_config.canopy_save_accounts ctl.cfg.accounts
+    resp = core_ipc.ipc_call "rclone_add" "{\"remote\":${json.quote "${rname}:"},\"local\":${json.quote base}}"
+    if resp.is_empty
+      core_config.canopy_save_accounts ctl.cfg.accounts
     ctl.active_account = "rclone:${rname}"
     ctl.active_sheet = ""
     ctl.active_page = "folders"
@@ -1065,7 +1097,9 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
         nm = "Untitled Sheet"
       elif kind == "presentation"
         nm = "Untitled Slides"
-      core_db.canopy_db_create_item ctl.cfg.accounts[aidx].id pid nm kind
+      resp = core_ipc.ipc_call "create" "{\"account\":${json.quote ctl.cfg.accounts[aidx].id},\"parent\":${json.quote pid},\"name\":${json.quote nm},\"kind\":${json.quote kind}}"
+      if resp.is_empty
+        core_db.canopy_db_create_item ctl.cfg.accounts[aidx].id pid nm kind
       controller.canopy_controller_reload_browse ctl
       ctl.events = core_db.canopy_load_events_for ctl.cfg 100
     ctl.toast_msg = "Created new ${kind} in Drive."

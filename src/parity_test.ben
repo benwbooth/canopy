@@ -2,6 +2,7 @@
 import env
 import fs
 import process
+import sqlite
 import string
 import time
 import ui
@@ -309,6 +310,42 @@ def test_auditor_fixes inout r:TestRes -> ()
   chk_true r "daemon_login_begin_ok" ((core_json_util.j_bool_field lb_resp "ok" false) and dstate.has_login) "login_begin should succeed"
   _ = core_daemon.daemon_handle_line dstate "{\"req\":4,\"cmd\":\"login_cancel\"}"
   chk_true r "daemon_login_cancel_clears" (not dstate.has_login) "login_cancel should clear active_login"
+
+  ## 8b. set_settings updates daemon in-memory client_id & poll_seconds immediately (seen by login_begin & settings)
+  ss_resp = core_daemon.daemon_handle_line dstate "{\"req\":5,\"cmd\":\"set_settings\",\"settings\":{\"client_id\":\"custom-cid-123\",\"client_secret\":\"custom-sec\",\"poll_seconds\":35,\"proxy\":{\"mode\":\"manual\",\"url\":\"http://127.0.0.1:8080\"}}}"
+  chk_true r "daemon_set_settings_ok" (core_json_util.j_bool_field ss_resp "ok" false) "set_settings should succeed"
+  chk_true r "daemon_poll_seconds_updated" (dstate.cfg.settings.poll_seconds == 35) "poll_seconds should be 35"
+  chk_eq r "daemon_client_id_updated" dstate.cfg.settings.client_id "custom-cid-123"
+  chk_eq r "daemon_proxy_mode_updated" dstate.cfg.settings.proxy.mode "manual"
+  lb2 = core_daemon.daemon_handle_line dstate "{\"req\":6,\"cmd\":\"login_begin\"}"
+  chk_true r "daemon_login_uses_updated_client_id" (lb2.contains "client_id=custom-cid-123") "login_begin must use updated client_id: ${lb2}"
+  _ = core_daemon.daemon_handle_line dstate "{\"req\":7,\"cmd\":\"login_cancel\"}"
+
+  ## 8c. rclone_add updates daemon accounts in memory
+  rc_resp = core_daemon.daemon_handle_line dstate "{\"req\":8,\"cmd\":\"rclone_add\",\"remote\":\"mybox:\",\"local\":\"${core_paths.canopy_runtime_dir}/mybox\"}"
+  chk_true r "daemon_rclone_add_ok" (core_json_util.j_bool_field rc_resp "ok" false) "rclone_add should succeed"
+  mut found_rc = false
+  for a in dstate.cfg.accounts
+    if a.id == "rclone:mybox"
+      found_rc = true
+      break
+  chk_true r "daemon_rclone_in_memory" found_rc "rclone:mybox should be in dstate.cfg.accounts"
+
+  ## 8d. conflict resolve works by path (without id), normalizes local/cloud/both, supports always, and rejects missing conflict
+  mut db_c = sqlite.open (core_paths.canopy_account_db_path acc_t.id)
+  if sqlite.is_open db_c
+    _ = sqlite.exec db_c "INSERT INTO issues (at, root, path, kind, sub, message) VALUES (100, 'mydrive', 'conflict.txt', 'conflict', 'edit_edit', 'Both changed');"
+    sqlite.close db_c
+  iss_before = core_db.canopy_load_issues_for dstate.cfg
+  chk_true r "conflict_inserted" (iss_before.length == 1) "expected 1 conflict issue, got ${iss_before.length}"
+  res_resp = core_daemon.daemon_handle_line dstate "{\"req\":9,\"cmd\":\"resolve\",\"path\":\"${sb_root}/conflict.txt\",\"choice\":\"local\",\"always\":true}"
+  chk_true r "daemon_resolve_by_path_ok" (core_json_util.j_bool_field res_resp "ok" false) "resolve by path should succeed: ${res_resp}"
+  iss_after = core_db.canopy_load_issues_for dstate.cfg
+  chk_true r "conflict_removed_from_sqlite" (iss_after.length == 0) "expected 0 conflicts after resolve, got ${iss_after.length}"
+  chk_eq r "conflict_always_updates_policy" dstate.cfg.accounts[0].conflicts.edit_edit "keep_local"
+  res_miss = core_daemon.daemon_handle_line dstate "{\"req\":10,\"cmd\":\"resolve\",\"path\":\"${sb_root}/conflict.txt\",\"choice\":\"local\"}"
+  chk_true r "daemon_resolve_missing_fails" (not (core_json_util.j_bool_field res_miss "ok" true)) "resolve for nonexistent conflict must return ok:false"
+
   core_watch.inotify_close dstate.watch
 
   ## 9. Re-enable CANOPY_DEMO=1 for interactive UI tests
@@ -328,6 +365,7 @@ def run_all -> i64
   mut r = TestRes { passed: 0, failed: 0 }
   test_auditor_fixes r
   test_ui_interactive r
+  _ = core_ipc.ipc_call "quit" "{}"
   _ = fs.remove_tree sb
   print "PARITY_UNIT: ${r.passed} passed, ${r.failed} failed"
   if r.failed > 0

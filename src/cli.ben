@@ -138,16 +138,18 @@ def cli_run cmd:String args:Array[String] -> i64
     return 0
 
   if cmd == "pause"
-    _ = core_ipc.ipc_call "pause" "{}"
-    cfg.settings.paused = true
-    core_config.canopy_save_settings cfg.settings
+    resp = core_ipc.ipc_call "pause" "{}"
+    if resp.is_empty
+      cfg.settings.paused = true
+      core_config.canopy_save_settings cfg.settings
     print "Syncing paused."
     return 0
 
   if cmd == "resume"
-    _ = core_ipc.ipc_call "resume" "{}"
-    cfg.settings.paused = false
-    core_config.canopy_save_settings cfg.settings
+    resp = core_ipc.ipc_call "resume" "{}"
+    if resp.is_empty
+      cfg.settings.paused = false
+      core_config.canopy_save_settings cfg.settings
     print "Syncing resumed."
     return 0
 
@@ -209,37 +211,39 @@ def cli_run cmd:String args:Array[String] -> i64
           rname = rname[0:rname.length - 1]
         if to_val.is_empty
           to_val = "${core_paths.canopy_default_base}/${rname}"
-        cfg.accounts.push (CanopyAccount {
-          id: "rclone:${rname}",
-          email: rname,
-          name: rname,
-          photo: "",
-          base: to_val,
-          roots: [CanopyRoot {
-            id: "root",
-            kind: "my_drive",
-            local: to_val,
-            cloud_id: "",
-            drive_id: "",
+        resp_rc = core_ipc.ipc_call "rclone_add" "{\"remote\":${json.quote "${rname}:"},\"local\":${json.quote to_val}}"
+        if resp_rc.is_empty
+          cfg.accounts.push (CanopyAccount {
+            id: "rclone:${rname}",
+            email: rname,
             name: rname,
-            mode: "two_way",
-            selection: [],
-            paused: false
-          }],
-          export_opt: "link",
-          conflicts: core_config.canopy_default_conflict_policy,
-          ignore_rules: [],
-          paused: false,
-          sync_shared_with_me: false,
-          sync_shared_drives: false,
-          hearth_id: "",
-          rclone: "${rname}:",
-          phase: "idle",
-          last_sync: 0,
-          quota_used: 0,
-          quota_total: 0
-        })
-        core_config.canopy_save_accounts cfg.accounts
+            photo: "",
+            base: to_val,
+            roots: [CanopyRoot {
+              id: "root",
+              kind: "my_drive",
+              local: to_val,
+              cloud_id: "",
+              drive_id: "",
+              name: rname,
+              mode: "two_way",
+              selection: [],
+              paused: false
+            }],
+            export_opt: "link",
+            conflicts: core_config.canopy_default_conflict_policy,
+            ignore_rules: [],
+            paused: false,
+            sync_shared_with_me: false,
+            sync_shared_drives: false,
+            hearth_id: "",
+            rclone: "${rname}:",
+            phase: "idle",
+            last_sync: 0,
+            quota_used: 0,
+            quota_total: 0
+          })
+          core_config.canopy_save_accounts cfg.accounts
         print "Syncing ${remote_val} -> ${to_val}."
         return 0
       resp_begin = core_ipc.ipc_call "login_begin" "{}"
@@ -276,12 +280,14 @@ def cli_run cmd:String args:Array[String] -> i64
       if rest.length > 1
         who = rest[1]
       if not who.is_empty
-        mut next_accts: Array[CanopyAccount] = []
-        for a in cfg.accounts
-          if a.email != who and a.id != who
-            next_accts.push a
-        cfg.accounts = next_accts
-        core_config.canopy_save_accounts cfg.accounts
+        resp_rm = core_ipc.ipc_call "account_remove" "{\"account\":${json.quote who}}"
+        if resp_rm.is_empty
+          mut next_accts: Array[CanopyAccount] = []
+          for a in cfg.accounts
+            if a.email != who and a.id != who
+              next_accts.push a
+          cfg.accounts = next_accts
+          core_config.canopy_save_accounts cfg.accounts
       print "Removed ${who}. Your files stay on disk."
       return 0
     print "canopy: unknown account command ${sub}"
@@ -304,13 +310,20 @@ def cli_run cmd:String args:Array[String] -> i64
       while j < rest.length
         acc.ignore_rules.push rest[j]
         j += 1
-      cfg.accounts.set aidx acc
-      core_config.canopy_save_accounts cfg.accounts
+      mut ig_parts: Array[String] = []
+      for ig in acc.ignore_rules
+        ig_parts.push (json.quote ig)
+      resp_ig = core_ipc.ipc_call "set_account" "{\"account\":${json.quote acc.id},\"ignore_rules\":[${ig_parts.join ","}]}"
+      if resp_ig.is_empty
+        cfg.accounts.set aidx acc
+        core_config.canopy_save_accounts cfg.accounts
       return 0
     if sub == "clear"
       acc.ignore_rules = []
-      cfg.accounts.set aidx acc
-      core_config.canopy_save_accounts cfg.accounts
+      resp_ig = core_ipc.ipc_call "set_account" "{\"account\":${json.quote acc.id},\"ignore_rules\":[]}"
+      if resp_ig.is_empty
+        cfg.accounts.set aidx acc
+        core_config.canopy_save_accounts cfg.accounts
       return 0
     print "canopy: unknown ignore-rules command ${sub}"
     return 1
@@ -329,9 +342,11 @@ def cli_run cmd:String args:Array[String] -> i64
       print eo
       return 0
     v = rest[0].to_ascii_lower
-    acc.export_opt = v
-    cfg.accounts.set aidx acc
-    core_config.canopy_save_accounts cfg.accounts
+    resp_ex = core_ipc.ipc_call "set_account" "{\"account\":${json.quote acc.id},\"export\":${json.quote v}}"
+    if resp_ex.is_empty
+      acc.export_opt = v
+      cfg.accounts.set aidx acc
+      core_config.canopy_save_accounts cfg.accounts
     return 0
 
   if cmd == "conflict" or cmd == "error"
@@ -349,16 +364,50 @@ def cli_run cmd:String args:Array[String] -> i64
       _ = core_ipc.ipc_call "retry" "{}"
       return 0
     if sub == "dismiss-all"
-      _ = core_ipc.ipc_call "dismiss" "{}"
-      if cfg.accounts.length > 0
+      resp_dm = core_ipc.ipc_call "dismiss" "{}"
+      if resp_dm.is_empty and cfg.accounts.length > 0
         core_db.canopy_db_dismiss_all_issues cfg.accounts[0].id
       return 0
     if sub == "resolve" and rest.length >= 2
       p = cli_abs_path rest[1]
-      mut choice = "keep_both"
-      if rest.length >= 3
-        choice = rest[2]
-      _ = core_ipc.ipc_call "resolve" "{\"path\":${json.quote p},\"choice\":${json.quote choice}}"
+      mut raw_choice = "both"
+      mut always_flag = false
+      mut ri: i64 = 2
+      while ri < rest.length
+        if rest[ri] == "--always"
+          always_flag = true
+        elif raw_choice == "both"
+          raw_choice = rest[ri]
+        ri += 1
+      mut choice = ""
+      if raw_choice == "local" or raw_choice == "keep_local"
+        choice = "keep_local"
+      elif raw_choice == "cloud" or raw_choice == "keep_cloud"
+        choice = "keep_cloud"
+      elif raw_choice == "both" or raw_choice == "keep_both"
+        choice = "keep_both"
+      else
+        print "canopy: choose local, cloud or both (not ${raw_choice})"
+        return 1
+      mut matched_idx: i64 = -1
+      mut ii: i64 = 0
+      while ii < issues.length
+        iss = issues[ii]
+        if iss.kind == "conflict" and (iss.local == p or iss.path == rest[1] or iss.path == p)
+          matched_idx = ii
+          break
+        ii += 1
+      if matched_idx < 0
+        print "canopy: no conflict for ${p}"
+        return 1
+      m_iss = issues[matched_idx]
+      resp_res = core_ipc.ipc_call "resolve" "{\"account\":${json.quote m_iss.account},\"id\":${m_iss.id},\"root\":${json.quote m_iss.root},\"path\":${json.quote m_iss.path},\"choice\":${json.quote choice},\"always\":${always_flag}}"
+      if resp_res.is_empty
+        core_db.canopy_db_resolve_conflict m_iss.account m_iss.id choice
+      elif not (core_json_util.j_bool_field resp_res "ok" false)
+        err = core_json_util.j_str_field resp_res "error" "failed to resolve conflict"
+        print "canopy: ${err}"
+        return 1
       print "Resolved ${p} (${choice})."
       return 0
     print "canopy: unknown ${cmd} command ${sub}"
@@ -371,8 +420,8 @@ def cli_run cmd:String args:Array[String] -> i64
     mut acc = cfg.accounts[aidx]
     if rest.length >= 2
       on = rest[1] == "on" or rest[1] == "yes" or rest[1] == "true" or rest[1] == "sync"
-      _ = core_ipc.ipc_call "select" "{\"account\":${json.quote acc.id},\"path\":${json.quote rest[0]},\"synced\":${on}}"
-      if acc.roots.length > 0
+      resp_sel = core_ipc.ipc_call "select" "{\"account\":${json.quote acc.id},\"path\":${json.quote rest[0]},\"synced\":${on}}"
+      if resp_sel.is_empty and acc.roots.length > 0
         mut rt = acc.roots[0]
         core_config.canopy_root_set_selection rt rest[0] on
         acc.roots.set 0 rt
@@ -404,9 +453,12 @@ def cli_run cmd:String args:Array[String] -> i64
         mode = "local_to_cloud"
       elif r == "--download-only"
         mode = "cloud_to_local"
-    _ = core_ipc.ipc_call "add_folder" "{\"local\":${json.quote local},\"mode\":${json.quote mode}}"
     aidx = cli_pick_account_idx cfg account_opt
+    mut acc_id_arg = ""
     if aidx >= 0
+      acc_id_arg = cfg.accounts[aidx].id
+    resp_af = core_ipc.ipc_call "add_folder" "{\"account\":${json.quote acc_id_arg},\"local\":${json.quote local},\"mode\":${json.quote mode}}"
+    if resp_af.is_empty and aidx >= 0
       mut acc = cfg.accounts[aidx]
       acc.roots.push (CanopyRoot {
         id: "custom_${acc.roots.length + 1}",
@@ -515,7 +567,13 @@ def cli_run cmd:String args:Array[String] -> i64
       cfg.settings.proxy.mode = val
     elif key == "proxy.url"
       cfg.settings.proxy.url = val
-    core_config.canopy_save_settings cfg.settings
+    elif key == "client_id"
+      cfg.settings.client_id = val
+    elif key == "client_secret"
+      cfg.settings.client_secret = val
+    resp_set = core_ipc.ipc_call "set_settings" "{\"settings\":${core_config.canopy_settings_to_json cfg.settings}}"
+    if resp_set.is_empty
+      core_config.canopy_save_settings cfg.settings
     return 0
 
   1

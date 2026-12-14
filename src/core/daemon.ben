@@ -434,6 +434,7 @@ def daemon_handle_line inout state:DaemonState line:String -> String
         state.cfg.settings.transfers = core_json_util.j_i64_field s_raw "transfers" state.cfg.settings.transfers
       if not ((core_json_util.j_raw_field s_raw "poll_seconds").is_empty)
         state.cfg.settings.poll_seconds = core_json_util.j_i64_field s_raw "poll_seconds" state.cfg.settings.poll_seconds
+        state.cfg.poll_seconds = state.cfg.settings.poll_seconds
       if not ((core_json_util.j_raw_field s_raw "appearance").is_empty)
         state.cfg.settings.appearance = core_json_util.j_str_field s_raw "appearance" state.cfg.settings.appearance
       if not ((core_json_util.j_raw_field s_raw "start_at_login").is_empty)
@@ -446,6 +447,10 @@ def daemon_handle_line inout state:DaemonState line:String -> String
       if not p_raw.is_empty
         state.cfg.settings.proxy.mode = core_json_util.j_str_field p_raw "mode" state.cfg.settings.proxy.mode
         state.cfg.settings.proxy.url = core_json_util.j_str_field p_raw "url" state.cfg.settings.proxy.url
+      if not ((core_json_util.j_raw_field s_raw "proxy.mode").is_empty)
+        state.cfg.settings.proxy.mode = core_json_util.j_str_field s_raw "proxy.mode" state.cfg.settings.proxy.mode
+      if not ((core_json_util.j_raw_field s_raw "proxy.url").is_empty)
+        state.cfg.settings.proxy.url = core_json_util.j_str_field s_raw "proxy.url" state.cfg.settings.proxy.url
       core_config.canopy_save_settings state.cfg.settings
     return "{\"req\":${req_id},\"ok\":true,\"result\":${core_config.canopy_settings_to_json state.cfg.settings}}"
   if cmd == "login_begin"
@@ -526,6 +531,62 @@ def daemon_handle_line inout state:DaemonState line:String -> String
     for rm in rems
       r_parts.push "{\"name\":${json.quote rm.name},\"type\":${json.quote rm.kind},\"label\":${json.quote rm.label},\"added\":${rm.added}}"
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"available\":${core_cloud.rclone_available},\"remotes\":[${r_parts.join ","}]}}"
+  if cmd == "rclone_add"
+    raw_rem = (core_json_util.j_str_field line "remote" "").trim
+    if raw_rem.is_empty
+      return "{\"req\":${req_id},\"ok\":false,\"error\":\"missing remote\"}"
+    mut rname = raw_rem
+    if rname.ends_with ":"
+      rname = rname[0:rname.length - 1]
+    mut local_dir = (core_json_util.j_str_field line "local" "").trim
+    if local_dir.is_empty
+      local_dir = "${core_paths.canopy_default_base}/${rname}"
+    acc_id = "rclone:${rname}"
+    rclone_spec = "${rname}:"
+    new_acc = CanopyAccount {
+      id: acc_id,
+      email: rname,
+      name: rname,
+      photo: "",
+      base: local_dir,
+      roots: [CanopyRoot {
+        id: "root",
+        kind: "my_drive",
+        local: local_dir,
+        cloud_id: "",
+        drive_id: "",
+        name: rname,
+        mode: "two_way",
+        selection: [],
+        paused: false
+      }],
+      export_opt: "link",
+      conflicts: core_config.canopy_default_conflict_policy,
+      ignore_rules: [],
+      paused: false,
+      sync_shared_with_me: false,
+      sync_shared_drives: false,
+      hearth_id: "",
+      rclone: rclone_spec,
+      phase: "idle",
+      last_sync: 0,
+      quota_used: 0,
+      quota_total: 0
+    }
+    mut replaced = false
+    mut ai: i64 = 0
+    while ai < state.cfg.accounts.length
+      if state.cfg.accounts[ai].id == acc_id
+        state.cfg.accounts.set ai new_acc
+        replaced = true
+        break
+      ai += 1
+    if not replaced
+      state.cfg.accounts.push new_acc
+      state.cfg.synced_folders += 1
+    core_config.canopy_save_accounts state.cfg.accounts
+    daemon_sync_watches state
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"account\":${json.quote acc_id},\"email\":${json.quote rname},\"local\":${json.quote local_dir}}}"
   if cmd == "add_folder"
     acc_id = core_json_util.j_str_field line "account" ""
     local = core_json_util.j_str_field line "local" ""
@@ -585,13 +646,49 @@ def daemon_handle_line inout state:DaemonState line:String -> String
         core_db.canopy_db_dismiss_all_issues state.cfg.accounts[idx].id
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"ok\":true}}"
   if cmd == "resolve"
-    acc_id = core_json_util.j_str_field line "account" ""
-    iid = core_json_util.j_i64_field line "id" -1
-    choice = core_json_util.j_str_field line "choice" "keep_both"
+    mut acc_id = core_json_util.j_str_field line "account" ""
+    mut iid = core_json_util.j_i64_field line "id" -1
+    fpath = core_json_util.j_str_field line "path" ""
+    root_id = core_json_util.j_str_field line "root" ""
+    raw_choice = core_json_util.j_str_field line "choice" "keep_both"
+    always = core_json_util.j_bool_field line "always" false
+    mut choice = raw_choice
+    if choice == "local"
+      choice = "keep_local"
+    elif choice == "cloud"
+      choice = "keep_cloud"
+    elif choice == "both"
+      choice = "keep_both"
+    mut sub = ""
+    all_issues = core_db.canopy_load_issues_for state.cfg
+    if iid >= 0
+      for iss in all_issues
+        if iss.id == iid and (acc_id.is_empty or iss.account == acc_id)
+          acc_id = iss.account
+          sub = iss.sub
+          break
+    elif not fpath.is_empty
+      for iss in all_issues
+        if iss.kind == "conflict" and (iss.local == fpath or iss.path == fpath) and (root_id.is_empty or iss.root == root_id) and (acc_id.is_empty or iss.account == acc_id)
+          iid = iss.id
+          acc_id = iss.account
+          sub = iss.sub
+          break
     idx = daemon_find_account_idx state acc_id
-    if idx >= 0 and iid >= 0
-      core_db.canopy_db_resolve_conflict state.cfg.accounts[idx].id iid choice
-    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"ok\":true}}"
+    if idx < 0 or iid < 0
+      return "{\"req\":${req_id},\"ok\":false,\"error\":\"no matching conflict found\"}"
+    if always and not sub.is_empty
+      mut acc = state.cfg.accounts[idx]
+      if sub == "edit_edit"
+        acc.conflicts.edit_edit = choice
+      elif sub == "local_edit_cloud_delete"
+        acc.conflicts.local_edit_cloud_delete = choice
+      elif sub == "local_delete_cloud_edit"
+        acc.conflicts.local_delete_cloud_edit = choice
+      state.cfg.accounts.set idx acc
+      core_config.canopy_save_accounts state.cfg.accounts
+    core_db.canopy_db_resolve_conflict state.cfg.accounts[idx].id iid choice
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"ok\":true,\"id\":${iid},\"choice\":${json.quote choice}}}"
   if cmd == "set_account"
     acc_id = core_json_util.j_str_field line "account" ""
     idx = daemon_find_account_idx state acc_id
@@ -669,10 +766,25 @@ def daemon_handle_line inout state:DaemonState line:String -> String
       file_id = fpath
     if file_id.is_empty
       return "{\"req\":${req_id},\"ok\":false,\"error\":\"missing file id\"}"
+    mut share_ok = false
+    mut share_err = "Drive API request failed"
     if action == "add"
-      _ = core_cloud.drive_share_add state.cfg.settings bearer file_id "user" em role notify msg
+      if em.is_empty
+        return "{\"req\":${req_id},\"ok\":false,\"error\":\"missing email\"}"
+      add_raw = core_cloud.drive_share_add state.cfg.settings bearer file_id "user" em role notify msg
+      err_obj = core_json_util.j_raw_field add_raw "error"
+      new_pid = core_json_util.j_str_field add_raw "id" ""
+      if not add_raw.is_empty and not new_pid.is_empty and err_obj.is_empty
+        share_ok = true
+      elif not err_obj.is_empty
+        share_err = core_json_util.j_str_field err_obj "message" "Drive API share failed"
     elif action == "anyone"
       perms_raw = core_cloud.drive_permissions_list state.cfg.settings bearer file_id
+      p_err = core_json_util.j_raw_field perms_raw "error"
+      if perms_raw.is_empty or not p_err.is_empty
+        if not p_err.is_empty
+          share_err = core_json_util.j_str_field p_err "message" "Drive API permissions list failed"
+        return "{\"req\":${req_id},\"ok\":false,\"error\":${json.quote share_err}}"
       perms_arr = core_json_util.j_raw_field perms_raw "permissions"
       mut existing_id = ""
       if not perms_arr.is_empty
@@ -681,17 +793,39 @@ def daemon_handle_line inout state:DaemonState line:String -> String
             existing_id = core_json_util.j_str_field pe "id" ""
             break
       if not existing_id.is_empty and role.is_empty
-        _ = core_cloud.drive_permission_remove state.cfg.settings bearer file_id existing_id
+        share_ok = core_cloud.drive_permission_remove state.cfg.settings bearer file_id existing_id
+        if not share_ok
+          share_err = "Drive API failed to remove link sharing"
       elif not existing_id.is_empty
-        _ = core_cloud.drive_permission_update state.cfg.settings bearer file_id existing_id role
+        share_ok = core_cloud.drive_permission_update state.cfg.settings bearer file_id existing_id role
+        if not share_ok
+          share_err = "Drive API failed to update link sharing"
       elif not role.is_empty
-        _ = core_cloud.drive_share_add state.cfg.settings bearer file_id "anyone" "" role false ""
+        add_raw = core_cloud.drive_share_add state.cfg.settings bearer file_id "anyone" "" role false ""
+        err_obj = core_json_util.j_raw_field add_raw "error"
+        new_pid = core_json_util.j_str_field add_raw "id" ""
+        if not add_raw.is_empty and not new_pid.is_empty and err_obj.is_empty
+          share_ok = true
+        elif not err_obj.is_empty
+          share_err = core_json_util.j_str_field err_obj "message" "Drive API failed to enable link sharing"
+      else
+        share_ok = true
     elif action == "role"
-      _ = core_cloud.drive_permission_update state.cfg.settings bearer file_id perm_id role
+      if perm_id.is_empty
+        return "{\"req\":${req_id},\"ok\":false,\"error\":\"missing permission id\"}"
+      share_ok = core_cloud.drive_permission_update state.cfg.settings bearer file_id perm_id role
+      if not share_ok
+        share_err = "Drive API failed to update permission role"
     elif action == "remove"
-      _ = core_cloud.drive_permission_remove state.cfg.settings bearer file_id perm_id
+      if perm_id.is_empty
+        return "{\"req\":${req_id},\"ok\":false,\"error\":\"missing permission id\"}"
+      share_ok = core_cloud.drive_permission_remove state.cfg.settings bearer file_id perm_id
+      if not share_ok
+        share_err = "Drive API failed to remove permission"
     else
       return "{\"req\":${req_id},\"ok\":false,\"error\":${json.quote "unknown share action ${action}"}}"
+    if not share_ok
+      return "{\"req\":${req_id},\"ok\":false,\"error\":${json.quote share_err}}"
     core_db.canopy_record_activity acc.id "mydrive" "share" fpath "${action} ${em} (${role})"
     after_raw = core_cloud.drive_permissions_list state.cfg.settings bearer file_id
     mut after_arr = core_json_util.j_raw_field after_raw "permissions"
@@ -726,6 +860,8 @@ def daemon_handle_line inout state:DaemonState line:String -> String
       for r in acc.roots
         if r.id != root_id
           next_roots.push r
+      if next_roots.length < acc.roots.length and state.cfg.synced_folders > 0
+        state.cfg.synced_folders -= 1
       acc.roots = next_roots
       state.cfg.accounts.set idx acc
       core_config.canopy_save_accounts state.cfg.accounts
