@@ -9,6 +9,7 @@ import core_config
 import core_db
 import core_cloud
 import core_ipc
+import core_json_util
 import core_paths
 
 def bridge_find_acc_idx ctl:CanopyController -> i64
@@ -28,6 +29,11 @@ def canopy_bridge_key inout ctl:CanopyController kc:i64 ch:String mods:i64=0 -> 
 
   ## Escape always dismisses open popups/sheets/focus
   if kc == 1
+    if ctl.active_sheet == "signin" and ctl.signin_waiting
+      _ = core_ipc.ipc_call "login_cancel" "{\"id\":${json.quote ctl.signin_login_id}}"
+      ctl.signin_waiting = false
+      ctl.signin_login_id = ""
+      ctl.signin_url = ""
     ctl.focused_field = ""
     ctl.menu_open = false
     ctl.new_menu_open = false
@@ -118,6 +124,8 @@ def canopy_bridge_key inout ctl:CanopyController kc:i64 ch:String mods:i64=0 -> 
       canopy_bridge_dispatch ctl "add_folder:confirm"
     elif ctl.focused_field == "share_email"
       canopy_bridge_dispatch ctl "share:add_person"
+    elif ctl.focused_field == "signin_paste"
+      canopy_bridge_dispatch ctl "signin:paste"
     return ()
 
   if ctl.focused_field == "search"
@@ -145,6 +153,8 @@ def canopy_bridge_key inout ctl:CanopyController kc:i64 ch:String mods:i64=0 -> 
     core_config.canopy_save_settings ctl.cfg.settings
   elif ctl.focused_field == "ignore_rule"
     ctl.ignore_rule_input = ui.ui_key_edit ctl.ignore_rule_input kc ch
+  elif ctl.focused_field == "signin_paste"
+    ctl.signin_paste_input = ui.ui_key_edit ctl.signin_paste_input kc ch
 
 def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
   if act.is_empty or act == "noop"
@@ -240,7 +250,28 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
     ctl.menu_open = false
     ctl.active_sheet = "signin"
     ctl.signin_tab = 0
+    ctl.signin_waiting = false
+    ctl.signin_login_id = ""
+    ctl.signin_url = ""
+    ctl.signin_paste_input = ""
+    ctl.signin_error = ""
     ctl.rclone_remotes = core_cloud.rclone_list_remotes ctl.cfg
+    mut haccts: Array[HearthAccount] = []
+    hresp = core_ipc.ipc_call "hearth_accounts" "{}"
+    if not hresp.is_empty and (core_json_util.j_bool_field hresp "ok" false)
+      harr = core_json_util.j_raw_field hresp "result"
+      if not harr.is_empty
+        for elem in core_json_util.j_array_elems harr
+          hid = core_json_util.j_str_field elem "id" ""
+          hem = core_json_util.j_str_field elem "email" ""
+          hnm = core_json_util.j_str_field elem "name" hem
+          hpr = core_json_util.j_str_field elem "provider" "google"
+          hln = core_json_util.j_bool_field elem "linked" false
+          if not hid.is_empty or not hem.is_empty
+            haccts.push (HearthAccount { id: hid, email: hem, name: hnm, provider: hpr, linked: hln })
+    else
+      haccts = core_cloud.hearth_list_accounts ctl.cfg
+    ctl.hearth_accounts = haccts
     return ()
 
   if act == "action:sync_folder" or act == "sheet:add_folder"
@@ -274,6 +305,11 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
     return ()
 
   if act == "sheet:close"
+    if ctl.active_sheet == "signin" and ctl.signin_waiting
+      _ = core_ipc.ipc_call "login_cancel" "{\"id\":${json.quote ctl.signin_login_id}}"
+      ctl.signin_waiting = false
+      ctl.signin_login_id = ""
+      ctl.signin_url = ""
     ctl.active_sheet = ""
     ctl.focused_field = ""
     return ()
@@ -814,7 +850,7 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
     if em.is_empty
       ctl.toast_msg = "Enter an email address first."
     else
-      _ = core_ipc.ipc_call "share" "{\"email\":${json.quote em},\"role\":${json.quote ctl.share_role}}"
+      _ = core_ipc.ipc_call "share" "{\"account\":${json.quote ctl.active_account},\"path\":${json.quote ctl.share_path},\"action\":\"add\",\"email\":${json.quote em},\"role\":${json.quote ctl.share_role}}"
       ctl.share_people.push "${em} (${ctl.share_role})"
       ctl.share_email = ""
       ctl.toast_msg = "Shared with ${em} (${ctl.share_role})."
@@ -835,6 +871,10 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
 
   if act == "share:toggle_anyone"
     ctl.share_anyone = not ctl.share_anyone
+    mut any_role = ""
+    if ctl.share_anyone
+      any_role = ctl.share_role
+    _ = core_ipc.ipc_call "share" "{\"account\":${json.quote ctl.active_account},\"path\":${json.quote ctl.share_path},\"action\":\"anyone\",\"role\":${json.quote any_role}}"
     return ()
 
   if act == "share:copy"
@@ -849,9 +889,89 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
     return ()
 
   if act == "signin:oauth"
-    login = core_cloud.oauth_begin_pkce ctl.cfg.settings
-    _ = core_cloud.cloud_open_uri login.url
-    ctl.toast_msg = "Finish signing in in your browser."
+    ctl.signin_error = ""
+    resp = core_ipc.ipc_call "login_begin" "{}"
+    if resp.is_empty
+      ctl.signin_error = "Could not connect to canopyd to start sign-in."
+      return ()
+    if not (core_json_util.j_bool_field resp "ok" false)
+      ctl.signin_error = core_json_util.j_str_field resp "error" "Failed to start sign-in."
+      return ()
+    res_obj = core_json_util.j_raw_field resp "result"
+    ctl.signin_login_id = core_json_util.j_str_field res_obj "id" ""
+    ctl.signin_url = core_json_util.j_str_field res_obj "url" ""
+    ctl.signin_waiting = true
+    _ = core_cloud.cloud_open_uri ctl.signin_url
+    ctl.toast_msg = "Finish signing in in your browser, then click Complete Sign-In."
+    return ()
+
+  if act == "signin:wait"
+    if not ctl.signin_waiting
+      return ()
+    ctl.signin_error = ""
+    resp = core_ipc.ipc_call "login_wait" "{\"id\":${json.quote ctl.signin_login_id},\"timeout_ms\":15000}"
+    if not resp.is_empty and (core_json_util.j_bool_field resp "ok" false)
+      res_obj = core_json_util.j_raw_field resp "result"
+      em = core_json_util.j_str_field res_obj "email" ""
+      ctl.cfg = core_config.canopy_load_config
+      if not em.is_empty
+        ctl.active_account = em
+      ctl.signin_waiting = false
+      ctl.signin_login_id = ""
+      ctl.signin_url = ""
+      ctl.active_sheet = ""
+      ctl.toast_msg = "Added ${em}. Canopy is getting your files."
+    else
+      ctl.signin_waiting = false
+      ctl.signin_error = core_json_util.j_str_field resp "error" "Sign-in timed out or failed."
+    return ()
+
+  if act == "signin:paste"
+    raw_p = ctl.signin_paste_input.trim
+    if raw_p.is_empty
+      ctl.signin_error = "Paste the redirect URL or authorization code first."
+      return ()
+    ctl.signin_error = ""
+    resp = core_ipc.ipc_call "login_paste" "{\"id\":${json.quote ctl.signin_login_id},\"url\":${json.quote raw_p}}"
+    if not resp.is_empty and (core_json_util.j_bool_field resp "ok" false)
+      res_obj = core_json_util.j_raw_field resp "result"
+      em = core_json_util.j_str_field res_obj "email" ""
+      ctl.cfg = core_config.canopy_load_config
+      if not em.is_empty
+        ctl.active_account = em
+      ctl.signin_waiting = false
+      ctl.signin_login_id = ""
+      ctl.signin_url = ""
+      ctl.signin_paste_input = ""
+      ctl.active_sheet = ""
+      ctl.toast_msg = "Added ${em}. Canopy is getting your files."
+    else
+      ctl.signin_error = core_json_util.j_str_field resp "error" "Could not exchange authorization code."
+    return ()
+
+  if act == "signin:cancel"
+    if ctl.signin_waiting
+      _ = core_ipc.ipc_call "login_cancel" "{\"id\":${json.quote ctl.signin_login_id}}"
+    ctl.signin_waiting = false
+    ctl.signin_login_id = ""
+    ctl.signin_url = ""
+    ctl.signin_error = ""
+    return ()
+
+  if act.starts_with "hearth_link:"
+    hid = act[12:]
+    ctl.signin_error = ""
+    resp = core_ipc.ipc_call "hearth_link" "{\"id\":${json.quote hid}}"
+    if not resp.is_empty and (core_json_util.j_bool_field resp "ok" false)
+      res_obj = core_json_util.j_raw_field resp "result"
+      em = core_json_util.j_str_field res_obj "email" ""
+      ctl.cfg = core_config.canopy_load_config
+      if not em.is_empty
+        ctl.active_account = em
+      ctl.active_sheet = ""
+      ctl.toast_msg = "Syncing ${em}. Canopy is getting your files."
+    else
+      ctl.signin_error = core_json_util.j_str_field resp "error" "Could not link Internet Account."
     return ()
 
   if act.starts_with "new_doc:"

@@ -27,9 +27,18 @@ def inotify_open -> InotifyWatch
       fd = inotify_sext (ffi.call1 fn_init 526336)
   InotifyWatch { fd, wd_paths: [] }
 
+def inotify_has_dir w:InotifyWatch dir:String -> bool
+  suffix = "\t${dir}"
+  for entry in w.wd_paths
+    if entry.ends_with suffix
+      return true
+  false
+
 def inotify_add_dir inout w:InotifyWatch dir:String -> i64
   if w.fd < 0 or not (fs_is_dir dir)
     return -1
+  if inotify_has_dir w dir
+    return 0
   mut wd: i64 = -1
   unsafe
     fn_add = inotify_libc "inotify_add_watch"

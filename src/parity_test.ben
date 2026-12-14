@@ -3,15 +3,20 @@ import env
 import fs
 import process
 import string
+import time
 import ui
 import controller
 import bridge
 import ui_main_window
 import core_config
+import core_daemon
 import core_db
+import core_engine
 import core_ipc
+import core_json_util
 import core_paths
 import core_cloud
+import core_watch
 import ui_theme
 
 struct TestRes
@@ -193,23 +198,121 @@ def test_auditor_fixes inout r:TestRes -> ()
   chk_true r "theme_auto_hearth_dark" th_auto_dark.dark "expected dark theme when Hearth is dark"
   env.set_env "CANOPY_HEARTH" ""
 
-  ## 6. OAuth PKCE generates dynamic random state/verifier and binds real ephemeral loopback port
+  ## 6. OAuth PKCE generates dynamic random state/verifier, binds real ephemeral loopback port,
+  ##    percent-decodes query params (%2F -> /), and uses consistent client_id
   l1 = core_cloud.oauth_begin_pkce cfg_empty.settings
   l2 = core_cloud.oauth_begin_pkce cfg_empty.settings
   chk_true r "oauth_random_state" (not l1.login_id.is_empty and l1.login_id != l2.login_id) "state must be random"
   chk_true r "oauth_random_verifier" (not l1.verifier.is_empty and l1.verifier != l2.verifier) "verifier must be random"
   chk_true r "oauth_ephemeral_port" (l1.port > 0 and l1.listen_fd >= 0) "expected ephemeral port > 0, got ${l1.port}"
   chk_true r "oauth_url_has_challenge" (l1.url.contains "code_challenge=") "URL must include code_challenge"
+  chk_eq r "oauth_effective_client_id_default" (core_cloud.oauth_effective_client_id cfg_empty.settings) "canopy-desktop-client"
+  chk_eq r "oauth_query_percent_decode" (core_cloud.oauth_parse_query_param "http://127.0.0.1:9999/?code=4%2F0AfJohXn%2Babc&state=xyz" "code") "4/0AfJohXn+abc"
+  chk_eq r "oauth_query_plus_space" (core_cloud.oauth_parse_query_param "/?msg=hello+world" "msg") "hello world"
   core_cloud.oauth_close_listener l1.listen_fd
   core_cloud.oauth_close_listener l2.listen_fd
 
-  ## 7. Re-enable CANOPY_DEMO=1 for interactive UI tests
+  ## 7. Engine detects edits to already-synced files (mtime/size) & discovers cloud-only items
+  sb_root = "${core_paths.canopy_runtime_dir}/sync_root"
+  _ = fs.mkdir_p sb_root
+  f1 = "${sb_root}/notes.txt"
+  _ = fs.write_text f1 "hello"
+  st1 = core_engine.engine_local_stat f1
+  chk_true r "local_stat_size" (st1[1] == 5 and st1[0] > 0) "expected size=5 mtime>0, got size=${st1[1]} mtime=${st1[0]}"
+  acc_t = CanopyAccount {
+    id: "sync_test@example.com",
+    email: "sync_test@example.com",
+    name: "Sync Test",
+    photo: "",
+    base: core_paths.canopy_runtime_dir,
+    roots: [CanopyRoot {
+      id: "mydrive",
+      kind: "my_drive",
+      local: sb_root,
+      cloud_id: "root",
+      drive_id: "",
+      name: "My Drive",
+      mode: "two_way",
+      selection: [],
+      paused: false
+    }],
+    export_opt: "link",
+    conflicts: core_config.canopy_default_conflict_policy,
+    ignore_rules: [],
+    paused: false,
+    sync_shared_with_me: false,
+    sync_shared_drives: true,
+    hearth_id: "",
+    rclone: "",
+    phase: "idle",
+    last_sync: 0,
+    quota_used: 0,
+    quota_total: 0
+  }
+  ## Record matching base row -> plan should be empty
+  core_db.canopy_db_base_upsert acc_t.id "mydrive" "notes.txt" "file" "cl_notes_1" st1[0] st1[1]
+  plan_clean = core_engine.engine_plan_root acc_t acc_t.roots[0]
+  chk_true r "engine_clean_when_unchanged" (plan_clean.length == 0) "expected 0 actions, got ${plan_clean.length}"
+  ## Modify local file -> size changes -> plan must schedule upload with cl_id
+  _ = fs.write_text f1 "hello world updated"
+  plan_edit = core_engine.engine_plan_root acc_t acc_t.roots[0]
+  chk_true r "engine_detects_local_edit" (plan_edit.length == 1 and plan_edit[0].kind == "upload" and plan_edit[0].cl_id == "cl_notes_1") "expected 1 upload with cl_id=cl_notes_1"
+  ## Upsert a cloud-only Drive item -> plan must schedule download
+  core_db.canopy_db_upsert_drive_file acc_t.id "{\"id\":\"cl_remote_2\",\"name\":\"remote.txt\",\"mimeType\":\"text/plain\",\"parents\":[\"root\"],\"trashed\":false,\"size\":\"12\"}"
+  core_db.canopy_db_set_token acc_t.id "mydrive" "tok_42"
+  chk_eq r "db_change_token_roundtrip" (core_db.canopy_db_get_token acc_t.id "mydrive") "tok_42"
+  chk_eq r "db_find_item_id_by_name" (core_db.canopy_db_find_item_id acc_t.id "remote.txt") "cl_remote_2"
+  plan_dl = core_engine.engine_plan_root acc_t acc_t.roots[0]
+  mut found_dl = false
+  for pa in plan_dl
+    if pa.kind == "download" and pa.rel == "remote.txt" and pa.cl_id == "cl_remote_2"
+      found_dl = true
+      break
+  chk_true r "engine_discovers_cloud_download" found_dl "expected download action for remote.txt"
+
+  ## 8. Daemon share requires sign-in (does not fake success) & dynamic inotify watches on add_folder/hearth_link
+  mut dstate = DaemonState {
+    cfg: core_config.canopy_load_config,
+    should_quit: false,
+    last_poll: 0,
+    has_login: false,
+    active_login: core_daemon.empty_oauth_login,
+    watch: core_watch.inotify_open
+  }
+  dstate.cfg.accounts.push acc_t
+  core_daemon.daemon_sync_watches dstate
+  w_before = dstate.watch.wd_paths.length
+  share_resp = core_daemon.daemon_handle_line dstate "{\"req\":1,\"cmd\":\"share\",\"account\":\"sync_test@example.com\",\"path\":\"remote.txt\",\"action\":\"add\",\"email\":\"bob@example.com\",\"role\":\"reader\"}"
+  chk_true r "daemon_share_requires_auth" (not (core_json_util.j_bool_field share_resp "ok" true)) "expected share without token to fail: ${share_resp}"
+  extra_dir = "${core_paths.canopy_runtime_dir}/extra_folder"
+  _ = fs.mkdir_p extra_dir
+  _ = core_daemon.daemon_handle_line dstate "{\"req\":2,\"cmd\":\"add_folder\",\"account\":\"sync_test@example.com\",\"local\":\"${extra_dir}\",\"mode\":\"two_way\"}"
+  chk_true r "daemon_add_folder_adds_inotify_watch" (dstate.watch.wd_paths.length == w_before + 1) "expected watch count ${w_before + 1}, got ${dstate.watch.wd_paths.length}"
+  ## Login begin + cancel closes listener cleanly
+  lb_resp = core_daemon.daemon_handle_line dstate "{\"req\":3,\"cmd\":\"login_begin\"}"
+  chk_true r "daemon_login_begin_ok" ((core_json_util.j_bool_field lb_resp "ok" false) and dstate.has_login) "login_begin should succeed"
+  _ = core_daemon.daemon_handle_line dstate "{\"req\":4,\"cmd\":\"login_cancel\"}"
+  chk_true r "daemon_login_cancel_clears" (not dstate.has_login) "login_cancel should clear active_login"
+  core_watch.inotify_close dstate.watch
+
+  ## 9. Re-enable CANOPY_DEMO=1 for interactive UI tests
   env.set_env "CANOPY_DEMO" "1"
 
 def run_all -> i64
+  ## Isolate config/data/runtime dirs so parity_test NEVER reads or mutates live ~/.config/canopy
+  sb = "/tmp/canopy_parity_test_${time_unix_secs}"
+  _ = fs.mkdir_p "${sb}/config"
+  _ = fs.mkdir_p "${sb}/data"
+  _ = fs.mkdir_p "${sb}/runtime"
+  env.set_env "CANOPY_CONFIG_DIR" "${sb}/config"
+  env.set_env "CANOPY_DATA_DIR" "${sb}/data"
+  env.set_env "CANOPY_RUNTIME_DIR" "${sb}/runtime"
+  env.set_env "XDG_CONFIG_HOME" "${sb}/xdg_cfg"
+
   mut r = TestRes { passed: 0, failed: 0 }
   test_auditor_fixes r
   test_ui_interactive r
+  _ = fs.remove_tree sb
   print "PARITY_UNIT: ${r.passed} passed, ${r.failed} failed"
   if r.failed > 0
     return 1

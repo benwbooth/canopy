@@ -242,10 +242,34 @@ def cli_run cmd:String args:Array[String] -> i64
         core_config.canopy_save_accounts cfg.accounts
         print "Syncing ${remote_val} -> ${to_val}."
         return 0
-      login = core_cloud.oauth_begin_pkce cfg.settings
-      print "Sign in to Google in your browser:\n\n  ${login.url}\n"
+      resp_begin = core_ipc.ipc_call "login_begin" "{}"
+      if resp_begin.is_empty
+        print "canopy: could not reach canopyd to start sign-in."
+        return 1
+      if not (core_json_util.j_bool_field resp_begin "ok" false)
+        err = core_json_util.j_str_field resp_begin "error" "failed to start sign-in"
+        print "canopy: ${err}"
+        return 1
+      res_b = core_json_util.j_raw_field resp_begin "result"
+      url = core_json_util.j_str_field res_b "url" ""
+      login_id = core_json_util.j_str_field res_b "id" ""
+      print "Sign in to Google in your browser:\n\n  ${url}\n"
+      mut resp_done = ""
       if paste_mode
-        print "Paste the redirect URL when done."
+        print "This computer has no browser? Open the address on another one. When it ends on a page that doesn't load, copy that page's address and paste it here:"
+        pasted = (core_ipc.ipc_read_line 0).trim
+        resp_done = core_ipc.ipc_call "login_paste" "{\"id\":${json.quote login_id},\"url\":${json.quote pasted}}"
+      else
+        _ = core_cloud.cloud_open_uri url
+        print "Waiting for the browser… (no browser here? run `canopy account add --paste`)"
+        resp_done = core_ipc.ipc_call "login_wait" "{\"id\":${json.quote login_id},\"timeout_ms\":180000}"
+      if not (core_json_util.j_bool_field resp_done "ok" false)
+        err = core_json_util.j_str_field resp_done "error" "sign-in failed"
+        print "canopy: ${err}"
+        return 1
+      res_d = core_json_util.j_raw_field resp_done "result"
+      added_em = core_json_util.j_str_field res_d "email" ""
+      print "Added ${added_em}."
       return 0
     if sub == "remove"
       mut who = account_opt

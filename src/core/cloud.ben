@@ -170,10 +170,60 @@ def oauth_pkce_challenge verifier:String -> Array[String]
         return [ch, "S256"]
   [verifier, "plain"]
 
+def oauth_hex_val b:i64 -> i64
+  if b >= 48 and b <= 57
+    return b - 48
+  if b >= 65 and b <= 70
+    return b - 55
+  if b >= 97 and b <= 102
+    return b - 87
+  -1
+
+def oauth_percent_decode s:String -> String
+  mut out = ""
+  mut i: i64 = 0
+  while i < s.length
+    b = str_byte_at s i
+    if b == 43
+      out += " "
+      i += 1
+    elif b == 37 and i + 2 < s.length
+      h1 = oauth_hex_val (str_byte_at s (i + 1))
+      h2 = oauth_hex_val (str_byte_at s (i + 2))
+      if h1 >= 0 and h2 >= 0
+        out += str_from_byte ((h1 * 16) + h2)
+        i += 3
+      else
+        out += "%"
+        i += 1
+    else
+      out += str_from_byte b
+      i += 1
+  out
+
+def oauth_percent_encode s:String -> String
+  hex = "0123456789ABCDEF"
+  mut out = ""
+  mut i: i64 = 0
+  while i < s.length
+    b = str_byte_at s i
+    unreserved = (b >= 65 and b <= 90) or (b >= 97 and b <= 122) or (b >= 48 and b <= 57) or b == 45 or b == 95 or b == 46 or b == 126
+    if unreserved
+      out += str_from_byte b
+    else
+      hi = (b / 16) % 16
+      lo = b % 16
+      out += "%${hex[hi:hi + 1]}${hex[lo:lo + 1]}"
+    i += 1
+  out
+
+def oauth_effective_client_id cfg:CanopySettings -> String
+  if not cfg.client_id.is_empty
+    return cfg.client_id
+  "canopy-desktop-client"
+
 def oauth_begin_pkce cfg:CanopySettings -> OAuthLogin
-  mut cid = cfg.client_id
-  if cid.is_empty
-    cid = "canopy-desktop-client"
+  cid = oauth_effective_client_id cfg
   state = cloud_random_hex 16
   verifier = cloud_random_hex 32
   pkce = oauth_pkce_challenge verifier
@@ -183,7 +233,7 @@ def oauth_begin_pkce cfg:CanopySettings -> OAuthLogin
   lfd = lp[0]
   port = lp[1]
   redir = "http://127.0.0.1:${port}"
-  q = "client_id=${cid}&redirect_uri=${redir}&response_type=code&scope=https://www.googleapis.com/auth/drive%20https://www.googleapis.com/auth/userinfo.email&access_type=offline&prompt=consent&state=${state}&code_challenge=${challenge}&code_challenge_method=${method}"
+  q = "client_id=${oauth_percent_encode cid}&redirect_uri=${oauth_percent_encode redir}&response_type=code&scope=https://www.googleapis.com/auth/drive%20https://www.googleapis.com/auth/userinfo.email&access_type=offline&prompt=consent&state=${state}&code_challenge=${challenge}&code_challenge_method=${method}"
   OAuthLogin {
     login_id: state,
     url: "${google_auth_endpoint}?${q}",
@@ -213,7 +263,7 @@ def oauth_parse_query_param query:String key:String -> String
   pfx = "${key}="
   for part in q.split "&"
     if part.starts_with pfx
-      return part[pfx.length:]
+      return oauth_percent_decode part[pfx.length:]
   ""
 
 def oauth_parse_redirect_code input:String -> String
@@ -229,6 +279,9 @@ def oauth_wait_callback login:OAuthLogin timeout_ms:i64 -> String
   if login.listen_fd < 0
     return ""
   mut code = ""
+  mut remaining = timeout_ms
+  if remaining <= 0
+    remaining = 1000
   unsafe
     h = ffi.dlopen ""
     fn_poll = ffi.dlsym h "poll"
@@ -237,40 +290,56 @@ def oauth_wait_callback login:OAuthLogin timeout_ms:i64 -> String
     fn_write = ffi.dlsym h "write"
     fn_close = ffi.dlsym h "close"
     if fn_poll != 0 and fn_accept != 0 and fn_read != 0 and fn_write != 0 and fn_close != 0
-      pfd = ffi.alloc 8
-      ffi.write_i32 pfd 0 login.listen_fd
-      ffi.write_i32 pfd 4 1
-      rc = cloud_sext (ffi.call3 fn_poll pfd 1 timeout_ms)
-      ffi.free pfd
-      if rc > 0
+      mut attempts: i64 = 0
+      while attempts < 8 and remaining > 0
+        attempts += 1
+        pfd = ffi.alloc 8
+        ffi.write_i32 pfd 0 login.listen_fd
+        ffi.write_i32 pfd 4 1
+        rc = cloud_sext (ffi.call3 fn_poll pfd 1 remaining)
+        ffi.free pfd
+        if rc <= 0
+          break
         cfd = cloud_sext (ffi.call3 fn_accept login.listen_fd 0 0)
-        if cfd >= 0
-          buf = ffi.alloc 4096
-          n = cloud_sext (ffi.call3 fn_read cfd buf 4095)
-          mut req = ""
-          mut i: i64 = 0
-          while i < n
-            req += str_from_byte (ffi.read_u8 buf i)
-            i += 1
-          ffi.free buf
-          ## Parse first line: GET /?code=...&state=... HTTP/1.1
-          lines = req.lines
-          if lines.length > 0
-            parts = lines[0].split " "
-            if parts.length >= 2
-              got_state = oauth_parse_query_param parts[1] "state"
-              got_code = oauth_parse_query_param parts[1] "code"
-              if not got_code.is_empty and (got_state.is_empty or got_state == login.login_id)
-                code = got_code
-          resp = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n<html><body><h2>Signed in to Canopy</h2><p>You can close this tab and return to Canopy.</p></body></html>"
-          _ = ffi.call3 fn_write cfd (ffi.cstr resp) resp.length
+        if cfd < 0
+          break
+        buf = ffi.alloc 4096
+        n = cloud_sext (ffi.call3 fn_read cfd buf 4095)
+        mut req = ""
+        mut i: i64 = 0
+        while i < n
+          req += str_from_byte (ffi.read_u8 buf i)
+          i += 1
+        ffi.free buf
+        mut got_code = ""
+        mut got_err = ""
+        mut got_state = ""
+        lines = req.lines
+        if lines.length > 0
+          parts = lines[0].split " "
+          if parts.length >= 2
+            got_state = oauth_parse_query_param parts[1] "state"
+            got_code = oauth_parse_query_param parts[1] "code"
+            got_err = oauth_parse_query_param parts[1] "error"
+        if got_code.is_empty and got_err.is_empty
+          nf = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+          _ = ffi.call3 fn_write cfd (ffi.cstr nf) nf.length
           _ = ffi.call1 fn_close cfd
+          remaining = remaining / 2
+          continue
+        if not got_code.is_empty and (got_state.is_empty or got_state == login.login_id)
+          code = got_code
+        resp = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n<html><body><h2>Signed in to Canopy</h2><p>You can close this tab and return to Canopy.</p></body></html>"
+        _ = ffi.call3 fn_write cfd (ffi.cstr resp) resp.length
+        _ = ffi.call1 fn_close cfd
+        break
   oauth_close_listener login.listen_fd
   code
 
 def oauth_exchange_code cfg:CanopySettings login:OAuthLogin code:String -> OAuthTokenResult
   if code.is_empty
     return OAuthTokenResult { success: false, email: "", name: "", access_token: "", refresh_token: "", error: "Missing authorization code" }
+  cid = oauth_effective_client_id cfg
   mut args = cloud_curl_proxy_args cfg
   args.push "-X"
   args.push "POST"
@@ -279,7 +348,7 @@ def oauth_exchange_code cfg:CanopySettings login:OAuthLogin code:String -> OAuth
   args.push "--data-urlencode"
   args.push "code=${code}"
   args.push "--data-urlencode"
-  args.push "client_id=${cfg.client_id}"
+  args.push "client_id=${cid}"
   if not cfg.client_secret.is_empty
     args.push "--data-urlencode"
     args.push "client_secret=${cfg.client_secret}"
@@ -308,6 +377,7 @@ def oauth_refresh_access_token cfg:CanopySettings account:String -> String
   rt = core_json_util.j_str_field tok_json "refresh_token" ""
   if rt.is_empty
     return core_json_util.j_str_field tok_json "access_token" ""
+  cid = oauth_effective_client_id cfg
   mut args = cloud_curl_proxy_args cfg
   args.push "-X"
   args.push "POST"
@@ -316,7 +386,7 @@ def oauth_refresh_access_token cfg:CanopySettings account:String -> String
   args.push "--data-urlencode"
   args.push "refresh_token=${rt}"
   args.push "--data-urlencode"
-  args.push "client_id=${cfg.client_id}"
+  args.push "client_id=${cid}"
   if not cfg.client_secret.is_empty
     args.push "--data-urlencode"
     args.push "client_secret=${cfg.client_secret}"
@@ -342,6 +412,98 @@ def drive_upload_file cfg:CanopySettings bearer:String local_path:String name:St
   args.push "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id"
   raw = (proc_exec "curl" args).ok ?? ""
   core_json_util.j_str_field raw "id" ""
+
+def drive_update_file cfg:CanopySettings bearer:String file_id:String local_path:String -> bool
+  if bearer.is_empty or file_id.is_empty or not (fs_exists local_path)
+    return false
+  mut args = cloud_curl_proxy_args cfg
+  args.push "-X"
+  args.push "PATCH"
+  args.push "-H"
+  args.push "Authorization: Bearer ${bearer}"
+  args.push "--data-binary"
+  args.push "@${local_path}"
+  args.push "https://www.googleapis.com/upload/drive/v3/files/${file_id}?uploadType=media&supportsAllDrives=true&fields=id"
+  raw = (proc_exec "curl" args).ok ?? ""
+  not (core_json_util.j_str_field raw "id" "").is_empty
+
+def drive_list_files cfg:CanopySettings bearer:String page_token:String -> String
+  if bearer.is_empty
+    return ""
+  mut url = "${google_drive_api}/files?pageSize=100&supportsAllDrives=true&includeItemsFromAllDrives=true&fields=nextPageToken,files(id,name,mimeType,parents,trashed,size,modifiedTime,webViewLink,shared,starred,driveId)"
+  if not page_token.is_empty
+    url = "${url}&pageToken=${oauth_percent_encode page_token}"
+  cloud_http_get cfg url bearer
+
+def drive_get_start_page_token cfg:CanopySettings bearer:String -> String
+  if bearer.is_empty
+    return ""
+  raw = cloud_http_get cfg "${google_drive_api}/changes/startPageToken?supportsAllDrives=true" bearer
+  core_json_util.j_str_field raw "startPageToken" ""
+
+def drive_list_changes cfg:CanopySettings bearer:String page_token:String -> String
+  if bearer.is_empty or page_token.is_empty
+    return ""
+  url = "${google_drive_api}/changes?pageToken=${oauth_percent_encode page_token}&supportsAllDrives=true&includeItemsFromAllDrives=true&fields=nextPageToken,newStartPageToken,changes(fileId,removed,file(id,name,mimeType,parents,trashed,size,modifiedTime,webViewLink,shared,starred,driveId))"
+  cloud_http_get cfg url bearer
+
+def drive_permissions_list cfg:CanopySettings bearer:String file_id:String -> String
+  if bearer.is_empty or file_id.is_empty
+    return ""
+  url = "${google_drive_api}/files/${file_id}/permissions?supportsAllDrives=true&fields=permissions(id,type,role,emailAddress,displayName,allowFileDiscovery)"
+  cloud_http_get cfg url bearer
+
+def drive_share_add cfg:CanopySettings bearer:String file_id:String perm_type:String email:String role:String notify:bool message:String -> String
+  if bearer.is_empty or file_id.is_empty
+    return ""
+  mut notify_s = "false"
+  if notify
+    notify_s = "true"
+  mut url = "${google_drive_api}/files/${file_id}/permissions?supportsAllDrives=true&sendNotificationEmail=${notify_s}"
+  if not message.is_empty
+    url = "${url}&emailMessage=${oauth_percent_encode message}"
+  mut body = "{\"type\":${json.quote perm_type},\"role\":${json.quote role}}"
+  if perm_type == "user" and not email.is_empty
+    body = "{\"type\":\"user\",\"role\":${json.quote role},\"emailAddress\":${json.quote email}}"
+  mut args = cloud_curl_proxy_args cfg
+  args.push "-X"
+  args.push "POST"
+  args.push "-H"
+  args.push "Authorization: Bearer ${bearer}"
+  args.push "-H"
+  args.push "Content-Type: application/json"
+  args.push "-d"
+  args.push body
+  args.push url
+  (proc_exec "curl" args).ok ?? ""
+
+def drive_permission_update cfg:CanopySettings bearer:String file_id:String perm_id:String role:String -> bool
+  if bearer.is_empty or file_id.is_empty or perm_id.is_empty
+    return false
+  mut args = cloud_curl_proxy_args cfg
+  args.push "-X"
+  args.push "PATCH"
+  args.push "-H"
+  args.push "Authorization: Bearer ${bearer}"
+  args.push "-H"
+  args.push "Content-Type: application/json"
+  args.push "-d"
+  args.push "{\"role\":${json.quote role}}"
+  args.push "${google_drive_api}/files/${file_id}/permissions/${perm_id}?supportsAllDrives=true"
+  res = proc_exec "curl" args
+  res.is_ok
+
+def drive_permission_remove cfg:CanopySettings bearer:String file_id:String perm_id:String -> bool
+  if bearer.is_empty or file_id.is_empty or perm_id.is_empty
+    return false
+  mut args = cloud_curl_proxy_args cfg
+  args.push "-X"
+  args.push "DELETE"
+  args.push "-H"
+  args.push "Authorization: Bearer ${bearer}"
+  args.push "${google_drive_api}/files/${file_id}/permissions/${perm_id}?supportsAllDrives=true"
+  res = proc_exec "curl" args
+  res.is_ok
 
 def drive_download_file cfg:CanopySettings bearer:String file_id:String dest_path:String -> bool
   if bearer.is_empty or file_id.is_empty

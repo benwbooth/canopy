@@ -1,4 +1,5 @@
 ## Direct 1-to-1 port of canopy/core/src/engine.rs (three-way sync planner & state evaluator).
+import ffi
 import fs
 import string
 import core_config
@@ -11,10 +12,36 @@ struct PlanAction
   kind: String
   rel: String
   summary: String
+  cl_id: String
 
 struct LocalEntry
   rel: String
   is_dir: bool
+  mtime: i64
+  size: i64
+
+def engine_sext v:i64 -> i64
+  u = v & 4294967295
+  if u >= 2147483648
+    return u - 4294967296
+  u
+
+def engine_local_stat path:String -> Array[i64]
+  ## Returns [mtime_secs, size_bytes] on Linux x86_64 via libc stat
+  mut mtime: i64 = 0
+  mut size: i64 = 0
+  unsafe
+    h = ffi.dlopen ""
+    fn_stat = ffi.dlsym h "stat"
+    if fn_stat != 0
+      buf = ffi.alloc 160
+      ffi.memset buf 0 160
+      rc = engine_sext (ffi.call2 fn_stat (ffi.cstr path) buf)
+      if rc == 0
+        size = ffi.read_i64 buf 48
+        mtime = ffi.read_i64 buf 88
+      ffi.free buf
+  [mtime, size]
 
 def scan_local_tree base_dir:String rel_pfx:String rules:Array[String] inout out:Array[LocalEntry] -> ()
   if not (fs_exists base_dir)
@@ -29,21 +56,57 @@ def scan_local_tree base_dir:String rel_pfx:String rules:Array[String] inout out
     is_d = fs_is_dir full
     if core_ignore.ignore_is_ignored rules rel is_d
       continue
-    out.push (LocalEntry { rel, is_dir: is_d })
+    mut mt: i64 = 0
+    mut sz: i64 = 0
+    if not is_d
+      st = engine_local_stat full
+      mt = st[0]
+      sz = st[1]
+    out.push (LocalEntry { rel, is_dir: is_d, mtime: mt, size: sz })
     if is_d and out.length < 2000
       scan_local_tree full rel rules out
 
+def find_base_idx base_rows:Array[CanopyBaseRow] rel:String -> i64
+  mut i: i64 = 0
+  while i < base_rows.length
+    if base_rows[i].path == rel
+      return i
+    i += 1
+  -1
+
 def has_base_path base_rows:Array[CanopyBaseRow] rel:String -> bool
-  for b in base_rows
-    if b.path == rel
-      return true
-  false
+  (find_base_idx base_rows rel) >= 0
 
 def has_local_path entries:Array[LocalEntry] rel:String -> bool
   for e in entries
     if e.rel == rel
       return true
   false
+
+def resolve_cloud_rel items:Array[CanopyCloudItem] it:CanopyCloudItem root_cloud_id:String -> String
+  mut parts: Array[String] = [it.name]
+  mut cur_parent = it.parent
+  mut depth: i64 = 0
+  while depth < 16
+    if cur_parent.is_empty or cur_parent == "root" or (not root_cloud_id.is_empty and cur_parent == root_cloud_id)
+      break
+    mut found_parent = false
+    for cand in items
+      if cand.id == cur_parent
+        parts.push cand.name
+        cur_parent = cand.parent
+        found_parent = true
+        break
+    if not found_parent
+      break
+    depth += 1
+  ## Reverse parts into rel path
+  mut rev: Array[String] = []
+  mut idx = parts.length - 1
+  while idx >= 0
+    rev.push parts[idx]
+    idx -= 1
+  rev.join "/"
 
 ## Computes what syncing `root` would do right now (used by `preview` CLI & `PreviewSheet`).
 def engine_plan_root acc:CanopyAccount rt:CanopyRoot -> Array[PlanAction]
@@ -56,18 +119,40 @@ def engine_plan_root acc:CanopyAccount rt:CanopyRoot -> Array[PlanAction]
   for le in locals
     if not (core_config.canopy_root_selected rt le.rel)
       if rt.mode != "local_to_cloud"
-        plan.push (PlanAction { kind: "unsync", rel: le.rel, summary: "stop syncing ${le.rel} (deselected)" })
+        plan.push (PlanAction { kind: "unsync", rel: le.rel, summary: "stop syncing ${le.rel} (deselected)", cl_id: "" })
       continue
-    if not (has_base_path base_rows le.rel)
+    bidx = find_base_idx base_rows le.rel
+    if bidx < 0
       if rt.mode != "cloud_to_local"
-        plan.push (PlanAction { kind: "upload", rel: le.rel, summary: "upload ${le.rel}" })
+        plan.push (PlanAction { kind: "upload", rel: le.rel, summary: "upload ${le.rel}", cl_id: "" })
+    elif not le.is_dir and rt.mode != "cloud_to_local"
+      br = base_rows[bidx]
+      if le.mtime != br.l_mtime or le.size != br.l_size
+        plan.push (PlanAction { kind: "upload", rel: le.rel, summary: "upload ${le.rel} (modified)", cl_id: br.cl_id })
 
   for br in base_rows
     if not (core_config.canopy_root_selected rt br.path)
       continue
     if not (has_local_path locals br.path)
       if rt.mode == "cloud_to_local"
-        plan.push (PlanAction { kind: "download", rel: br.path, summary: "download ${br.path}" })
+        plan.push (PlanAction { kind: "download", rel: br.path, summary: "download ${br.path}", cl_id: br.cl_id })
       elif rt.mode == "two_way"
-        plan.push (PlanAction { kind: "delete_cloud", rel: br.path, summary: "move ${br.path} to trash in cloud" })
+        plan.push (PlanAction { kind: "delete_cloud", rel: br.path, summary: "move ${br.path} to trash in cloud", cl_id: br.cl_id })
+
+  if rt.mode != "local_to_cloud" and rt.kind == "my_drive"
+    cloud_items = core_db.canopy_db_items_all acc
+    for ci in cloud_items
+      if ci.folder or ci.trashed or ci.name.is_empty
+        continue
+      if ci.mime.starts_with "application/vnd.google-apps."
+        continue
+      rel = resolve_cloud_rel cloud_items ci rt.cloud_id
+      if rel.is_empty
+        continue
+      if core_ignore.ignore_is_ignored acc.ignore_rules rel false
+        continue
+      if not (core_config.canopy_root_selected rt rel)
+        continue
+      if not (has_local_path locals rel) and not (has_base_path base_rows rel)
+        plan.push (PlanAction { kind: "download", rel, summary: "download ${rel}", cl_id: ci.id })
   plan

@@ -25,6 +25,13 @@ struct DaemonState
   last_poll: i64
   has_login: bool
   active_login: OAuthLogin
+  watch: InotifyWatch
+
+def daemon_sync_watches inout state:DaemonState -> ()
+  for a in state.cfg.accounts
+    for r in a.roots
+      if fs_is_dir r.local and not (core_watch.inotify_has_dir state.watch r.local)
+        _ = core_watch.inotify_add_dir state.watch r.local
 
 def empty_oauth_login -> OAuthLogin
   OAuthLogin {
@@ -95,7 +102,63 @@ def daemon_add_or_update_account inout state:DaemonState email:String name:Strin
     state.cfg.accounts.push acc
     state.cfg.synced_folders += 1
   core_config.canopy_save_accounts state.cfg.accounts
+  daemon_sync_watches state
   acc
+
+def daemon_poll_drive_changes state:DaemonState acc:CanopyAccount bearer:String -> i64
+  if bearer.is_empty
+    return 0
+  mut discovered: i64 = 0
+  cur_tok = core_db.canopy_db_get_token acc.id "mydrive"
+  if cur_tok.is_empty
+    ## Initial full listing from /drive/v3/files
+    mut page_tok = ""
+    mut pages: i64 = 0
+    while pages < 20
+      raw = core_cloud.drive_list_files state.cfg.settings bearer page_tok
+      if raw.is_empty
+        break
+      files_arr = core_json_util.j_raw_field raw "files"
+      if not files_arr.is_empty
+        for felem in core_json_util.j_array_elems files_arr
+          core_db.canopy_db_upsert_drive_file acc.id felem
+          discovered += 1
+      page_tok = core_json_util.j_str_field raw "nextPageToken" ""
+      pages += 1
+      if page_tok.is_empty
+        break
+    start_tok = core_cloud.drive_get_start_page_token state.cfg.settings bearer
+    if not start_tok.is_empty
+      core_db.canopy_db_set_token acc.id "mydrive" start_tok
+  else
+    ## Incremental delta poll from /drive/v3/changes
+    mut page_tok = cur_tok
+    mut next_start = ""
+    mut pages: i64 = 0
+    while pages < 20 and not page_tok.is_empty
+      raw = core_cloud.drive_list_changes state.cfg.settings bearer page_tok
+      if raw.is_empty
+        break
+      ch_arr = core_json_util.j_raw_field raw "changes"
+      if not ch_arr.is_empty
+        for celem in core_json_util.j_array_elems ch_arr
+          fid = core_json_util.j_str_field celem "fileId" ""
+          removed = core_json_util.j_bool_field celem "removed" false
+          if removed
+            core_db.canopy_db_mark_item_trashed acc.id fid
+          else
+            fobj = core_json_util.j_raw_field celem "file"
+            if not fobj.is_empty
+              core_db.canopy_db_upsert_drive_file acc.id fobj
+          discovered += 1
+      ns = core_json_util.j_str_field raw "newStartPageToken" ""
+      if not ns.is_empty
+        next_start = ns
+      page_tok = core_json_util.j_str_field raw "nextPageToken" ""
+      pages += 1
+    if not next_start.is_empty
+      core_db.canopy_db_set_token acc.id "mydrive" next_start
+  discovered
 
 def daemon_execute_root_sync state:DaemonState acc:CanopyAccount rt:CanopyRoot -> i64
   if rt.paused
@@ -107,13 +170,15 @@ def daemon_execute_root_sync state:DaemonState acc:CanopyAccount rt:CanopyRoot -
       executed += 1
     return executed
 
+  bearer = core_cloud.oauth_refresh_access_token state.cfg.settings acc.id
+  if not bearer.is_empty and rt.kind == "my_drive"
+    _ = daemon_poll_drive_changes state acc bearer
+
   plan = core_engine.engine_plan_root acc rt
   if plan.length == 0
     return 0
 
-  bearer = core_cloud.oauth_refresh_access_token state.cfg.settings acc.id
   base_rows = core_db.canopy_db_base_all acc.id rt.id
-  now_s = time_unix_secs
 
   for act in plan
     full = "${rt.local}/${act.rel}"
@@ -126,30 +191,40 @@ def daemon_execute_root_sync state:DaemonState acc:CanopyAccount rt:CanopyRoot -
           executed += 1
     elif act.kind == "upload"
       if not bearer.is_empty and (fs_exists full) and (not (fs_is_dir full))
-        cid = core_cloud.drive_upload_file state.cfg.settings bearer full (fs.basename full)
-        if not cid.is_empty
-          core_db.canopy_db_base_upsert acc.id rt.id act.rel "file" cid now_s 0
-          core_db.canopy_record_activity acc.id rt.id "upload" act.rel ""
-          executed += 1
+        st = core_engine.engine_local_stat full
+        if not act.cl_id.is_empty
+          if core_cloud.drive_update_file state.cfg.settings bearer act.cl_id full
+            core_db.canopy_db_base_upsert acc.id rt.id act.rel "file" act.cl_id st[0] st[1]
+            core_db.canopy_record_activity acc.id rt.id "edit" act.rel ""
+            executed += 1
+        else
+          cid = core_cloud.drive_upload_file state.cfg.settings bearer full (fs.basename full)
+          if not cid.is_empty
+            core_db.canopy_db_base_upsert acc.id rt.id act.rel "file" cid st[0] st[1]
+            core_db.canopy_record_activity acc.id rt.id "upload" act.rel ""
+            executed += 1
     elif act.kind == "download"
       if not bearer.is_empty
-        mut cl_id = ""
-        for br in base_rows
-          if br.path == act.rel
-            cl_id = br.cl_id
-            break
+        mut cl_id = act.cl_id
+        if cl_id.is_empty
+          for br in base_rows
+            if br.path == act.rel
+              cl_id = br.cl_id
+              break
         if not cl_id.is_empty
           if core_cloud.drive_download_file state.cfg.settings bearer cl_id full
-            core_db.canopy_db_base_upsert acc.id rt.id act.rel "file" cl_id now_s 0
+            st = core_engine.engine_local_stat full
+            core_db.canopy_db_base_upsert acc.id rt.id act.rel "file" cl_id st[0] st[1]
             core_db.canopy_record_activity acc.id rt.id "download" act.rel ""
             executed += 1
     elif act.kind == "delete_cloud"
       if not bearer.is_empty
-        mut cl_id = ""
-        for br in base_rows
-          if br.path == act.rel
-            cl_id = br.cl_id
-            break
+        mut cl_id = act.cl_id
+        if cl_id.is_empty
+          for br in base_rows
+            if br.path == act.rel
+              cl_id = br.cl_id
+              break
         if not cl_id.is_empty
           if core_cloud.drive_trash_file state.cfg.settings bearer cl_id
             core_db.canopy_db_base_delete acc.id rt.id act.rel
@@ -396,7 +471,9 @@ def daemon_handle_line inout state:DaemonState line:String -> String
     acc = daemon_add_or_update_account state res.email res.name ""
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"id\":${json.quote acc.id},\"email\":${json.quote acc.email}}}"
   if cmd == "login_paste"
-    raw_in = core_json_util.j_str_field line "url" (core_json_util.j_str_field line "code" "")
+    mut raw_in = core_json_util.j_str_field line "url" ""
+    if raw_in.is_empty
+      raw_in = core_json_util.j_str_field line "text" (core_json_util.j_str_field line "code" "")
     code = core_cloud.oauth_parse_redirect_code raw_in
     if code.is_empty
       return "{\"req\":${req_id},\"ok\":false,\"error\":\"no authorization code found in pasted text\"}"
@@ -471,6 +548,7 @@ def daemon_handle_line inout state:DaemonState line:String -> String
       state.cfg.accounts.set idx acc
       state.cfg.synced_folders += 1
       core_config.canopy_save_accounts state.cfg.accounts
+      daemon_sync_watches state
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"ok\":true}}"
   if cmd == "select"
     acc_id = core_json_util.j_str_field line "account" ""
@@ -550,15 +628,76 @@ def daemon_handle_line inout state:DaemonState line:String -> String
       core_db.canopy_db_dismiss_all_issues state.cfg.accounts[idx].id
     exec_cnt = daemon_sync_all state
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"confirmed\":true,\"executed\":${exec_cnt}}}"
+  if cmd == "share_info"
+    acc_id = core_json_util.j_str_field line "account" ""
+    fpath = core_json_util.j_str_field line "id" (core_json_util.j_str_field line "path" "")
+    idx = daemon_find_account_idx state acc_id
+    if idx < 0
+      return "{\"req\":${req_id},\"ok\":false,\"error\":\"account not found\"}"
+    acc = state.cfg.accounts[idx]
+    bearer = core_cloud.oauth_refresh_access_token state.cfg.settings acc.id
+    if bearer.is_empty
+      return "{\"req\":${req_id},\"ok\":false,\"error\":\"not signed in\"}"
+    file_id = core_db.canopy_db_find_item_id acc.id fpath
+    if file_id.is_empty
+      return "{\"req\":${req_id},\"ok\":false,\"error\":\"file not found in Drive\"}"
+    perms_raw = core_cloud.drive_permissions_list state.cfg.settings bearer file_id
+    mut perms_arr = core_json_util.j_raw_field perms_raw "permissions"
+    if perms_arr.is_empty
+      perms_arr = "[]"
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"permissions\":${perms_arr}}}"
   if cmd == "share"
     acc_id = core_json_util.j_str_field line "account" ""
+    mut action = core_json_util.j_str_field line "action" ""
     em = core_json_util.j_str_field line "email" ""
     role = core_json_util.j_str_field line "role" "reader"
-    fpath = core_json_util.j_str_field line "path" (core_json_util.j_str_field line "id" "")
+    perm_id = core_json_util.j_str_field line "perm" ""
+    notify = core_json_util.j_bool_field line "notify" true
+    msg = core_json_util.j_str_field line "message" ""
+    fpath = core_json_util.j_str_field line "id" (core_json_util.j_str_field line "path" "")
+    if action.is_empty
+      action = "add"
     idx = daemon_find_account_idx state acc_id
-    if idx >= 0
-      core_db.canopy_record_activity state.cfg.accounts[idx].id "mydrive" "share" fpath "${em} (${role})"
-    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"shared\":true,\"email\":${json.quote em},\"role\":${json.quote role}}}"
+    if idx < 0
+      return "{\"req\":${req_id},\"ok\":false,\"error\":\"account not found\"}"
+    acc = state.cfg.accounts[idx]
+    bearer = core_cloud.oauth_refresh_access_token state.cfg.settings acc.id
+    if bearer.is_empty
+      return "{\"req\":${req_id},\"ok\":false,\"error\":\"not signed in\"}"
+    mut file_id = core_db.canopy_db_find_item_id acc.id fpath
+    if file_id.is_empty
+      file_id = fpath
+    if file_id.is_empty
+      return "{\"req\":${req_id},\"ok\":false,\"error\":\"missing file id\"}"
+    if action == "add"
+      _ = core_cloud.drive_share_add state.cfg.settings bearer file_id "user" em role notify msg
+    elif action == "anyone"
+      perms_raw = core_cloud.drive_permissions_list state.cfg.settings bearer file_id
+      perms_arr = core_json_util.j_raw_field perms_raw "permissions"
+      mut existing_id = ""
+      if not perms_arr.is_empty
+        for pe in core_json_util.j_array_elems perms_arr
+          if (core_json_util.j_str_field pe "type" "") == "anyone"
+            existing_id = core_json_util.j_str_field pe "id" ""
+            break
+      if not existing_id.is_empty and role.is_empty
+        _ = core_cloud.drive_permission_remove state.cfg.settings bearer file_id existing_id
+      elif not existing_id.is_empty
+        _ = core_cloud.drive_permission_update state.cfg.settings bearer file_id existing_id role
+      elif not role.is_empty
+        _ = core_cloud.drive_share_add state.cfg.settings bearer file_id "anyone" "" role false ""
+    elif action == "role"
+      _ = core_cloud.drive_permission_update state.cfg.settings bearer file_id perm_id role
+    elif action == "remove"
+      _ = core_cloud.drive_permission_remove state.cfg.settings bearer file_id perm_id
+    else
+      return "{\"req\":${req_id},\"ok\":false,\"error\":${json.quote "unknown share action ${action}"}}"
+    core_db.canopy_record_activity acc.id "mydrive" "share" fpath "${action} ${em} (${role})"
+    after_raw = core_cloud.drive_permissions_list state.cfg.settings bearer file_id
+    mut after_arr = core_json_util.j_raw_field after_raw "permissions"
+    if after_arr.is_empty
+      after_arr = "[]"
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"shared\":true,\"email\":${json.quote em},\"role\":${json.quote role},\"permissions\":${after_arr}}}"
   if cmd == "set_mode"
     acc_id = core_json_util.j_str_field line "account" ""
     root_id = core_json_util.j_str_field line "root" ""
@@ -627,13 +766,10 @@ def canopy_daemon_run -> i64
     should_quit: false,
     last_poll: now_s,
     has_login: false,
-    active_login: empty_oauth_login
+    active_login: empty_oauth_login,
+    watch: core_watch.inotify_open
   }
-  mut watch = core_watch.inotify_open
-  for a in state.cfg.accounts
-    for r in a.roots
-      if fs_is_dir r.local
-        _ = core_watch.inotify_add_dir watch r.local
+  daemon_sync_watches state
   _ = core_tray.tray_register "idle"
 
   while not state.should_quit
@@ -648,17 +784,17 @@ def canopy_daemon_run -> i64
           resp = daemon_handle_line state line
           _ = net.unix_write cfd "${resp}\n"
         net.unix_close cfd
-    fs_evs = core_watch.inotify_poll watch
+    fs_evs = core_watch.inotify_poll state.watch
     cur_s = time_unix_secs
     mut poll_sec = state.cfg.settings.poll_seconds
     if poll_sec < 5
       poll_sec = 5
-    if (fs_evs.length > 0) or ((cur_s - state.last_poll) >= poll_sec)
+    if (fs_evs > 0) or ((cur_s - state.last_poll) >= poll_sec)
       _ = daemon_sync_all state
 
   if state.has_login
     core_cloud.oauth_close_listener state.active_login.listen_fd
-  core_watch.inotify_close watch
+  core_watch.inotify_close state.watch
   net.unix_close lfd
   _ = fs.remove_file sock
   0

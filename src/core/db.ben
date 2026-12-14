@@ -507,3 +507,106 @@ def canopy_db_create_item account:String parent_id:String name:String kind:Strin
   _ = sqlite.exec db "INSERT OR REPLACE INTO items (id, parent, name, trashed, drive, json) VALUES (${sqlite.sql_quote iid}, ${sqlite.sql_quote p}, ${sqlite.sql_quote name}, 0, '', ${sqlite.sql_quote item_json});"
   _ = sqlite.exec db "INSERT INTO activity (at, root, kind, path, detail) VALUES (${now_s}, 'mydrive', 'add', ${sqlite.sql_quote name}, '');"
   sqlite.close db
+
+def canopy_db_get_token account:String drive:String -> String
+  mut out = ""
+  mut db = open_best_read_db account
+  if not (sqlite.is_open db)
+    return out
+  rows = sqlite.query db "SELECT token FROM tokens WHERE drive = ${sqlite.sql_quote drive};"
+  if rows.length > 0 and rows[0].length >= 1
+    out = rows[0][0]
+  sqlite.close db
+  out
+
+def canopy_db_set_token account:String drive:String token:String -> ()
+  mut db = db_open_writable account
+  if not (sqlite.is_open db)
+    return ()
+  _ = sqlite.exec db "INSERT OR REPLACE INTO tokens (drive, token) VALUES (${sqlite.sql_quote drive}, ${sqlite.sql_quote token});"
+  sqlite.close db
+
+def canopy_db_upsert_drive_file account:String file_json:String -> ()
+  fid = core_json_util.j_str_field file_json "id" ""
+  if fid.is_empty
+    return ()
+  name = core_json_util.j_str_field file_json "name" ""
+  mut mime = core_json_util.j_str_field file_json "mimeType" ""
+  if mime.is_empty
+    mime = core_json_util.j_str_field file_json "mime" "application/octet-stream"
+  trashed = core_json_util.j_bool_field file_json "trashed" false
+  shared = core_json_util.j_bool_field file_json "shared" false
+  starred = core_json_util.j_bool_field file_json "starred" false
+  mut drive_id = core_json_util.j_str_field file_json "driveId" ""
+  if drive_id.is_empty
+    drive_id = core_json_util.j_str_field file_json "drive_id" ""
+  mut mod_s = core_json_util.j_str_field file_json "modifiedTime" ""
+  if mod_s.is_empty
+    mod_s = core_json_util.j_str_field file_json "modified" ""
+  mut web = core_json_util.j_str_field file_json "webViewLink" ""
+  if web.is_empty
+    web = core_json_util.j_str_field file_json "web_link" "https://drive.google.com/open?id=${fid}"
+  sz_str = core_json_util.j_str_field file_json "size" ""
+  mut sz: i64 = 0
+  if not sz_str.is_empty
+    sz = sz_str.parse_i64 0
+  else
+    sz = core_json_util.j_i64_field file_json "size" 0
+  mut parent_id = "root"
+  p_arr = core_json_util.j_raw_field file_json "parents"
+  if not p_arr.is_empty
+    ps = core_json_util.j_array_elems p_arr
+    if ps.length > 0 and not ps[0].is_empty
+      parent_id = ps[0]
+  mut tr_i: i64 = 0
+  if trashed
+    tr_i = 1
+  norm_json = "{\"id\":${json.quote fid},\"name\":${json.quote name},\"mime\":${json.quote mime},\"parents\":[${json.quote parent_id}],\"trashed\":${trashed},\"shared\":${shared},\"starred\":${starred},\"drive_id\":${json.quote drive_id},\"size\":${sz},\"modified\":${json.quote mod_s},\"web_link\":${json.quote web}}"
+  mut db = db_open_writable account
+  if not (sqlite.is_open db)
+    return ()
+  _ = sqlite.exec db "INSERT OR REPLACE INTO items (id, parent, name, trashed, drive, json) VALUES (${sqlite.sql_quote fid}, ${sqlite.sql_quote parent_id}, ${sqlite.sql_quote name}, ${tr_i}, ${sqlite.sql_quote drive_id}, ${sqlite.sql_quote norm_json});"
+  sqlite.close db
+
+def canopy_db_mark_item_trashed account:String file_id:String -> ()
+  if file_id.is_empty
+    return ()
+  mut db = db_open_writable account
+  if not (sqlite.is_open db)
+    return ()
+  _ = sqlite.exec db "UPDATE items SET trashed = 1 WHERE id = ${sqlite.sql_quote file_id};"
+  sqlite.close db
+
+def canopy_db_items_all acc:CanopyAccount -> Array[CanopyCloudItem]
+  mut out: Array[CanopyCloudItem] = []
+  mut db = open_best_read_db acc.id
+  if not (sqlite.is_open db)
+    return out
+  rows = sqlite.query db "SELECT json FROM items WHERE trashed = 0 LIMIT 2000;"
+  for r in rows
+    if r.length >= 1 and not r[0].is_empty
+      out.push (parse_cloud_item_row r[0] acc "my_drive" "")
+  sqlite.close db
+  out
+
+def canopy_db_find_item_id account:String path_or_id:String -> String
+  if path_or_id.is_empty
+    return ""
+  mut db = open_best_read_db account
+  if not (sqlite.is_open db)
+    return ""
+  mut found = ""
+  r1 = sqlite.query db "SELECT id FROM items WHERE id = ${sqlite.sql_quote path_or_id} AND trashed = 0 LIMIT 1;"
+  if r1.length > 0 and r1[0].length >= 1
+    found = r1[0][0]
+  if found.is_empty
+    r2 = sqlite.query db "SELECT cl_id FROM base WHERE path = ${sqlite.sql_quote path_or_id} LIMIT 1;"
+    if r2.length > 0 and r2[0].length >= 1
+      found = r2[0][0]
+  if found.is_empty
+    bname = fs.basename path_or_id
+    r3 = sqlite.query db "SELECT id FROM items WHERE name = ${sqlite.sql_quote bname} AND trashed = 0 LIMIT 1;"
+    if r3.length > 0 and r3[0].length >= 1
+      found = r3[0][0]
+  sqlite.close db
+  found

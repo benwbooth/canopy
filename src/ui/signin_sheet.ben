@@ -23,8 +23,8 @@ def qml_canopy_signin inout t:UiTree ctl:CanopyController th:CanopyTheme -> i64
   ui.ui_set_border t card th.card_border
   ui.ui_set_action t card "noop"
   mut card_n = t.nodes[card]
-  card_n.fixed_w = 520
-  card_n.fixed_h = 380
+  card_n.fixed_w = 540
+  card_n.fixed_h = 460
   t.nodes.set card card_n
 
   hdr = ui.ui_row t 10 0 28 0
@@ -46,15 +46,80 @@ def qml_canopy_signin inout t:UiTree ctl:CanopyController th:CanopyTheme -> i64
   ui.ui_append t seg (signin_tab_btn t "Other Clouds" 1 ctl.signin_tab th)
   ui.ui_append t card seg
 
-  body = ui.ui_column t 12 4 0 1
+  body = ui.ui_column t 10 4 0 1
   if ctl.signin_tab == 0
+    if ctl.hearth_accounts.length > 0
+      hl = ui.ui_wrap_label t "Google accounts from Internet Accounts:" 0 0
+      ui.ui_set_fg t hl th.fg_muted
+      ui.ui_append t body hl
+      for ha in ctl.hearth_accounts
+        hr = ui.ui_row t 8 8 40 0
+        ui.ui_set_bg t hr th.field_bg
+        ui.ui_set_radius t hr 8
+        h_lbl = ui.ui_label t ha.email 0 20 1
+        ui.ui_set_fg t h_lbl th.fg
+        ui.ui_append t hr h_lbl
+        if ha.linked
+          hb = ui.ui_pill_button t "Synced" 80 26 false false ""
+          ui.ui_set_bg t hb th.badge_neutral_bg
+          ui.ui_set_fg t hb th.badge_neutral_fg
+          ui.ui_set_radius t hb 7
+          ui.ui_append t hr hb
+        else
+          hb = ui.ui_pill_button t "Sync" 80 26 true true "hearth_link:${ha.id}"
+          ui.ui_set_radius t hb 7
+          ui.ui_append t hr hb
+        ui.ui_append t body hr
+
     dl = ui.ui_wrap_label t "Sign in with Google OAuth (PKCE) to sync My Drive, Shared with Me, and Shared Drives." 0 0
     ui.ui_set_fg t dl th.fg_muted
     ui.ui_append t body dl
 
-    ob = ui.ui_pill_button t "Sign In with Google…" 190 34 true true "signin:oauth"
-    ui.ui_set_radius t ob 8
-    ui.ui_append t body ob
+    if not ctl.signin_waiting
+      ob = ui.ui_pill_button t "Sign In with Google…" 190 34 true true "signin:oauth"
+      ui.ui_set_radius t ob 8
+      ui.ui_append t body ob
+    else
+      wl = ui.ui_wrap_label t "Waiting for browser sign-in. Click Complete Sign-In after approving in your browser, or paste the redirect URL below:" 0 0
+      ui.ui_set_fg t wl th.fg
+      ui.ui_append t body wl
+
+      wrow = ui.ui_row t 8 0 34 0
+      wb = ui.ui_pill_button t "Complete Sign-In" 160 32 true true "signin:wait"
+      ui.ui_set_radius t wb 8
+      ui.ui_append t wrow wb
+      xc = ui.ui_pill_button t "Cancel" 84 32 false true "signin:cancel"
+      ui.ui_set_bg t xc th.field_bg
+      ui.ui_set_fg t xc th.fg
+      ui.ui_set_radius t xc 8
+      ui.ui_append t wrow xc
+      ui.ui_append t body wrow
+
+      prow = ui.ui_row t 8 0 34 0
+      mut pf_txt = ctl.signin_paste_input
+      if pf_txt.is_empty
+        pf_txt = "Paste redirect URL or code…"
+      pf = ui.ui_add_node t "input" pf_txt fixed_w=0 fixed_h=32 flex=1 padding=8 spacing=0 radius=8
+      ui.ui_set_bg t pf th.field_bg
+      if ctl.signin_paste_input.is_empty
+        ui.ui_set_fg t pf th.fg_muted
+      else
+        ui.ui_set_fg t pf th.fg
+      if ctl.focused_field == "signin_paste"
+        ui.ui_set_border t pf th.accent
+      else
+        ui.ui_set_border t pf th.card_border
+      ui.ui_set_action t pf "focus:signin_paste"
+      ui.ui_append t prow pf
+      pb = ui.ui_pill_button t "Submit" 84 32 true true "signin:paste"
+      ui.ui_set_radius t pb 8
+      ui.ui_append t prow pb
+      ui.ui_append t body prow
+
+    if not ctl.signin_error.is_empty
+      el = ui.ui_wrap_label t ctl.signin_error 0 0
+      ui.ui_set_fg t el th.danger
+      ui.ui_append t body el
   else
     dl = ui.ui_wrap_label t "Sync Dropbox, OneDrive, Box, S3, SFTP, or WebDAV drives configured in rclone:" 0 0
     ui.ui_set_fg t dl th.fg_muted

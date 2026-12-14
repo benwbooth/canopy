@@ -44,6 +44,12 @@ struct CanopyController
   toast_msg: String
   preview_lines: Array[String]
   rclone_remotes: Array[RcloneRemote]
+  hearth_accounts: Array[HearthAccount]
+  signin_login_id: String
+  signin_url: String
+  signin_waiting: bool
+  signin_paste_input: String
+  signin_error: String
   ignore_rule_input: String
 
 def canopy_controller_reload_browse inout ctl:CanopyController -> ()
@@ -126,5 +132,11 @@ def canopy_controller_new -> CanopyController
     toast_msg: "",
     preview_lines: [],
     rclone_remotes: [],
+    hearth_accounts: [],
+    signin_login_id: "",
+    signin_url: "",
+    signin_waiting: false,
+    signin_paste_input: "",
+    signin_error: "",
     ignore_rule_input: ""
   }
