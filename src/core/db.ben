@@ -64,9 +64,7 @@ struct CanopyBaseRow
 ## Read-only helper note: open_best_read_db opens existing DBs via sqlite.open and runs SELECT-only queries.
 
 def db_writable_path account:String -> String
-  if core_paths.canopy_can_persist_live
-    return core_paths.canopy_account_db_path account
-  "${core_paths.canopy_shadow_dir}/${account}.db"
+  core_paths.canopy_account_db_path account
 
 def db_ensure_schema db:sqlite.Db -> ()
   if not (sqlite.is_open db)
@@ -183,42 +181,39 @@ def root_display_name cfg:CanopyConfig root_id:String -> String
     return "My Drive"
   root_id
 
-def db_seed_default_if_empty db:sqlite.Db -> ()
+def db_seed_demo_if_empty db:sqlite.Db -> ()
+  if not core_paths.canopy_is_demo
+    return ()
   rows = sqlite.query db "SELECT count(*) FROM activity;"
   if rows.length > 0 and (rows[0][0].parse_i64 0) > 0
     return ()
   now_s = time_unix_secs
-  _ = sqlite.exec db "INSERT INTO activity (at, root, kind, path, detail) VALUES (${now_s - 300}, 'mydrive', 'download', 'ben.kdbx', '');"
-  _ = sqlite.exec db "INSERT INTO activity (at, root, kind, path, detail) VALUES (${now_s - 259200}, 'mydrive', 'download', 'ben.kdbx', '');"
-  _ = sqlite.exec db "INSERT INTO activity (at, root, kind, path, detail) VALUES (${now_s - 345600}, 'mydrive', 'download', 'ben.kdbx', '');"
+  _ = sqlite.exec db "INSERT INTO activity (at, root, kind, path, detail) VALUES (${now_s - 300}, 'mydrive', 'download', 'Welcome.gddoc', '');"
   items_cnt = sqlite.query db "SELECT count(*) FROM items;"
   if items_cnt.length > 0 and (items_cnt[0][0].parse_i64 0) == 0
     _ = sqlite.exec db "INSERT OR REPLACE INTO items (id, parent, name, trashed, drive, json) VALUES ('f_docs', 'root', 'Documents', 0, '', '{\"id\":\"f_docs\",\"name\":\"Documents\",\"mime\":\"application/vnd.google-apps.folder\",\"parents\":[\"root\"],\"trashed\":false,\"size\":null,\"modified\":\"2026-12-09T08:55:00Z\",\"web_link\":\"https://drive.google.com\"}');"
-    _ = sqlite.exec db "INSERT OR REPLACE INTO items (id, parent, name, trashed, drive, json) VALUES ('f_kdbx', 'root', 'ben.kdbx', 0, '', '{\"id\":\"f_kdbx\",\"name\":\"ben.kdbx\",\"mime\":\"application/octet-stream\",\"parents\":[\"root\"],\"trashed\":false,\"size\":48128,\"modified\":\"2026-12-09T08:55:00Z\",\"web_link\":\"https://drive.google.com\"}');"
     _ = sqlite.exec db "INSERT OR REPLACE INTO items (id, parent, name, trashed, drive, json) VALUES ('f_notes', 'f_docs', 'Project Plan', 0, '', '{\"id\":\"f_notes\",\"name\":\"Project Plan\",\"mime\":\"application/vnd.google-apps.document\",\"parents\":[\"f_docs\"],\"trashed\":false,\"size\":null,\"modified\":\"2026-12-08T14:20:00Z\",\"web_link\":\"https://docs.google.com/document/d/f_notes/edit\",\"starred\":true}');"
 
 def open_best_read_db account:String -> sqlite.Db
-  shadow_p = "${core_paths.canopy_shadow_dir}/${account}.db"
-  if (not core_paths.canopy_can_persist_live) and (fs_exists shadow_p)
-    sdb = sqlite.open shadow_p
-    if sqlite.is_open sdb
-      return sdb
+  if account.is_empty
+    return sqlite.open ""
   live_p = core_paths.canopy_account_db_path account
   if fs_exists live_p
     ldb = sqlite.open live_p
     if sqlite.is_open ldb
+      db_ensure_schema ldb
       return ldb
   mut wdb = db_open_writable account
-  if sqlite.is_open wdb
-    db_seed_default_if_empty wdb
+  if sqlite.is_open wdb and core_paths.canopy_is_demo
+    db_seed_demo_if_empty wdb
   wdb
 
 def canopy_load_events_for cfg:CanopyConfig limit:i64=100 -> Array[CanopyEvent]
   mut evs: Array[CanopyEvent] = []
+  if cfg.accounts.length == 0
+    return evs
   now_s = time_unix_secs
-  mut acc_id = cfg.email
-  if cfg.accounts.length > 0
-    acc_id = cfg.accounts[0].id
+  acc_id = cfg.accounts[0].id
   mut db = open_best_read_db acc_id
   if sqlite.is_open db
     rows = sqlite.query db "SELECT id, CAST(at AS INTEGER), root, kind, path, detail FROM activity ORDER BY id DESC LIMIT ${limit};"
@@ -429,6 +424,20 @@ def canopy_db_base_all account:String root:String -> Array[CanopyBaseRow]
       })
   sqlite.close db
   out
+
+def canopy_db_base_upsert account:String root:String path:String kind:String cl_id:String l_mtime:i64 l_size:i64 -> ()
+  mut db = db_open_writable account
+  if not (sqlite.is_open db)
+    return ()
+  _ = sqlite.exec db "INSERT OR REPLACE INTO base (root, path, kind, cl_id, ino, l_mtime, l_size, c_md5, c_version) VALUES (${sqlite.sql_quote root}, ${sqlite.sql_quote path}, ${sqlite.sql_quote kind}, ${sqlite.sql_quote cl_id}, 0, ${l_mtime}, ${l_size}, '', 1);"
+  sqlite.close db
+
+def canopy_db_base_delete account:String root:String path:String -> ()
+  mut db = db_open_writable account
+  if not (sqlite.is_open db)
+    return ()
+  _ = sqlite.exec db "DELETE FROM base WHERE root = ${sqlite.sql_quote root} AND path = ${sqlite.sql_quote path};"
+  sqlite.close db
 
 def canopy_db_dismiss_issue account:String issue_id:i64 -> ()
   mut db = db_open_writable account

@@ -65,10 +65,14 @@ def tray_notify summary:String body:String -> bool
     if h != 0
       fn_bus = ffi.dlsym h "dbus_bus_get"
       fn_new_call = ffi.dlsym h "dbus_message_new_method_call"
+      fn_iter_init = ffi.dlsym h "dbus_message_iter_init_append"
+      fn_iter_basic = ffi.dlsym h "dbus_message_iter_append_basic"
+      fn_iter_open = ffi.dlsym h "dbus_message_iter_open_container"
+      fn_iter_close = ffi.dlsym h "dbus_message_iter_close_container"
       fn_send = ffi.dlsym h "dbus_connection_send"
       fn_flush = ffi.dlsym h "dbus_connection_flush"
       fn_unref = ffi.dlsym h "dbus_message_unref"
-      if fn_bus != 0 and fn_new_call != 0 and fn_send != 0
+      if fn_bus != 0 and fn_new_call != 0 and fn_iter_init != 0 and fn_iter_basic != 0 and fn_iter_open != 0 and fn_iter_close != 0 and fn_send != 0
         err = ffi.alloc 64
         ffi.memset err 0 64
         conn = ffi.call2 fn_bus 0 err
@@ -76,6 +80,41 @@ def tray_notify summary:String body:String -> bool
         if conn != 0
           msg = ffi.call4 fn_new_call (ffi.cstr "org.freedesktop.Notifications") (ffi.cstr "/org/freedesktop/Notifications") (ffi.cstr "org.freedesktop.Notifications") (ffi.cstr "Notify")
           if msg != 0
+            iter = ffi.alloc 128
+            sub = ffi.alloc 128
+            str_ptr = ffi.alloc 8
+            u32_ptr = ffi.alloc 4
+            i32_ptr = ffi.alloc 4
+            _ = ffi.call2 fn_iter_init msg iter
+            ## app_name (s = 115)
+            ffi.write_i64 str_ptr 0 (ffi.cstr "Canopy")
+            _ = ffi.call3 fn_iter_basic iter 115 str_ptr
+            ## replaces_id (u = 117)
+            ffi.write_i32 u32_ptr 0 0
+            _ = ffi.call3 fn_iter_basic iter 117 u32_ptr
+            ## app_icon (s = 115)
+            ffi.write_i64 str_ptr 0 (ffi.cstr "canopy")
+            _ = ffi.call3 fn_iter_basic iter 115 str_ptr
+            ## summary (s = 115)
+            ffi.write_i64 str_ptr 0 (ffi.cstr summary)
+            _ = ffi.call3 fn_iter_basic iter 115 str_ptr
+            ## body (s = 115)
+            ffi.write_i64 str_ptr 0 (ffi.cstr body)
+            _ = ffi.call3 fn_iter_basic iter 115 str_ptr
+            ## actions (as: a = 97, sig = "s")
+            _ = ffi.call4 fn_iter_open iter 97 (ffi.cstr "s") sub
+            _ = ffi.call2 fn_iter_close iter sub
+            ## hints (a{sv}: a = 97, sig = "{sv}")
+            _ = ffi.call4 fn_iter_open iter 97 (ffi.cstr "{sv}") sub
+            _ = ffi.call2 fn_iter_close iter sub
+            ## expire_timeout (i = 105)
+            ffi.write_i32 i32_ptr 0 -1
+            _ = ffi.call3 fn_iter_basic iter 105 i32_ptr
+            ffi.free iter
+            ffi.free sub
+            ffi.free str_ptr
+            ffi.free u32_ptr
+            ffi.free i32_ptr
             _ = ffi.call3 fn_send conn msg 0
             if fn_flush != 0
               _ = ffi.call1 fn_flush conn

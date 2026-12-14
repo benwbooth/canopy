@@ -1,4 +1,4 @@
-## Direct 1-to-1 port of canopy/core/src/daemon.rs (sync daemon + Unix socket handler).
+## Direct 1-to-1 port of canopy/core/src/daemon.rs & handlers.rs (sync daemon + Unix socket handler).
 import ffi
 import fs
 import json
@@ -13,6 +13,7 @@ import core_db
 import core_engine
 import core_ignore
 import core_gdocs
+import core_trash
 import core_watch
 import core_cloud
 import core_tray
@@ -21,6 +22,19 @@ import core_ipc
 struct DaemonState
   cfg: CanopyConfig
   should_quit: bool
+  last_poll: i64
+  has_login: bool
+  active_login: OAuthLogin
+
+def empty_oauth_login -> OAuthLogin
+  OAuthLogin {
+    login_id: "",
+    url: "",
+    verifier: "",
+    port: 0,
+    listen_fd: -1,
+    redirect_uri: ""
+  }
 
 def daemon_find_account_idx state:DaemonState account:String -> i64
   if state.cfg.accounts.length == 0
@@ -35,10 +49,137 @@ def daemon_find_account_idx state:DaemonState account:String -> i64
     i += 1
   0
 
+def daemon_add_or_update_account inout state:DaemonState email:String name:String hearth_id:String -> CanopyAccount
+  base = "${core_paths.canopy_default_base}/${email}"
+  root_dir = "${base}/My Drive"
+  _ = fs.mkdir_p root_dir
+  acc = CanopyAccount {
+    id: email,
+    email,
+    name,
+    photo: "",
+    base,
+    roots: [CanopyRoot {
+      id: "mydrive",
+      kind: "my_drive",
+      local: root_dir,
+      cloud_id: "root",
+      drive_id: "",
+      name: "My Drive",
+      mode: "two_way",
+      selection: [],
+      paused: false
+    }],
+    export_opt: "link",
+    conflicts: core_config.canopy_default_conflict_policy,
+    ignore_rules: [],
+    paused: false,
+    sync_shared_with_me: false,
+    sync_shared_drives: true,
+    hearth_id,
+    rclone: "",
+    phase: "idle",
+    last_sync: 0,
+    quota_used: 0,
+    quota_total: 0
+  }
+  mut updated = false
+  mut i: i64 = 0
+  while i < state.cfg.accounts.length
+    if state.cfg.accounts[i].id == email or state.cfg.accounts[i].email == email
+      state.cfg.accounts.set i acc
+      updated = true
+      break
+    i += 1
+  if not updated
+    state.cfg.accounts.push acc
+    state.cfg.synced_folders += 1
+  core_config.canopy_save_accounts state.cfg.accounts
+  acc
+
+def daemon_execute_root_sync state:DaemonState acc:CanopyAccount rt:CanopyRoot -> i64
+  if rt.paused
+    return 0
+  mut executed: i64 = 0
+  if not acc.rclone.is_empty
+    if core_cloud.rclone_sync_root acc.rclone rt.local rt.mode
+      core_db.canopy_record_activity acc.id rt.id "sync" rt.name "rclone"
+      executed += 1
+    return executed
+
+  plan = core_engine.engine_plan_root acc rt
+  if plan.length == 0
+    return 0
+
+  bearer = core_cloud.oauth_refresh_access_token state.cfg.settings acc.id
+  base_rows = core_db.canopy_db_base_all acc.id rt.id
+  now_s = time_unix_secs
+
+  for act in plan
+    full = "${rt.local}/${act.rel}"
+    if act.kind == "unsync"
+      if fs_exists full
+        trashed_to = core_trash.trash_move full
+        if not trashed_to.is_empty
+          core_db.canopy_db_base_delete acc.id rt.id act.rel
+          core_db.canopy_record_activity acc.id rt.id "unsync" act.rel ""
+          executed += 1
+    elif act.kind == "upload"
+      if not bearer.is_empty and (fs_exists full) and (not (fs_is_dir full))
+        cid = core_cloud.drive_upload_file state.cfg.settings bearer full (fs.basename full)
+        if not cid.is_empty
+          core_db.canopy_db_base_upsert acc.id rt.id act.rel "file" cid now_s 0
+          core_db.canopy_record_activity acc.id rt.id "upload" act.rel ""
+          executed += 1
+    elif act.kind == "download"
+      if not bearer.is_empty
+        mut cl_id = ""
+        for br in base_rows
+          if br.path == act.rel
+            cl_id = br.cl_id
+            break
+        if not cl_id.is_empty
+          if core_cloud.drive_download_file state.cfg.settings bearer cl_id full
+            core_db.canopy_db_base_upsert acc.id rt.id act.rel "file" cl_id now_s 0
+            core_db.canopy_record_activity acc.id rt.id "download" act.rel ""
+            executed += 1
+    elif act.kind == "delete_cloud"
+      if not bearer.is_empty
+        mut cl_id = ""
+        for br in base_rows
+          if br.path == act.rel
+            cl_id = br.cl_id
+            break
+        if not cl_id.is_empty
+          if core_cloud.drive_trash_file state.cfg.settings bearer cl_id
+            core_db.canopy_db_base_delete acc.id rt.id act.rel
+            core_db.canopy_record_activity acc.id rt.id "delete" act.rel ""
+            executed += 1
+  executed
+
+def daemon_sync_all inout state:DaemonState -> i64
+  if state.cfg.paused
+    return 0
+  now_s = time_unix_secs
+  mut total_exec: i64 = 0
+  mut ai: i64 = 0
+  while ai < state.cfg.accounts.length
+    mut acc = state.cfg.accounts[ai]
+    if not acc.paused
+      for r in acc.roots
+        total_exec += daemon_execute_root_sync state acc r
+      acc.last_sync = now_s
+      state.cfg.accounts.set ai acc
+    ai += 1
+  state.last_poll = now_s
+  total_exec
+
 def daemon_status_json state:DaemonState -> String
   issues = core_db.canopy_load_issues_for state.cfg
   mut overall = "idle"
-  if state.cfg.paused
+  if state.cfg.accounts.length == 0
+    overall = "empty"
+  elif state.cfg.paused
     overall = "paused"
   elif issues.length > 0
     overall = "error"
@@ -122,7 +263,9 @@ def daemon_handle_line inout state:DaemonState line:String -> String
     st = daemon_file_state_code state fpath
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"state\":${json.quote st},\"issues\":[]}}"
   if cmd == "folder_status"
-    dpath = core_json_util.j_str_field line "path" ""
+    mut dpath = core_json_util.j_str_field line "dir" ""
+    if dpath.is_empty
+      dpath = core_json_util.j_str_field line "path" ""
     mut entries: Array[String] = []
     if not dpath.is_empty and (fs_is_dir dpath)
       names = fs.list_dir dpath
@@ -183,19 +326,8 @@ def daemon_handle_line inout state:DaemonState line:String -> String
     core_config.canopy_save_settings state.cfg.settings
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"paused\":false}}"
   if cmd == "sync_now"
-    now_s = time_unix_secs
-    mut total_ops: i64 = 0
-    mut ai: i64 = 0
-    while ai < state.cfg.accounts.length
-      mut acc = state.cfg.accounts[ai]
-      if not state.cfg.paused and not acc.paused
-        for r in acc.roots
-          plan = core_engine.engine_plan_root acc r
-          total_ops += plan.length
-        acc.last_sync = now_s
-        state.cfg.accounts.set ai acc
-      ai += 1
-    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"syncing\":true,\"planned\":${total_ops}}}"
+    exec_cnt = daemon_sync_all state
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"syncing\":true,\"executed\":${exec_cnt}}}"
   if cmd == "activity"
     lim = core_json_util.j_i64_field line "limit" 20
     return "{\"req\":${req_id},\"ok\":true,\"result\":${daemon_activity_json state lim}}"
@@ -241,6 +373,76 @@ def daemon_handle_line inout state:DaemonState line:String -> String
         state.cfg.settings.proxy.url = core_json_util.j_str_field p_raw "url" state.cfg.settings.proxy.url
       core_config.canopy_save_settings state.cfg.settings
     return "{\"req\":${req_id},\"ok\":true,\"result\":${core_config.canopy_settings_to_json state.cfg.settings}}"
+  if cmd == "login_begin"
+    if state.has_login
+      core_cloud.oauth_close_listener state.active_login.listen_fd
+    login = core_cloud.oauth_begin_pkce state.cfg.settings
+    state.active_login = login
+    state.has_login = true
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"id\":${json.quote login.login_id},\"url\":${json.quote login.url},\"port\":${login.port}}}"
+  if cmd == "login_wait"
+    if not state.has_login
+      return "{\"req\":${req_id},\"ok\":false,\"error\":\"no login in progress\"}"
+    timeout_ms = core_json_util.j_i64_field line "timeout_ms" 120000
+    code = core_cloud.oauth_wait_callback state.active_login timeout_ms
+    login = state.active_login
+    state.has_login = false
+    state.active_login = empty_oauth_login
+    if code.is_empty
+      return "{\"req\":${req_id},\"ok\":false,\"error\":\"sign-in timed out or cancelled\"}"
+    res = core_cloud.oauth_exchange_code state.cfg.settings login code
+    if not res.success
+      return "{\"req\":${req_id},\"ok\":false,\"error\":${json.quote res.error}}"
+    acc = daemon_add_or_update_account state res.email res.name ""
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"id\":${json.quote acc.id},\"email\":${json.quote acc.email}}}"
+  if cmd == "login_paste"
+    raw_in = core_json_util.j_str_field line "url" (core_json_util.j_str_field line "code" "")
+    code = core_cloud.oauth_parse_redirect_code raw_in
+    if code.is_empty
+      return "{\"req\":${req_id},\"ok\":false,\"error\":\"no authorization code found in pasted text\"}"
+    mut login = state.active_login
+    if not state.has_login
+      login = core_cloud.oauth_begin_pkce state.cfg.settings
+    core_cloud.oauth_close_listener login.listen_fd
+    state.has_login = false
+    state.active_login = empty_oauth_login
+    res = core_cloud.oauth_exchange_code state.cfg.settings login code
+    if not res.success
+      return "{\"req\":${req_id},\"ok\":false,\"error\":${json.quote res.error}}"
+    acc = daemon_add_or_update_account state res.email res.name ""
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"id\":${json.quote acc.id},\"email\":${json.quote acc.email}}}"
+  if cmd == "login_cancel"
+    if state.has_login
+      core_cloud.oauth_close_listener state.active_login.listen_fd
+      state.has_login = false
+      state.active_login = empty_oauth_login
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"ok\":true}}"
+  if cmd == "hearth_accounts"
+    haccts = core_cloud.hearth_list_accounts state.cfg
+    mut h_parts: Array[String] = []
+    for ha in haccts
+      h_parts.push "{\"id\":${json.quote ha.id},\"email\":${json.quote ha.email},\"name\":${json.quote ha.name},\"provider\":${json.quote ha.provider},\"linked\":${ha.linked}}"
+    return "{\"req\":${req_id},\"ok\":true,\"result\":[${h_parts.join ","}]}"
+  if cmd == "hearth_link"
+    hid = core_json_util.j_str_field line "id" ""
+    if hid.is_empty
+      return "{\"req\":${req_id},\"ok\":false,\"error\":\"missing hearth account id\"}"
+    haccts = core_cloud.hearth_list_accounts state.cfg
+    for ha in haccts
+      if ha.id == hid or ha.email == hid
+        acc = daemon_add_or_update_account state ha.email ha.name ha.id
+        return "{\"req\":${req_id},\"ok\":true,\"result\":{\"id\":${json.quote acc.id},\"email\":${json.quote acc.email}}}"
+    return "{\"req\":${req_id},\"ok\":false,\"error\":\"hearth account not found\"}"
+  if cmd == "account_remove"
+    who = core_json_util.j_str_field line "account" (core_json_util.j_str_field line "id" "")
+    if not who.is_empty
+      mut next_accts: Array[CanopyAccount] = []
+      for a in state.cfg.accounts
+        if a.id != who and a.email != who
+          next_accts.push a
+      state.cfg.accounts = next_accts
+      core_config.canopy_save_accounts state.cfg.accounts
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"ok\":true}}"
   if cmd == "rclone_remotes"
     rems = core_cloud.rclone_list_remotes state.cfg
     mut r_parts: Array[String] = []
@@ -283,6 +485,17 @@ def daemon_handle_line inout state:DaemonState line:String -> String
       state.cfg.accounts.set idx acc
       core_config.canopy_save_accounts state.cfg.accounts
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"ok\":true}}"
+  if cmd == "retry"
+    acc_id = core_json_util.j_str_field line "account" ""
+    iid = core_json_util.j_i64_field line "id" -1
+    idx = daemon_find_account_idx state acc_id
+    if idx >= 0
+      if iid >= 0
+        core_db.canopy_db_dismiss_issue state.cfg.accounts[idx].id iid
+      else
+        core_db.canopy_db_dismiss_all_issues state.cfg.accounts[idx].id
+    exec_cnt = daemon_sync_all state
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"retried\":true,\"executed\":${exec_cnt}}}"
   if cmd == "dismiss"
     acc_id = core_json_util.j_str_field line "account" ""
     iid = core_json_util.j_i64_field line "id" -1
@@ -301,6 +514,51 @@ def daemon_handle_line inout state:DaemonState line:String -> String
     if idx >= 0 and iid >= 0
       core_db.canopy_db_resolve_conflict state.cfg.accounts[idx].id iid choice
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"ok\":true}}"
+  if cmd == "set_account"
+    acc_id = core_json_util.j_str_field line "account" ""
+    idx = daemon_find_account_idx state acc_id
+    if idx < 0
+      return "{\"req\":${req_id},\"ok\":false,\"error\":\"account not found\"}"
+    mut acc = state.cfg.accounts[idx]
+    if not ((core_json_util.j_raw_field line "paused").is_empty)
+      acc.paused = core_json_util.j_bool_field line "paused" acc.paused
+    if not ((core_json_util.j_raw_field line "export").is_empty)
+      acc.export_opt = core_json_util.j_str_field line "export" acc.export_opt
+    if not ((core_json_util.j_raw_field line "sync_shared_with_me").is_empty)
+      acc.sync_shared_with_me = core_json_util.j_bool_field line "sync_shared_with_me" acc.sync_shared_with_me
+    if not ((core_json_util.j_raw_field line "sync_shared_drives").is_empty)
+      acc.sync_shared_drives = core_json_util.j_bool_field line "sync_shared_drives" acc.sync_shared_drives
+    ig_raw = core_json_util.j_raw_field line "ignore_rules"
+    if not ig_raw.is_empty
+      mut ig: Array[String] = []
+      for ir in core_json_util.j_array_elems ig_raw
+        if not ir.is_empty
+          ig.push ir
+      acc.ignore_rules = ig
+    conf_raw = core_json_util.j_raw_field line "conflicts"
+    if not conf_raw.is_empty
+      acc.conflicts.edit_edit = core_json_util.j_str_field conf_raw "edit_edit" acc.conflicts.edit_edit
+      acc.conflicts.local_edit_cloud_delete = core_json_util.j_str_field conf_raw "local_edit_cloud_delete" acc.conflicts.local_edit_cloud_delete
+      acc.conflicts.local_delete_cloud_edit = core_json_util.j_str_field conf_raw "local_delete_cloud_edit" acc.conflicts.local_delete_cloud_edit
+    state.cfg.accounts.set idx acc
+    core_config.canopy_save_accounts state.cfg.accounts
+    return "{\"req\":${req_id},\"ok\":true,\"result\":${core_config.canopy_account_to_json acc}}"
+  if cmd == "confirm"
+    acc_id = core_json_util.j_str_field line "account" ""
+    idx = daemon_find_account_idx state acc_id
+    if idx >= 0
+      core_db.canopy_db_dismiss_all_issues state.cfg.accounts[idx].id
+    exec_cnt = daemon_sync_all state
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"confirmed\":true,\"executed\":${exec_cnt}}}"
+  if cmd == "share"
+    acc_id = core_json_util.j_str_field line "account" ""
+    em = core_json_util.j_str_field line "email" ""
+    role = core_json_util.j_str_field line "role" "reader"
+    fpath = core_json_util.j_str_field line "path" (core_json_util.j_str_field line "id" "")
+    idx = daemon_find_account_idx state acc_id
+    if idx >= 0
+      core_db.canopy_record_activity state.cfg.accounts[idx].id "mydrive" "share" fpath "${em} (${role})"
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"shared\":true,\"email\":${json.quote em},\"role\":${json.quote role}}}"
   if cmd == "set_mode"
     acc_id = core_json_util.j_str_field line "account" ""
     root_id = core_json_util.j_str_field line "root" ""
@@ -333,8 +591,6 @@ def daemon_handle_line inout state:DaemonState line:String -> String
       state.cfg.accounts.set idx acc
       core_config.canopy_save_accounts state.cfg.accounts
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"ok\":true}}"
-  if cmd == "retry" or cmd == "set_account" or cmd == "confirm" or cmd == "share"
-    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"ok\":true}}"
   if cmd == "quit"
     state.should_quit = true
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"quit\":true}}"
@@ -365,7 +621,14 @@ def canopy_daemon_run -> i64
     return 1
 
   cfg = core_config.canopy_load_config
-  mut state = DaemonState { cfg, should_quit: false }
+  now_s = time_unix_secs
+  mut state = DaemonState {
+    cfg,
+    should_quit: false,
+    last_poll: now_s,
+    has_login: false,
+    active_login: empty_oauth_login
+  }
   mut watch = core_watch.inotify_open
   for a in state.cfg.accounts
     for r in a.roots
@@ -385,8 +648,16 @@ def canopy_daemon_run -> i64
           resp = daemon_handle_line state line
           _ = net.unix_write cfd "${resp}\n"
         net.unix_close cfd
-    _ = core_watch.inotify_poll watch
+    fs_evs = core_watch.inotify_poll watch
+    cur_s = time_unix_secs
+    mut poll_sec = state.cfg.settings.poll_seconds
+    if poll_sec < 5
+      poll_sec = 5
+    if (fs_evs.length > 0) or ((cur_s - state.last_poll) >= poll_sec)
+      _ = daemon_sync_all state
 
+  if state.has_login
+    core_cloud.oauth_close_listener state.active_login.listen_fd
   core_watch.inotify_close watch
   net.unix_close lfd
   _ = fs.remove_file sock

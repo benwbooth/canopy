@@ -1,6 +1,7 @@
-## Direct 1-to-1 port of canopy/core/src/auth.rs, drive.rs, rclone.rs, cloud.rs, and keyring (oo7).
+## Direct 1-to-1 port of canopy/core/src/auth.rs, drive.rs, rclone.rs, cloud.rs, hearth.rs, and keyring (oo7).
 import ffi
 import fs
+import json
 import process
 import string
 import core_config
@@ -18,6 +19,23 @@ struct OAuthLogin
   url: String
   verifier: String
   port: i64
+  listen_fd: i64
+  redirect_uri: String
+
+struct OAuthTokenResult
+  success: bool
+  email: String
+  name: String
+  access_token: String
+  refresh_token: String
+  error: String
+
+struct HearthAccount
+  id: String
+  email: String
+  name: String
+  provider: String
+  linked: bool
 
 def google_auth_endpoint -> String
   "https://accounts.google.com/o/oauth2/v2/auth"
@@ -28,8 +46,39 @@ def google_token_endpoint -> String
 def google_drive_api -> String
   "https://www.googleapis.com/drive/v3"
 
+def cloud_sext v:i64 -> i64
+  u = v & 4294967295
+  if u >= 2147483648
+    return u - 4294967296
+  u
+
+def cloud_random_hex nbytes:i64 -> String
+  hex_chars = "0123456789abcdef"
+  mut out = ""
+  unsafe
+    h = ffi.dlopen ""
+    fn_open = ffi.dlsym h "open"
+    fn_read = ffi.dlsym h "read"
+    fn_close = ffi.dlsym h "close"
+    if fn_open != 0 and fn_read != 0 and fn_close != 0
+      fd = cloud_sext (ffi.call3 fn_open (ffi.cstr "/dev/urandom") 0 0)
+      if fd >= 0
+        buf = ffi.alloc nbytes
+        got = cloud_sext (ffi.call3 fn_read fd buf nbytes)
+        _ = ffi.call1 fn_close fd
+        mut i: i64 = 0
+        while i < got
+          b = ffi.read_u8 buf i
+          hi = (b / 16) % 16
+          lo = b % 16
+          out += hex_chars[hi:hi + 1]
+          out += hex_chars[lo:lo + 1]
+          i += 1
+        ffi.free buf
+  out
+
 def cloud_curl_proxy_args cfg:CanopySettings -> Array[String]
-  mut args: Array[String] = ["-sS", "--max-time", "15"]
+  mut args: Array[String] = ["-sS", "--max-time", "20"]
   if cfg.proxy.mode == "none"
     args.push "--noproxy"
     args.push "*"
@@ -48,10 +97,6 @@ def cloud_http_get cfg:CanopySettings target_url:String bearer_token:String -> S
 
 def keyring_get account:String -> String
   mut out = ""
-  unsafe
-    h = ffi.dlopen "libsecret-1.so.0"
-    if h != 0
-      out = ""
   if not ((process.which "secret-tool").is_empty)
     res = proc_exec "secret-tool" ["lookup", "service", "canopy", "account", account]
     if res.is_ok
@@ -64,24 +109,268 @@ def keyring_store account:String token_json:String -> bool
   p = "${core_paths.canopy_runtime_dir}/kr_${account}.tmp"
   _ = fs.mkdir_p core_paths.canopy_runtime_dir
   _ = fs.write_text p token_json
-  r = proc_exec "/bin/sh" ["-c", "secret-tool store --label='Canopy' service canopy account '$1' < '$2'", "sh", account, p]
+  r = proc_exec "/bin/sh" ["-c", "secret-tool store --label='Canopy' service canopy account \"$1\" < \"$2\"", "sh", account, p]
   _ = fs.remove_file p
   r.is_ok
+
+def oauth_loopback_listen -> Array[i64]
+  ## Binds AF_INET 127.0.0.1:0 and returns [listen_fd, port]
+  mut fd: i64 = -1
+  mut port: i64 = 0
+  unsafe
+    h = ffi.dlopen ""
+    fn_socket = ffi.dlsym h "socket"
+    fn_bind = ffi.dlsym h "bind"
+    fn_listen = ffi.dlsym h "listen"
+    fn_getsockname = ffi.dlsym h "getsockname"
+    fn_close = ffi.dlsym h "close"
+    if fn_socket != 0 and fn_bind != 0 and fn_listen != 0 and fn_getsockname != 0
+      ## AF_INET=2, SOCK_STREAM=1
+      fd = cloud_sext (ffi.call3 fn_socket 2 1 0)
+      if fd >= 0
+        addr = ffi.alloc 16
+        ffi.memset addr 0 16
+        ## sin_family = AF_INET (2)
+        ffi.write_u8 addr 0 2
+        ffi.write_u8 addr 1 0
+        ## sin_port = 0 (ephemeral)
+        ## sin_addr = 127.0.0.1
+        ffi.write_u8 addr 4 127
+        ffi.write_u8 addr 5 0
+        ffi.write_u8 addr 6 0
+        ffi.write_u8 addr 7 1
+        br = cloud_sext (ffi.call3 fn_bind fd addr 16)
+        if br == 0
+          lr = cloud_sext (ffi.call2 fn_listen fd 4)
+          if lr == 0
+            len_buf = ffi.alloc 4
+            ffi.write_i32 len_buf 0 16
+            gr = cloud_sext (ffi.call3 fn_getsockname fd addr len_buf)
+            if gr == 0
+              p_hi = ffi.read_u8 addr 2
+              p_lo = ffi.read_u8 addr 3
+              port = (p_hi * 256) + p_lo
+            ffi.free len_buf
+          else
+            _ = ffi.call1 fn_close fd
+            fd = -1
+        else
+          _ = ffi.call1 fn_close fd
+          fd = -1
+        ffi.free addr
+  [fd, port]
+
+def oauth_pkce_challenge verifier:String -> Array[String]
+  ## Returns [challenge, method] using S256 via openssl if available, else plain
+  if not ((process.which "openssl").is_empty)
+    res = proc_exec "/bin/sh" ["-c", "printf '%s' \"$1\" | openssl dgst -sha256 -binary | base64 | tr '+/' '-_' | tr -d '=\\n'", "sh", verifier]
+    if res.is_ok
+      ch = (res.ok ?? "").trim
+      if not ch.is_empty
+        return [ch, "S256"]
+  [verifier, "plain"]
 
 def oauth_begin_pkce cfg:CanopySettings -> OAuthLogin
   mut cid = cfg.client_id
   if cid.is_empty
     cid = "canopy-desktop-client"
-  state = "canopy_pkce_state"
-  verifier = "canopy_pkce_verifier_0123456789abcdef"
-  redir = "http://127.0.0.1:49152"
-  q = "client_id=${cid}&redirect_uri=${redir}&response_type=code&scope=https://www.googleapis.com/auth/drive&access_type=offline&prompt=consent&state=${state}"
+  state = cloud_random_hex 16
+  verifier = cloud_random_hex 32
+  pkce = oauth_pkce_challenge verifier
+  challenge = pkce[0]
+  method = pkce[1]
+  lp = oauth_loopback_listen
+  lfd = lp[0]
+  port = lp[1]
+  redir = "http://127.0.0.1:${port}"
+  q = "client_id=${cid}&redirect_uri=${redir}&response_type=code&scope=https://www.googleapis.com/auth/drive%20https://www.googleapis.com/auth/userinfo.email&access_type=offline&prompt=consent&state=${state}&code_challenge=${challenge}&code_challenge_method=${method}"
   OAuthLogin {
     login_id: state,
     url: "${google_auth_endpoint}?${q}",
     verifier,
-    port: 49152
+    port,
+    listen_fd: lfd,
+    redirect_uri: redir
   }
+
+def oauth_close_listener fd:i64 -> ()
+  if fd < 0
+    return ()
+  unsafe
+    h = ffi.dlopen ""
+    fn_close = ffi.dlsym h "close"
+    if fn_close != 0
+      _ = ffi.call1 fn_close fd
+
+def oauth_parse_query_param query:String key:String -> String
+  mut q = query
+  qpos = q.index_of "?"
+  if qpos >= 0
+    q = q[qpos + 1:]
+  hpos = q.index_of "#"
+  if hpos >= 0
+    q = q[0:hpos]
+  pfx = "${key}="
+  for part in q.split "&"
+    if part.starts_with pfx
+      return part[pfx.length:]
+  ""
+
+def oauth_parse_redirect_code input:String -> String
+  t = input.trim
+  if t.is_empty
+    return ""
+  if (t.contains "code=")
+    return oauth_parse_query_param t "code"
+  t
+
+def oauth_wait_callback login:OAuthLogin timeout_ms:i64 -> String
+  ## Waits on loopback listener for OAuth redirect, validates state, returns auth code or ""
+  if login.listen_fd < 0
+    return ""
+  mut code = ""
+  unsafe
+    h = ffi.dlopen ""
+    fn_poll = ffi.dlsym h "poll"
+    fn_accept = ffi.dlsym h "accept"
+    fn_read = ffi.dlsym h "read"
+    fn_write = ffi.dlsym h "write"
+    fn_close = ffi.dlsym h "close"
+    if fn_poll != 0 and fn_accept != 0 and fn_read != 0 and fn_write != 0 and fn_close != 0
+      pfd = ffi.alloc 8
+      ffi.write_i32 pfd 0 login.listen_fd
+      ffi.write_i32 pfd 4 1
+      rc = cloud_sext (ffi.call3 fn_poll pfd 1 timeout_ms)
+      ffi.free pfd
+      if rc > 0
+        cfd = cloud_sext (ffi.call3 fn_accept login.listen_fd 0 0)
+        if cfd >= 0
+          buf = ffi.alloc 4096
+          n = cloud_sext (ffi.call3 fn_read cfd buf 4095)
+          mut req = ""
+          mut i: i64 = 0
+          while i < n
+            req += str_from_byte (ffi.read_u8 buf i)
+            i += 1
+          ffi.free buf
+          ## Parse first line: GET /?code=...&state=... HTTP/1.1
+          lines = req.lines
+          if lines.length > 0
+            parts = lines[0].split " "
+            if parts.length >= 2
+              got_state = oauth_parse_query_param parts[1] "state"
+              got_code = oauth_parse_query_param parts[1] "code"
+              if not got_code.is_empty and (got_state.is_empty or got_state == login.login_id)
+                code = got_code
+          resp = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n<html><body><h2>Signed in to Canopy</h2><p>You can close this tab and return to Canopy.</p></body></html>"
+          _ = ffi.call3 fn_write cfd (ffi.cstr resp) resp.length
+          _ = ffi.call1 fn_close cfd
+  oauth_close_listener login.listen_fd
+  code
+
+def oauth_exchange_code cfg:CanopySettings login:OAuthLogin code:String -> OAuthTokenResult
+  if code.is_empty
+    return OAuthTokenResult { success: false, email: "", name: "", access_token: "", refresh_token: "", error: "Missing authorization code" }
+  mut args = cloud_curl_proxy_args cfg
+  args.push "-X"
+  args.push "POST"
+  args.push "-d"
+  args.push "grant_type=authorization_code"
+  args.push "--data-urlencode"
+  args.push "code=${code}"
+  args.push "--data-urlencode"
+  args.push "client_id=${cfg.client_id}"
+  if not cfg.client_secret.is_empty
+    args.push "--data-urlencode"
+    args.push "client_secret=${cfg.client_secret}"
+  args.push "--data-urlencode"
+  args.push "redirect_uri=${login.redirect_uri}"
+  args.push "--data-urlencode"
+  args.push "code_verifier=${login.verifier}"
+  args.push google_token_endpoint
+  raw = (proc_exec "curl" args).ok ?? ""
+  at = core_json_util.j_str_field raw "access_token" ""
+  rt = core_json_util.j_str_field raw "refresh_token" ""
+  if at.is_empty
+    err = core_json_util.j_str_field raw "error_description" (core_json_util.j_str_field raw "error" "Token exchange failed")
+    return OAuthTokenResult { success: false, email: "", name: "", access_token: "", refresh_token: "", error: err }
+  info_raw = cloud_http_get cfg "https://www.googleapis.com/oauth2/v2/userinfo" at
+  em = core_json_util.j_str_field info_raw "email" ""
+  nm = core_json_util.j_str_field info_raw "name" em
+  if not em.is_empty
+    _ = keyring_store em raw
+  OAuthTokenResult { success: true, email: em, name: nm, access_token: at, refresh_token: rt, error: "" }
+
+def oauth_refresh_access_token cfg:CanopySettings account:String -> String
+  tok_json = keyring_get account
+  if tok_json.is_empty
+    return ""
+  rt = core_json_util.j_str_field tok_json "refresh_token" ""
+  if rt.is_empty
+    return core_json_util.j_str_field tok_json "access_token" ""
+  mut args = cloud_curl_proxy_args cfg
+  args.push "-X"
+  args.push "POST"
+  args.push "-d"
+  args.push "grant_type=refresh_token"
+  args.push "--data-urlencode"
+  args.push "refresh_token=${rt}"
+  args.push "--data-urlencode"
+  args.push "client_id=${cfg.client_id}"
+  if not cfg.client_secret.is_empty
+    args.push "--data-urlencode"
+    args.push "client_secret=${cfg.client_secret}"
+  args.push google_token_endpoint
+  raw = (proc_exec "curl" args).ok ?? ""
+  at = core_json_util.j_str_field raw "access_token" ""
+  if not at.is_empty
+    return at
+  core_json_util.j_str_field tok_json "access_token" ""
+
+def drive_upload_file cfg:CanopySettings bearer:String local_path:String name:String -> String
+  if bearer.is_empty or not (fs_exists local_path)
+    return ""
+  mut args = cloud_curl_proxy_args cfg
+  args.push "-X"
+  args.push "POST"
+  args.push "-H"
+  args.push "Authorization: Bearer ${bearer}"
+  args.push "-F"
+  args.push "metadata={\"name\":${json.quote name}};type=application/json;charset=UTF-8"
+  args.push "-F"
+  args.push "file=@${local_path}"
+  args.push "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id"
+  raw = (proc_exec "curl" args).ok ?? ""
+  core_json_util.j_str_field raw "id" ""
+
+def drive_download_file cfg:CanopySettings bearer:String file_id:String dest_path:String -> bool
+  if bearer.is_empty or file_id.is_empty
+    return false
+  _ = fs.mkdir_p (fs.parent_dir dest_path)
+  mut args = cloud_curl_proxy_args cfg
+  args.push "-H"
+  args.push "Authorization: Bearer ${bearer}"
+  args.push "-o"
+  args.push dest_path
+  args.push "${google_drive_api}/files/${file_id}?alt=media"
+  res = proc_exec "curl" args
+  res.is_ok
+
+def drive_trash_file cfg:CanopySettings bearer:String file_id:String -> bool
+  if bearer.is_empty or file_id.is_empty
+    return false
+  mut args = cloud_curl_proxy_args cfg
+  args.push "-X"
+  args.push "PATCH"
+  args.push "-H"
+  args.push "Authorization: Bearer ${bearer}"
+  args.push "-H"
+  args.push "Content-Type: application/json"
+  args.push "-d"
+  args.push "{\"trashed\":true}"
+  args.push "${google_drive_api}/files/${file_id}"
+  res = proc_exec "curl" args
+  res.is_ok
 
 def rclone_available -> bool
   not ((process.which "rclone").is_empty)
@@ -110,6 +399,43 @@ def rclone_list_remotes cfg:CanopyConfig -> Array[RcloneRemote]
     if not rtype.is_empty
       lbl = "${rname} (${rtype})"
     out.push (RcloneRemote { name: rname, kind: rtype, label: lbl, added })
+  out
+
+def rclone_sync_root remote:String local_dir:String mode:String -> bool
+  if not rclone_available or remote.is_empty or local_dir.is_empty
+    return false
+  _ = fs.mkdir_p local_dir
+  if mode == "local_to_cloud"
+    res = proc_exec "rclone" ["sync", local_dir, remote]
+    return res.is_ok
+  elif mode == "cloud_to_local"
+    res = proc_exec "rclone" ["sync", remote, local_dir]
+    return res.is_ok
+  res = proc_exec "rclone" ["bisync", local_dir, remote, "--resync-mode", "newer"]
+  res.is_ok
+
+def hearth_list_accounts cfg:CanopyConfig -> Array[HearthAccount]
+  mut out: Array[HearthAccount] = []
+  hp = "${core_paths.canopy_config_home}/hearth/accounts.json"
+  raw = ((fs.read_text hp) ?? "").trim
+  if raw.is_empty
+    return out
+  arr_raw = core_json_util.j_raw_field raw "accounts"
+  if arr_raw.is_empty
+    return out
+  for elem in core_json_util.j_array_elems arr_raw
+    id = core_json_util.j_str_field elem "id" ""
+    em = core_json_util.j_str_field elem "email" ""
+    nm = core_json_util.j_str_field elem "name" em
+    prov = core_json_util.j_str_field elem "provider" "google"
+    if id.is_empty and em.is_empty
+      continue
+    mut linked = false
+    for a in cfg.accounts
+      if (not id.is_empty and a.hearth_id == id) or (not em.is_empty and a.email == em)
+        linked = true
+        break
+    out.push (HearthAccount { id, email: em, name: nm, provider: prov, linked })
   out
 
 def cloud_open_uri uri:String -> bool

@@ -85,7 +85,9 @@ def qml_canopy_window ctl:CanopyController win_w:i64 win_h:i64 scroll_y:i64 -> C
 
   st_col = ui.ui_column t 1 0 150 0
   mut st_title = "Up to date"
-  if ctl.cfg.paused
+  if ctl.cfg.accounts.length == 0
+    st_title = "No account yet"
+  elif ctl.cfg.paused
     st_title = "Paused"
   elif ctl.issues.length > 0
     st_title = "Needs attention"
@@ -93,7 +95,9 @@ def qml_canopy_window ctl:CanopyController win_w:i64 win_h:i64 scroll_y:i64 -> C
   ui.ui_set_font t st1 13 true
   ui.ui_set_fg t st1 th.fg
   mut sub_txt = "Checked just now"
-  if ctl.cfg.paused
+  if ctl.cfg.accounts.length == 0
+    sub_txt = "Add a cloud account to start"
+  elif ctl.cfg.paused
     sub_txt = ctl.cfg.email
   st2 = ui.ui_label t sub_txt 0 14 0
   ui.ui_set_font t st2 11 false

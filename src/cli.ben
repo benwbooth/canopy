@@ -121,7 +121,11 @@ def cli_run cmd:String args:Array[String] -> i64
     return 0
 
   if cmd == "preview"
-    acc = cli_pick_account cfg account_opt
+    aidx = cli_pick_account_idx cfg account_opt
+    if aidx < 0
+      print "No accounts configured."
+      return 0
+    acc = cfg.accounts[aidx]
     _ = core_ipc.ipc_call "preview" "{\"account\":${json.quote acc.id}}"
     for r in acc.roots
       plan = core_engine.engine_plan_root acc r
@@ -135,17 +139,15 @@ def cli_run cmd:String args:Array[String] -> i64
 
   if cmd == "pause"
     _ = core_ipc.ipc_call "pause" "{}"
-    if core_paths.canopy_can_persist_live
-      cfg.settings.paused = true
-      core_config.canopy_save_settings cfg.settings
+    cfg.settings.paused = true
+    core_config.canopy_save_settings cfg.settings
     print "Syncing paused."
     return 0
 
   if cmd == "resume"
     _ = core_ipc.ipc_call "resume" "{}"
-    if core_paths.canopy_can_persist_live
-      cfg.settings.paused = false
-      core_config.canopy_save_settings cfg.settings
+    cfg.settings.paused = false
+    core_config.canopy_save_settings cfg.settings
     print "Syncing resumed."
     return 0
 
@@ -207,38 +209,37 @@ def cli_run cmd:String args:Array[String] -> i64
           rname = rname[0:rname.length - 1]
         if to_val.is_empty
           to_val = "${core_paths.canopy_default_base}/${rname}"
-        if core_paths.canopy_can_persist_live
-          cfg.accounts.push (CanopyAccount {
-            id: "rclone:${rname}",
-            email: rname,
+        cfg.accounts.push (CanopyAccount {
+          id: "rclone:${rname}",
+          email: rname,
+          name: rname,
+          photo: "",
+          base: to_val,
+          roots: [CanopyRoot {
+            id: "root",
+            kind: "my_drive",
+            local: to_val,
+            cloud_id: "",
+            drive_id: "",
             name: rname,
-            photo: "",
-            base: to_val,
-            roots: [CanopyRoot {
-              id: "root",
-              kind: "my_drive",
-              local: to_val,
-              cloud_id: "",
-              drive_id: "",
-              name: rname,
-              mode: "two_way",
-              selection: [],
-              paused: false
-            }],
-            export_opt: "link",
-            conflicts: core_config.canopy_default_conflict_policy,
-            ignore_rules: [],
-            paused: false,
-            sync_shared_with_me: false,
-            sync_shared_drives: false,
-            hearth_id: "",
-            rclone: "${rname}:",
-            phase: "idle",
-            last_sync: 0,
-            quota_used: 0,
-            quota_total: 0
-          })
-          core_config.canopy_save_accounts cfg.accounts
+            mode: "two_way",
+            selection: [],
+            paused: false
+          }],
+          export_opt: "link",
+          conflicts: core_config.canopy_default_conflict_policy,
+          ignore_rules: [],
+          paused: false,
+          sync_shared_with_me: false,
+          sync_shared_drives: false,
+          hearth_id: "",
+          rclone: "${rname}:",
+          phase: "idle",
+          last_sync: 0,
+          quota_used: 0,
+          quota_total: 0
+        })
+        core_config.canopy_save_accounts cfg.accounts
         print "Syncing ${remote_val} -> ${to_val}."
         return 0
       login = core_cloud.oauth_begin_pkce cfg.settings
@@ -250,7 +251,7 @@ def cli_run cmd:String args:Array[String] -> i64
       mut who = account_opt
       if rest.length > 1
         who = rest[1]
-      if core_paths.canopy_can_persist_live and not who.is_empty
+      if not who.is_empty
         mut next_accts: Array[CanopyAccount] = []
         for a in cfg.accounts
           if a.email != who and a.id != who
@@ -325,7 +326,7 @@ def cli_run cmd:String args:Array[String] -> i64
       return 0
     if sub == "dismiss-all"
       _ = core_ipc.ipc_call "dismiss" "{}"
-      if core_paths.canopy_can_persist_live and cfg.accounts.length > 0
+      if cfg.accounts.length > 0
         core_db.canopy_db_dismiss_all_issues cfg.accounts[0].id
       return 0
     if sub == "resolve" and rest.length >= 2
@@ -380,8 +381,9 @@ def cli_run cmd:String args:Array[String] -> i64
       elif r == "--download-only"
         mode = "cloud_to_local"
     _ = core_ipc.ipc_call "add_folder" "{\"local\":${json.quote local},\"mode\":${json.quote mode}}"
-    if core_paths.canopy_can_persist_live and cfg.accounts.length > 0
-      mut acc = cfg.accounts[0]
+    aidx = cli_pick_account_idx cfg account_opt
+    if aidx >= 0
+      mut acc = cfg.accounts[aidx]
       acc.roots.push (CanopyRoot {
         id: "custom_${acc.roots.length + 1}",
         kind: "custom",
@@ -393,7 +395,7 @@ def cli_run cmd:String args:Array[String] -> i64
         selection: [],
         paused: false
       })
-      cfg.accounts.set 0 acc
+      cfg.accounts.set aidx acc
       core_config.canopy_save_accounts cfg.accounts
     print "Syncing ${local}."
     return 0

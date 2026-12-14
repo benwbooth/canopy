@@ -161,9 +161,7 @@ def parse_root_obj raw:String -> CanopyRoot
 
 def parse_account_obj raw:String -> CanopyAccount
   id = core_json_util.j_str_field raw "id" ""
-  mut email = core_json_util.j_str_field raw "email" id
-  if email.is_empty
-    email = "benwbooth@gmail.com"
+  email = core_json_util.j_str_field raw "email" id
   mut acc_id = id
   if acc_id.is_empty
     acc_id = email
@@ -223,9 +221,7 @@ def parse_account_obj raw:String -> CanopyAccount
     quota_total: 0
   }
 
-def read_cfg_file live_path:String shadow_path:String -> String
-  if (not core_paths.canopy_can_persist_live) and (fs_exists shadow_path)
-    return (fs.read_text shadow_path) ?? ""
+def read_cfg_file live_path:String _unused_shadow:String -> String
   (fs.read_text live_path) ?? ""
 
 def canopy_load_settings -> CanopySettings
@@ -258,17 +254,19 @@ def canopy_load_settings -> CanopySettings
   s
 
 def canopy_load_accounts -> Array[CanopyAccount]
-  raw = (read_cfg_file core_paths.canopy_accounts_path core_paths.canopy_shadow_accounts_path).trim
+  raw = (read_cfg_file core_paths.canopy_accounts_path "").trim
   mut out: Array[CanopyAccount] = []
   if not raw.is_empty
     arr_raw = core_json_util.j_raw_field raw "accounts"
     if not arr_raw.is_empty
       for elem in core_json_util.j_array_elems arr_raw
-        out.push (parse_account_obj elem)
+        acc = parse_account_obj elem
+        if not acc.id.is_empty or not acc.email.is_empty
+          out.push acc
     elif not ((core_json_util.j_str_field raw "email" "").is_empty)
       out.push (parse_account_obj raw)
-  if out.is_empty
-    out.push (parse_account_obj "{\"id\":\"benwbooth@gmail.com\",\"email\":\"benwbooth@gmail.com\",\"name\":\"Ben Booth\"}")
+  if out.is_empty and core_paths.canopy_is_demo
+    out.push (parse_account_obj "{\"id\":\"demo@example.com\",\"email\":\"demo@example.com\",\"name\":\"Demo Account\"}")
   out
 
 def canopy_settings_to_json s:CanopySettings -> String
@@ -342,30 +340,24 @@ def canopy_accounts_to_json accts:Array[CanopyAccount] -> String
   "{\"accounts\":[${items.join ","}]}"
 
 def canopy_save_settings s:CanopySettings -> ()
-  mut dst = core_paths.canopy_settings_path
-  if not core_paths.canopy_can_persist_live
-    dst = core_paths.canopy_shadow_settings_path
+  dst = core_paths.canopy_settings_path
   _ = fs.mkdir_p (fs.parent_dir dst)
   _ = fs.write_text dst (canopy_settings_to_json s)
 
 def canopy_save_accounts accts:Array[CanopyAccount] -> ()
-  mut dst = core_paths.canopy_accounts_path
-  if not core_paths.canopy_can_persist_live
-    dst = core_paths.canopy_shadow_accounts_path
+  dst = core_paths.canopy_accounts_path
   _ = fs.mkdir_p (fs.parent_dir dst)
   _ = fs.write_text dst (canopy_accounts_to_json accts)
 
 def canopy_load_config -> CanopyConfig
   s = canopy_load_settings
   accts = canopy_load_accounts
-  mut email = "benwbooth@gmail.com"
+  mut email = ""
   mut total_roots: i64 = 0
   if accts.length > 0
     email = accts[0].email
     for a in accts
       total_roots += a.roots.length
-  if total_roots <= 0
-    total_roots = 1
   CanopyConfig {
     email,
     paused: s.paused,

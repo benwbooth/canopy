@@ -45,8 +45,8 @@ def canopy_runtime_dir -> String
     return r
   x = env_nonempty "XDG_RUNTIME_DIR"
   if not x.is_empty
-    return "${x}/canopy-ben"
-  "/tmp/canopy-ben-${canopy_uid}"
+    return "${x}/canopy"
+  "/tmp/canopy-${canopy_uid}"
 
 def canopy_socket_path -> String
   "${canopy_runtime_dir}/canopy.sock"
@@ -75,15 +75,12 @@ def canopy_hostname -> String
     return raw
   "this computer"
 
-## True when config/data dirs are overridden or HOME is not the live user's /home/ben
+def canopy_is_demo -> bool
+  not ((env_nonempty "CANOPY_DEMO").is_empty)
+
+## Always persist to canopy_config_dir / canopy_data_dir (matches main:core/src/paths.rs)
 def canopy_can_persist_live -> bool
-  if not ((env_nonempty "CANOPY_CONFIG_DIR").is_empty)
-    return true
-  if not ((env_nonempty "CANOPY_DATA_DIR").is_empty)
-    return true
-  if not ((env_nonempty "CANOPY_SAVE_LIVE").is_empty)
-    return true
-  canopy_home != "/home/ben"
+  true
 
 def canopy_shadow_dir -> String
   "${canopy_runtime_dir}/state"

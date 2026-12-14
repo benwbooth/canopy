@@ -10,6 +10,9 @@ import ui_main_window
 import core_config
 import core_db
 import core_ipc
+import core_paths
+import core_cloud
+import ui_theme
 
 struct TestRes
   passed: i64
@@ -159,8 +162,53 @@ def test_ui_interactive inout r:TestRes -> ()
       break
   chk_true r "appmenu_popup_found" found_pop "appmenu popup should exist"
 
+def test_auditor_fixes inout r:TestRes -> ()
+  ## 1. Empty config dir must NOT fabricate benwbooth@gmail.com
+  env.set_env "CANOPY_DEMO" ""
+  accts_empty = core_config.canopy_load_accounts
+  chk_true r "empty_accounts_no_placeholder" (accts_empty.length == 0) "expected 0 accounts, got ${accts_empty.length}"
+
+  ## 2. Empty data dir must NOT seed fake ben.kdbx rows
+  cfg_empty = core_config.canopy_load_config
+  chk_eq r "empty_cfg_email" cfg_empty.email ""
+  evs_empty = core_db.canopy_load_events_for cfg_empty 20
+  chk_true r "empty_db_no_fake_events" (evs_empty.length == 0) "expected 0 events, got ${evs_empty.length}"
+
+  ## 3. canopy_runtime_dir uses /canopy (not /canopy-ben) when XDG_RUNTIME_DIR is set
+  old_rt = (env.get "CANOPY_RUNTIME_DIR") ?? ""
+  env.set_env "CANOPY_RUNTIME_DIR" ""
+  env.set_env "XDG_RUNTIME_DIR" "/tmp/xdg_rt_test"
+  chk_eq r "runtime_dir_matches_main" core_paths.canopy_runtime_dir "/tmp/xdg_rt_test/canopy"
+  env.set_env "CANOPY_RUNTIME_DIR" old_rt
+
+  ## 4. canopy_can_persist_live is always true
+  chk_true r "persist_live_always_true" core_paths.canopy_can_persist_live "canopy_can_persist_live must be true"
+
+  ## 5. Theme "auto" respects Hearth light/dark setting
+  env.set_env "CANOPY_HEARTH" "{\"theme\":\"light\"}"
+  th_auto_light = ui_theme.canopy_theme_for "auto"
+  chk_true r "theme_auto_hearth_light" (not th_auto_light.dark) "expected light theme when Hearth is light"
+  env.set_env "CANOPY_HEARTH" "{\"theme\":\"dark\"}"
+  th_auto_dark = ui_theme.canopy_theme_for "auto"
+  chk_true r "theme_auto_hearth_dark" th_auto_dark.dark "expected dark theme when Hearth is dark"
+  env.set_env "CANOPY_HEARTH" ""
+
+  ## 6. OAuth PKCE generates dynamic random state/verifier and binds real ephemeral loopback port
+  l1 = core_cloud.oauth_begin_pkce cfg_empty.settings
+  l2 = core_cloud.oauth_begin_pkce cfg_empty.settings
+  chk_true r "oauth_random_state" (not l1.login_id.is_empty and l1.login_id != l2.login_id) "state must be random"
+  chk_true r "oauth_random_verifier" (not l1.verifier.is_empty and l1.verifier != l2.verifier) "verifier must be random"
+  chk_true r "oauth_ephemeral_port" (l1.port > 0 and l1.listen_fd >= 0) "expected ephemeral port > 0, got ${l1.port}"
+  chk_true r "oauth_url_has_challenge" (l1.url.contains "code_challenge=") "URL must include code_challenge"
+  core_cloud.oauth_close_listener l1.listen_fd
+  core_cloud.oauth_close_listener l2.listen_fd
+
+  ## 7. Re-enable CANOPY_DEMO=1 for interactive UI tests
+  env.set_env "CANOPY_DEMO" "1"
+
 def run_all -> i64
   mut r = TestRes { passed: 0, failed: 0 }
+  test_auditor_fixes r
   test_ui_interactive r
   print "PARITY_UNIT: ${r.passed} passed, ${r.failed} failed"
   if r.failed > 0

@@ -27,6 +27,8 @@ def qml_canopy_account inout t:UiTree ctl:CanopyController th:CanopyTheme -> i64
   bd = ui.ui_sheet_backdrop t
   ui.ui_set_action t bd "sheet:close"
 
+  if ctl.cfg.accounts.length == 0
+    return bd
   mut acc = ctl.cfg.accounts[0]
   for a in ctl.cfg.accounts
     if a.id == ctl.active_account
