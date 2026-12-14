@@ -99,6 +99,11 @@ def qml_canopy_share inout t:UiTree ctl:CanopyController th:CanopyTheme -> i64
       ui.ui_append t card pr
       pi += 1
 
+  if not ctl.share_error.is_empty
+    se = ui.ui_wrap_label t ctl.share_error 0 0
+    ui.ui_set_fg t se th.danger
+    ui.ui_append t card se
+
   ui.ui_append t card (ui.ui_spacer t 1)
   ftr = ui.ui_row t 8 0 34 0
   ui.ui_append t ftr (ui.ui_spacer t 1)

@@ -12,6 +12,24 @@ import core_ipc
 import core_json_util
 import core_paths
 
+def bridge_apply_share_perms inout ctl:CanopyController perms_json:String -> ()
+  ctl.share_people = []
+  ctl.share_perm_ids = []
+  ctl.share_anyone = false
+  if perms_json.is_empty
+    return ()
+  for pe in core_json_util.j_array_elems perms_json
+    ptype = core_json_util.j_str_field pe "type" ""
+    pid = core_json_util.j_str_field pe "id" ""
+    prole = core_json_util.j_str_field pe "role" "reader"
+    if ptype == "anyone"
+      ctl.share_anyone = true
+    else
+      em = core_json_util.j_str_field pe "emailAddress" (core_json_util.j_str_field pe "displayName" pid)
+      if not em.is_empty
+        ctl.share_people.push "${em} (${prole})"
+        ctl.share_perm_ids.push pid
+
 def bridge_find_acc_idx ctl:CanopyController -> i64
   mut i: i64 = 0
   while i < ctl.cfg.accounts.length
@@ -539,9 +557,23 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
   if act.starts_with "browse_share:"
     idx = act[13:].parse_i64 -1
     if idx >= 0 and idx < ctl.browse_items.length
-      ctl.share_path = ctl.browse_items[idx].name
-      ctl.share_url = ctl.browse_items[idx].web
+      it = ctl.browse_items[idx]
+      ctl.share_item_id = it.id
+      ctl.share_path = it.name
+      ctl.share_url = it.web
+      ctl.share_people = []
+      ctl.share_perm_ids = []
+      ctl.share_anyone = false
+      ctl.share_email = ""
+      ctl.share_error = ""
       ctl.active_sheet = "share"
+      resp = core_ipc.ipc_call "share_info" "{\"account\":${json.quote ctl.active_account},\"id\":${json.quote it.id},\"path\":${json.quote it.name}}"
+      if not resp.is_empty and (core_json_util.j_bool_field resp "ok" false)
+        res_obj = core_json_util.j_raw_field resp "result"
+        perms = core_json_util.j_raw_field res_obj "permissions"
+        bridge_apply_share_perms ctl perms
+      elif not resp.is_empty
+        ctl.share_error = core_json_util.j_str_field resp "error" ""
     return ()
 
   if act.starts_with "folder_mode:"
@@ -850,31 +882,73 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
     if em.is_empty
       ctl.toast_msg = "Enter an email address first."
     else
-      _ = core_ipc.ipc_call "share" "{\"account\":${json.quote ctl.active_account},\"path\":${json.quote ctl.share_path},\"action\":\"add\",\"email\":${json.quote em},\"role\":${json.quote ctl.share_role}}"
-      ctl.share_people.push "${em} (${ctl.share_role})"
-      ctl.share_email = ""
-      ctl.toast_msg = "Shared with ${em} (${ctl.share_role})."
+      resp = core_ipc.ipc_call "share" "{\"account\":${json.quote ctl.active_account},\"id\":${json.quote ctl.share_item_id},\"path\":${json.quote ctl.share_path},\"action\":\"add\",\"email\":${json.quote em},\"role\":${json.quote ctl.share_role}}"
+      if not resp.is_empty and (core_json_util.j_bool_field resp "ok" false)
+        ctl.share_error = ""
+        res_obj = core_json_util.j_raw_field resp "result"
+        perms = core_json_util.j_raw_field res_obj "permissions"
+        if not perms.is_empty and perms != "[]"
+          bridge_apply_share_perms ctl perms
+        else
+          ctl.share_people.push "${em} (${ctl.share_role})"
+          ctl.share_perm_ids.push ""
+        ctl.share_email = ""
+        ctl.toast_msg = "Shared with ${em} (${ctl.share_role})."
+      else
+        err = core_json_util.j_str_field resp "error" "Could not share file (not signed in)."
+        ctl.share_error = err
+        ctl.toast_msg = err
     return ()
 
   if act.starts_with "share_remove:"
     pidx = act[13:].parse_i64 -1
     if pidx >= 0 and pidx < ctl.share_people.length
-      mut next_p: Array[String] = []
-      mut i: i64 = 0
-      while i < ctl.share_people.length
-        if i != pidx
-          next_p.push ctl.share_people[i]
-        i += 1
-      ctl.share_people = next_p
-      ctl.toast_msg = "Removed access."
+      mut perm_id = ""
+      if pidx < ctl.share_perm_ids.length
+        perm_id = ctl.share_perm_ids[pidx]
+      resp = core_ipc.ipc_call "share" "{\"account\":${json.quote ctl.active_account},\"id\":${json.quote ctl.share_item_id},\"path\":${json.quote ctl.share_path},\"action\":\"remove\",\"perm\":${json.quote perm_id}}"
+      if not resp.is_empty and (core_json_util.j_bool_field resp "ok" false)
+        ctl.share_error = ""
+        res_obj = core_json_util.j_raw_field resp "result"
+        perms = core_json_util.j_raw_field res_obj "permissions"
+        if not perms.is_empty
+          bridge_apply_share_perms ctl perms
+        else
+          mut next_p: Array[String] = []
+          mut next_ids: Array[String] = []
+          mut i: i64 = 0
+          while i < ctl.share_people.length
+            if i != pidx
+              next_p.push ctl.share_people[i]
+              if i < ctl.share_perm_ids.length
+                next_ids.push ctl.share_perm_ids[i]
+            i += 1
+          ctl.share_people = next_p
+          ctl.share_perm_ids = next_ids
+        ctl.toast_msg = "Removed access."
+      else
+        err = core_json_util.j_str_field resp "error" "Could not remove access."
+        ctl.share_error = err
+        ctl.toast_msg = err
     return ()
 
   if act == "share:toggle_anyone"
-    ctl.share_anyone = not ctl.share_anyone
+    next_anyone = not ctl.share_anyone
     mut any_role = ""
-    if ctl.share_anyone
+    if next_anyone
       any_role = ctl.share_role
-    _ = core_ipc.ipc_call "share" "{\"account\":${json.quote ctl.active_account},\"path\":${json.quote ctl.share_path},\"action\":\"anyone\",\"role\":${json.quote any_role}}"
+    resp = core_ipc.ipc_call "share" "{\"account\":${json.quote ctl.active_account},\"id\":${json.quote ctl.share_item_id},\"path\":${json.quote ctl.share_path},\"action\":\"anyone\",\"role\":${json.quote any_role}}"
+    if not resp.is_empty and (core_json_util.j_bool_field resp "ok" false)
+      ctl.share_error = ""
+      ctl.share_anyone = next_anyone
+      res_obj = core_json_util.j_raw_field resp "result"
+      perms = core_json_util.j_raw_field res_obj "permissions"
+      if not perms.is_empty
+        bridge_apply_share_perms ctl perms
+    else
+      err = core_json_util.j_str_field resp "error" "Could not update link sharing."
+      ctl.share_error = err
+      ctl.toast_msg = err
     return ()
 
   if act == "share:copy"

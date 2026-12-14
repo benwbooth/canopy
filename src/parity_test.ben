@@ -132,18 +132,28 @@ def test_ui_interactive inout r:TestRes -> ()
   chk_true r "ctrl_slash_help_tab_1" (ctl.help_tab == 1) "Ctrl+/ should open Shortcuts tab 1"
   bridge.canopy_bridge_key ctl 1 "" 0
 
-  ## 4. ShareSheet: real URL + add/remove person via Enter
+  ## 4. ShareSheet: real URL, item ID, reset stale state, IPC error handling & permission parsing
   bridge.canopy_bridge_dispatch ctl "nav:mydrive"
   if ctl.browse_items.length > 0
+    ctl.share_people = ["stale@example.com (reader)"]
+    ctl.share_anyone = true
     bridge.canopy_bridge_dispatch ctl "browse_share:0"
     chk_eq r "share_sheet_open" ctl.active_sheet "share"
+    chk_eq r "share_item_id_set" ctl.share_item_id ctl.browse_items[0].id
+    chk_true r "share_resets_stale_people" (ctl.share_people.length == 0 and not ctl.share_anyone) "browse_share must reset stale permissions"
     chk_true r "share_url_real" (not ctl.share_url.is_empty and not (ctl.share_url.contains "id=canopy")) "got '${ctl.share_url}'"
+    ## Without auth token, share:add_person must NOT fake success or mutate share_people
     ctl.focused_field = "share_email"
     ctl.share_email = "alice@example.com"
     bridge.canopy_bridge_key ctl 28 "" 0
-    chk_true r "share_person_added" (ctl.share_people.length == 1) "person should be added"
+    chk_true r "share_add_rejects_unauthed" (ctl.share_people.length == 0 and not ctl.share_error.is_empty) "unauthenticated share:add_person must not mutate share_people"
+    ## Applying permissions JSON from share_info populates people, perm_ids, and anyone flag
+    bridge.bridge_apply_share_perms ctl "[{\"id\":\"p_any\",\"type\":\"anyone\",\"role\":\"reader\"},{\"id\":\"p_alice\",\"type\":\"user\",\"role\":\"writer\",\"emailAddress\":\"alice@example.com\"}]"
+    chk_true r "share_perms_loaded" (ctl.share_anyone and ctl.share_people.length == 1 and ctl.share_perm_ids.length == 1 and ctl.share_perm_ids[0] == "p_alice") "permissions JSON should populate share_people, share_perm_ids, share_anyone"
+    ## Without auth token, share_remove must NOT silently drop the person locally
+    ctl.share_error = ""
     bridge.canopy_bridge_dispatch ctl "share_remove:0"
-    chk_true r "share_person_removed" (ctl.share_people.length == 0) "person should be removed"
+    chk_true r "share_remove_rejects_unauthed" (ctl.share_people.length == 1 and not ctl.share_error.is_empty) "unauthenticated share_remove must not silently drop local entry"
     bridge.canopy_bridge_key ctl 1 "" 0
 
   ## 5. Light mode + narrow window (760x520) render without crash
@@ -207,7 +217,13 @@ def test_auditor_fixes inout r:TestRes -> ()
   chk_true r "oauth_ephemeral_port" (l1.port > 0 and l1.listen_fd >= 0) "expected ephemeral port > 0, got ${l1.port}"
   chk_true r "oauth_url_has_challenge" (l1.url.contains "code_challenge=") "URL must include code_challenge"
   chk_eq r "oauth_effective_client_id_default" (core_cloud.oauth_effective_client_id cfg_empty.settings) "canopy-desktop-client"
+  chk_true r "oauth_hex_val_digits" ((core_cloud.oauth_hex_val 48) == 0 and (core_cloud.oauth_hex_val 57) == 9) "0..9 hex values"
+  chk_true r "oauth_hex_val_upper" ((core_cloud.oauth_hex_val 65) == 10 and (core_cloud.oauth_hex_val 70) == 15) "A..F hex values"
+  chk_true r "oauth_hex_val_lower" ((core_cloud.oauth_hex_val 97) == 10 and (core_cloud.oauth_hex_val 102) == 15) "a..f hex values must be 10..15"
+  chk_true r "oauth_hex_val_nonhex" ((core_cloud.oauth_hex_val 103) == -1 and (core_cloud.oauth_hex_val 47) == -1) "non-hex bytes must return -1"
   chk_eq r "oauth_query_percent_decode" (core_cloud.oauth_parse_query_param "http://127.0.0.1:9999/?code=4%2F0AfJohXn%2Babc&state=xyz" "code") "4/0AfJohXn+abc"
+  chk_eq r "oauth_query_percent_decode_lower" (core_cloud.oauth_parse_query_param "http://127.0.0.1:9999/?code=4%2f0a%2bbc" "code") "4/0a+bc"
+  chk_eq r "oauth_query_percent_decode_nonhex" (core_cloud.oauth_parse_query_param "/?code=4%zz0a" "code") "4%zz0a"
   chk_eq r "oauth_query_plus_space" (core_cloud.oauth_parse_query_param "/?msg=hello+world" "msg") "hello world"
   core_cloud.oauth_close_listener l1.listen_fd
   core_cloud.oauth_close_listener l2.listen_fd
