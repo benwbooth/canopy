@@ -7,7 +7,7 @@ def addf_mode_btn inout t:UiTree label:String idx:i64 active:i64 th:CanopyTheme 
   b = ui.ui_pill_button t label w 26 (idx == active) true "add_mode:${idx}"
   ui.ui_set_radius t b 13
   if idx == active
-    ui.ui_set_bg t b (ui.color_rgb 82 84 90)
+    ui.ui_set_bg t b th.seg_active_bg
     ui.ui_set_fg t b th.fg
   else
     ui.ui_set_bg t b ui.color_none
@@ -19,8 +19,9 @@ def qml_canopy_add_folder inout t:UiTree ctl:CanopyController th:CanopyTheme -> 
   ui.ui_set_action t bd "sheet:close"
 
   card = ui.ui_card t 20 12 0 0 14
-  ui.ui_set_bg t card (Color { r: 30, g: 32, b: 38, a: 235 })
-  ui.ui_set_border t card (Color { r: 255, g: 255, b: 255, a: 42 })
+  ui.ui_set_bg t card th.card_bg
+  ui.ui_set_border t card th.card_border
+  ui.ui_set_action t card "noop"
   mut card_n = t.nodes[card]
   card_n.fixed_w = 540
   card_n.fixed_h = 330
@@ -63,6 +64,7 @@ def qml_canopy_add_folder inout t:UiTree ctl:CanopyController th:CanopyTheme -> 
   ui.ui_append t ftr (ui.ui_spacer t 1)
   cb = ui.ui_pill_button t "Cancel" 84 32 false true "sheet:close"
   ui.ui_set_bg t cb th.field_bg
+  ui.ui_set_fg t cb th.fg
   ui.ui_set_radius t cb 8
   sb = ui.ui_pill_button t "Sync" 84 32 true true "add_folder:confirm"
   ui.ui_set_radius t sb 8

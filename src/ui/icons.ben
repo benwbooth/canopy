@@ -91,6 +91,14 @@ def draw_icon_overlays c:i64 tree:UiTree overlays:Array[CanopyIconOverlay] modal
     mr = tree.nodes[modal_id].rect
     if mr.w > 0 and mr.h > 0
       has_modal = true
+  mut pop_rects: Array[Rect] = []
+  for nd in tree.nodes
+    if nd.kind == "popup" and nd.children.length > 0
+      cid = nd.children[0]
+      if cid >= 0 and cid < tree.nodes.length
+        pr = tree.nodes[cid].rect
+        if pr.w > 0 and pr.h > 0
+          pop_rects.push pr
   for ov in overlays
     if ov.node_id < 0 or ov.node_id >= tree.nodes.length
       continue
@@ -98,6 +106,13 @@ def draw_icon_overlays c:i64 tree:UiTree overlays:Array[CanopyIconOverlay] modal
     if r.w <= 0 or r.h <= 0
       continue
     if has_modal and (rect_overlaps r mr)
+      continue
+    mut occluded = false
+    for pr in pop_rects
+      if rect_overlaps r pr
+        occluded = true
+        break
+    if occluded
       continue
     mut clipped = false
     if ov.clip_id >= 0 and ov.clip_id < tree.nodes.length

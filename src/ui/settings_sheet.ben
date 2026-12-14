@@ -7,7 +7,7 @@ def settings_seg_tab inout t:UiTree label:String idx:i64 active:i64 th:CanopyThe
   b = ui.ui_pill_button t label 130 26 (idx == active) true "settings_tab:${idx}"
   ui.ui_set_radius t b 13
   if idx == active
-    ui.ui_set_bg t b (ui.color_rgb 82 84 90)
+    ui.ui_set_bg t b th.seg_active_bg
     ui.ui_set_fg t b th.fg
   else
     ui.ui_set_bg t b ui.color_none
@@ -18,7 +18,7 @@ def settings_app_btn inout t:UiTree label:String val:String cur:String th:Canopy
   b = ui.ui_pill_button t label 68 24 (val == cur) true "appearance:${val}"
   ui.ui_set_radius t b 12
   if val == cur
-    ui.ui_set_bg t b (ui.color_rgb 82 84 90)
+    ui.ui_set_bg t b th.seg_active_bg
     ui.ui_set_fg t b th.fg
   else
     ui.ui_set_bg t b ui.color_none
@@ -29,7 +29,7 @@ def settings_proxy_btn inout t:UiTree label:String val:String cur:String th:Cano
   b = ui.ui_pill_button t label 68 24 (val == cur) true "proxy_mode:${val}"
   ui.ui_set_radius t b 12
   if val == cur
-    ui.ui_set_bg t b (ui.color_rgb 82 84 90)
+    ui.ui_set_bg t b th.seg_active_bg
     ui.ui_set_fg t b th.fg
   else
     ui.ui_set_bg t b ui.color_none
@@ -40,12 +40,14 @@ def settings_stepper inout t:UiTree val_str:String minus_act:String plus_act:Str
   row = ui.ui_row t 4 0 28 0
   mb = ui.ui_pill_button t "−" 28 26 false true minus_act
   ui.ui_set_bg t mb th.field_bg
+  ui.ui_set_fg t mb th.fg
   ui.ui_set_radius t mb 7
   vl = ui.ui_label t val_str 78 22 0
   ui.ui_set_fg t vl th.fg
   ui.ui_set_align t vl 1
   pb = ui.ui_pill_button t "+" 28 26 false true plus_act
   ui.ui_set_bg t pb th.field_bg
+  ui.ui_set_fg t pb th.fg
   ui.ui_set_radius t pb 7
   ui.ui_append t row mb
   ui.ui_append t row vl
@@ -57,8 +59,9 @@ def qml_canopy_settings inout t:UiTree ctl:CanopyController th:CanopyTheme -> i6
   ui.ui_set_action t bd "sheet:close"
 
   card = ui.ui_card t 20 14 0 0 14
-  ui.ui_set_bg t card (Color { r: 30, g: 32, b: 38, a: 235 })
-  ui.ui_set_border t card (Color { r: 255, g: 255, b: 255, a: 42 })
+  ui.ui_set_bg t card th.card_bg
+  ui.ui_set_border t card th.card_border
+  ui.ui_set_action t card "noop"
   mut card_n = t.nodes[card]
   card_n.fixed_w = 560
   card_n.fixed_h = 480
@@ -192,9 +195,11 @@ def qml_canopy_settings inout t:UiTree ctl:CanopyController th:CanopyTheme -> i6
     btns = ui.ui_row t 8 0 30 0
     cb1 = ui.ui_pill_button t "Google Cloud Console" 172 28 false true "settings:open_console"
     ui.ui_set_bg t cb1 th.field_bg
+    ui.ui_set_fg t cb1 th.fg
     ui.ui_set_radius t cb1 8
     cb2 = ui.ui_pill_button t "Show the Steps" 126 28 false true "action:help"
     ui.ui_set_bg t cb2 th.field_bg
+    ui.ui_set_fg t cb2 th.fg
     ui.ui_set_radius t cb2 8
     ui.ui_append t btns cb1
     ui.ui_append t btns cb2

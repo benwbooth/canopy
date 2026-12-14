@@ -8,8 +8,9 @@ def qml_canopy_confirm inout t:UiTree ctl:CanopyController th:CanopyTheme -> i64
   ui.ui_set_action t bd "sheet:close"
 
   card = ui.ui_card t 20 12 0 0 14
-  ui.ui_set_bg t card (Color { r: 30, g: 32, b: 38, a: 235 })
-  ui.ui_set_border t card (Color { r: 255, g: 255, b: 255, a: 42 })
+  ui.ui_set_bg t card th.card_bg
+  ui.ui_set_border t card th.card_border
+  ui.ui_set_action t card "noop"
   mut card_n = t.nodes[card]
   card_n.fixed_w = 440
   card_n.fixed_h = 200
@@ -29,6 +30,7 @@ def qml_canopy_confirm inout t:UiTree ctl:CanopyController th:CanopyTheme -> i64
   ui.ui_append t ftr (ui.ui_spacer t 1)
   cb = ui.ui_pill_button t "Cancel" 84 30 false true "sheet:close"
   ui.ui_set_bg t cb th.field_bg
+  ui.ui_set_fg t cb th.fg
   ui.ui_set_radius t cb 8
   mut ok_act = ctl.confirm_action
   if ok_act.is_empty

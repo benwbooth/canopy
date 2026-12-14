@@ -7,7 +7,7 @@ def help_seg_btn inout t:UiTree label:String idx:i64 active:i64 th:CanopyTheme -
   b = ui.ui_pill_button t label 150 26 (idx == active) true "help_tab:${idx}"
   ui.ui_set_radius t b 13
   if idx == active
-    ui.ui_set_bg t b (ui.color_rgb 82 84 90)
+    ui.ui_set_bg t b th.seg_active_bg
     ui.ui_set_fg t b th.fg
   else
     ui.ui_set_bg t b ui.color_none
@@ -31,8 +31,9 @@ def qml_canopy_help inout t:UiTree ctl:CanopyController th:CanopyTheme -> i64
   ui.ui_set_action t bd "sheet:close"
 
   card = ui.ui_card t 20 12 0 0 14
-  ui.ui_set_bg t card (Color { r: 30, g: 32, b: 38, a: 235 })
-  ui.ui_set_border t card (Color { r: 255, g: 255, b: 255, a: 42 })
+  ui.ui_set_bg t card th.card_bg
+  ui.ui_set_border t card th.card_border
+  ui.ui_set_action t card "noop"
   mut card_n = t.nodes[card]
   card_n.fixed_w = 700
   card_n.fixed_h = 460
@@ -94,14 +95,32 @@ def qml_canopy_help inout t:UiTree ctl:CanopyController th:CanopyTheme -> i64
     ui.ui_append t rp hb
     ui.ui_append t body rp
   else
-    sc = ui.ui_column t 6 8 0 1
-    ui.ui_append t sc (ui.ui_label t "Ctrl+1..5  Switch views (Activity, Attention, Conflicts, Drive, Folders)" 0 22 0)
-    ui.ui_append t sc (ui.ui_label t "Ctrl+F     Focus search" 0 22 0)
-    ui.ui_append t sc (ui.ui_label t "Ctrl+P     Pause or Resume syncing" 0 22 0)
-    ui.ui_append t sc (ui.ui_label t "Ctrl+R     Look for changes now" 0 22 0)
-    ui.ui_append t sc (ui.ui_label t "Ctrl+,     Open Settings" 0 22 0)
-    ui.ui_append t sc (ui.ui_label t "Ctrl+\\     Toggle sidebar" 0 22 0)
-    ui.ui_append t sc (ui.ui_label t "Ctrl+Q     Quit Canopy" 0 22 0)
+    sc = ui.ui_column t 5 8 0 1
+    for pair in [
+      ["Ctrl+1..5", "Switch views (Activity, Attention, Conflicts, My Drive, Synced Folders)"],
+      ["Ctrl+F", "Search your clouds"],
+      ["Alt+Up", "Up one folder (in My Drive)"],
+      ["Ctrl+P", "Pause or resume syncing"],
+      ["Ctrl+R / F5", "Look for changes now"],
+      ["Ctrl+T", "Show transfers in progress"],
+      ["Ctrl+Shift+N", "Sync a folder from this computer"],
+      ["Ctrl+O", "Open the synced folder"],
+      ["Ctrl+,", "Settings"],
+      ["Ctrl+Shift+,", "Account settings"],
+      ["Ctrl+\\ / Ctrl+Alt+S", "Show or hide the sidebar"],
+      ["F1 / Ctrl+/", "Canopy Help / Keyboard shortcuts"],
+      ["Ctrl+W / Ctrl+Q", "Close window / Quit Canopy"]
+    ]
+      sr = ui.ui_row t 12 0 22 0
+      kl = ui.ui_label t pair[0] 150 20 0
+      ui.ui_set_font t kl 12 true
+      ui.ui_set_fg t kl th.fg
+      dl = ui.ui_label t pair[1] 0 20 1
+      ui.ui_set_font t dl 12 false
+      ui.ui_set_fg t dl th.fg_muted
+      ui.ui_append t sr kl
+      ui.ui_append t sr dl
+      ui.ui_append t sc sr
     ui.ui_append t body sc
 
   ui.ui_append t card body

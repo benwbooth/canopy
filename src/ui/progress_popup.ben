@@ -10,8 +10,9 @@ def qml_canopy_progress inout t:UiTree ctl:CanopyController win_w:i64 th:CanopyT
   ui.ui_set_action t pop "menu:close"
 
   card = ui.ui_card t 14 10 0 0 12
-  ui.ui_set_bg t card (Color { r: 28, g: 30, b: 36, a: 222 })
-  ui.ui_set_border t card (Color { r: 255, g: 255, b: 255, a: 44 })
+  ui.ui_set_bg t card th.popup_bg
+  ui.ui_set_border t card th.card_border
+  ui.ui_set_action t card "noop"
 
   hdr = ui.ui_row t 8 0 28 0
   tl = ui.ui_label t "Nothing is moving" 0 22 1
@@ -22,6 +23,7 @@ def qml_canopy_progress inout t:UiTree ctl:CanopyController win_w:i64 th:CanopyT
     p_lbl = "Resume"
   pb = ui.ui_pill_button t p_lbl 72 26 false true "action:toggle_pause"
   ui.ui_set_bg t pb th.field_bg
+  ui.ui_set_fg t pb th.fg
   ui.ui_set_radius t pb 8
   ui.ui_append t hdr tl
   ui.ui_append t hdr pb

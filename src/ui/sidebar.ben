@@ -44,8 +44,8 @@ def canopy_nav_item inout t:UiTree label:String icon_spec:String icon_fg:Color a
       ui.ui_set_bg t b th.danger
       ui.ui_set_fg t b (ui.color_rgb 255 255 255)
     else
-      ui.ui_set_bg t b (ui.color_rgb 70 72 78)
-      ui.ui_set_fg t b (ui.color_rgb 200 202 208)
+      ui.ui_set_bg t b th.badge_neutral_bg
+      ui.ui_set_fg t b th.badge_neutral_fg
     ui.ui_set_font t b 11 true
     ui.ui_set_radius t b 9
     ui.ui_append t row b

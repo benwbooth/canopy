@@ -1,6 +1,7 @@
 ## Direct 1-to-1 port of canopy/src/bridge.rs
 import fs
 import json
+import process
 import string
 import ui
 import controller
@@ -20,30 +21,114 @@ def bridge_find_acc_idx ctl:CanopyController -> i64
     return 0
   return -1
 
-def canopy_bridge_key inout ctl:CanopyController kc:i64 ch:String -> ()
-  if ctl.focused_field.is_empty
-    return ()
-  if kc == 28
-    ## Enter
-    if ctl.focused_field == "search" and not ctl.search_text.trim.is_empty
-      ctl.active_page = "search"
-      controller.canopy_controller_reload_browse ctl
-    return ()
+def canopy_bridge_key inout ctl:CanopyController kc:i64 ch:String mods:i64=0 -> ()
+  shift = (mods % 2) == 1
+  ctrl = ((mods / 4) % 2) == 1
+  alt = ((mods / 8) % 2) == 1
+
+  ## Escape always dismisses open popups/sheets/focus
   if kc == 1
-    ## Escape
     ctl.focused_field = ""
     ctl.menu_open = false
     ctl.new_menu_open = false
     ctl.progress_open = false
     ctl.active_sheet = ""
     return ()
+
+  ## Global keyboard shortcuts (matching Help.qml)
+  if ctrl
+    if kc == 2
+      canopy_bridge_dispatch ctl "nav:activity"
+      return ()
+    elif kc == 3
+      canopy_bridge_dispatch ctl "nav:attention"
+      return ()
+    elif kc == 4
+      canopy_bridge_dispatch ctl "nav:conflicts"
+      return ()
+    elif kc == 5
+      canopy_bridge_dispatch ctl "nav:mydrive"
+      return ()
+    elif kc == 6
+      canopy_bridge_dispatch ctl "nav:folders"
+      return ()
+    elif kc == 33
+      canopy_bridge_dispatch ctl "action:search"
+      return ()
+    elif kc == 25
+      canopy_bridge_dispatch ctl "action:toggle_pause"
+      return ()
+    elif kc == 19
+      canopy_bridge_dispatch ctl "action:sync_now"
+      return ()
+    elif kc == 20
+      canopy_bridge_dispatch ctl "action:progress"
+      return ()
+    elif kc == 24
+      canopy_bridge_dispatch ctl "account:open_base"
+      return ()
+    elif kc == 49 and shift
+      canopy_bridge_dispatch ctl "action:sync_folder"
+      return ()
+    elif kc == 51 and shift
+      canopy_bridge_dispatch ctl "sheet:account"
+      return ()
+    elif kc == 51
+      canopy_bridge_dispatch ctl "sheet:settings"
+      return ()
+    elif kc == 43 or (alt and kc == 31)
+      canopy_bridge_dispatch ctl "sidebar:toggle"
+      return ()
+    elif kc == 53
+      canopy_bridge_dispatch ctl "action:shortcuts"
+      return ()
+    elif kc == 17
+      canopy_bridge_dispatch ctl "window:close"
+      return ()
+    elif kc == 16
+      canopy_bridge_dispatch ctl "action:quit"
+      return ()
+  elif kc == 59
+    ## F1 -> Help
+    canopy_bridge_dispatch ctl "action:help"
+    return ()
+  elif kc == 63
+    ## F5 -> Sync now
+    canopy_bridge_dispatch ctl "action:sync_now"
+    return ()
+  elif alt and kc == 103
+    ## Alt+Up -> Up one folder in browser
+    canopy_bridge_dispatch ctl "browse:up"
+    return ()
+
+  if ctl.focused_field.is_empty
+    if kc == 14 and ctl.active_sheet.is_empty and (ctl.active_page == "mydrive" or ctl.active_page == "shared" or ctl.active_page == "drives" or ctl.active_page == "starred")
+      canopy_bridge_dispatch ctl "browse:up"
+    return ()
+
+  if kc == 28
+    ## Enter
+    if ctl.focused_field == "search" and not ctl.search_text.trim.is_empty
+      ctl.active_page = "search"
+      ctl.scroll_reset = true
+      controller.canopy_controller_reload_browse ctl
+    elif ctl.focused_field == "ignore_rule"
+      canopy_bridge_dispatch ctl "ignore:add"
+    elif ctl.focused_field == "add_folder"
+      canopy_bridge_dispatch ctl "add_folder:confirm"
+    elif ctl.focused_field == "share_email"
+      canopy_bridge_dispatch ctl "share:add_person"
+    return ()
+
   if ctl.focused_field == "search"
     ctl.search_text = ui.ui_key_edit ctl.search_text kc ch
     if ctl.search_text.trim.is_empty
       if ctl.active_page == "search"
         ctl.active_page = "activity"
+        ctl.scroll_reset = true
     else
       ctl.active_page = "search"
+      ctl.scroll_reset = true
       controller.canopy_controller_reload_browse ctl
   elif ctl.focused_field == "add_folder"
     ctl.add_folder_path = ui.ui_key_edit ctl.add_folder_path kc ch
@@ -51,8 +136,10 @@ def canopy_bridge_key inout ctl:CanopyController kc:i64 ch:String -> ()
     ctl.share_email = ui.ui_key_edit ctl.share_email kc ch
   elif ctl.focused_field == "client_id"
     ctl.cfg.settings.client_id = ui.ui_key_edit ctl.cfg.settings.client_id kc ch
+    core_config.canopy_save_settings ctl.cfg.settings
   elif ctl.focused_field == "client_secret"
     ctl.cfg.settings.client_secret = ui.ui_key_edit ctl.cfg.settings.client_secret kc ch
+    core_config.canopy_save_settings ctl.cfg.settings
   elif ctl.focused_field == "proxy_url"
     ctl.cfg.settings.proxy.url = ui.ui_key_edit ctl.cfg.settings.proxy.url kc ch
     core_config.canopy_save_settings ctl.cfg.settings
@@ -60,7 +147,7 @@ def canopy_bridge_key inout ctl:CanopyController kc:i64 ch:String -> ()
     ctl.ignore_rule_input = ui.ui_key_edit ctl.ignore_rule_input kc ch
 
 def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
-  if act.is_empty
+  if act.is_empty or act == "noop"
     return ()
 
   ## Dismiss floating menus on backdrop click or unrelated action
@@ -206,6 +293,7 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
       ctl.progress_open = false
       ctl.active_account = acc_id
       ctl.active_page = pg
+      ctl.scroll_reset = true
       ctl.browse_stack_ids = []
       ctl.browse_stack_names = []
       if pg == "mydrive" or pg == "shared" or pg == "drives" or pg == "starred" or pg == "search"
@@ -220,6 +308,7 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
     ctl.new_menu_open = false
     ctl.progress_open = false
     ctl.active_page = pg
+    ctl.scroll_reset = true
     ctl.browse_stack_ids = []
     ctl.browse_stack_names = []
     if pg == "mydrive" or pg == "shared" or pg == "drives" or pg == "starred" or pg == "search"
@@ -366,6 +455,7 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
         i += 1
       ctl.browse_stack_ids = nids
       ctl.browse_stack_names = nnms
+      ctl.scroll_reset = true
       controller.canopy_controller_reload_browse ctl
     return ()
 
@@ -384,6 +474,7 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
       if it.folder
         ctl.browse_stack_ids.push it.id
         ctl.browse_stack_names.push it.name
+        ctl.scroll_reset = true
         controller.canopy_controller_reload_browse ctl
       else
         _ = core_cloud.cloud_open_uri it.web
@@ -413,6 +504,7 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
     idx = act[13:].parse_i64 -1
     if idx >= 0 and idx < ctl.browse_items.length
       ctl.share_path = ctl.browse_items[idx].name
+      ctl.share_url = ctl.browse_items[idx].web
       ctl.active_sheet = "share"
     return ()
 
@@ -723,8 +815,22 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
       ctl.toast_msg = "Enter an email address first."
     else
       _ = core_ipc.ipc_call "share" "{\"email\":${json.quote em},\"role\":${json.quote ctl.share_role}}"
+      ctl.share_people.push "${em} (${ctl.share_role})"
       ctl.share_email = ""
       ctl.toast_msg = "Shared with ${em} (${ctl.share_role})."
+    return ()
+
+  if act.starts_with "share_remove:"
+    pidx = act[13:].parse_i64 -1
+    if pidx >= 0 and pidx < ctl.share_people.length
+      mut next_p: Array[String] = []
+      mut i: i64 = 0
+      while i < ctl.share_people.length
+        if i != pidx
+          next_p.push ctl.share_people[i]
+        i += 1
+      ctl.share_people = next_p
+      ctl.toast_msg = "Removed access."
     return ()
 
   if act == "share:toggle_anyone"
@@ -732,6 +838,13 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
     return ()
 
   if act == "share:copy"
+    mut url = ctl.share_url
+    if url.is_empty
+      url = "https://drive.google.com"
+    if not ((process.which "wl-copy").is_empty)
+      _ = proc_exec "/bin/sh" ["-c", "printf '%s' \"$1\" | wl-copy", "sh", url]
+    elif not ((process.which "xclip").is_empty)
+      _ = proc_exec "/bin/sh" ["-c", "printf '%s' \"$1\" | xclip -selection clipboard", "sh", url]
     ctl.toast_msg = "Link copied."
     return ()
 

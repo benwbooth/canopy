@@ -11,7 +11,7 @@ def mode_pill inout t:UiTree label:String ridx:i64 val:String cur:String th:Cano
     ui.ui_set_bg t b ui.color_none
     ui.ui_set_fg t b th.fg_muted
   else
-    ui.ui_set_bg t b (ui.color_rgb 82 84 90)
+    ui.ui_set_bg t b th.seg_active_bg
     ui.ui_set_fg t b th.fg
   b
 
@@ -72,10 +72,12 @@ def qml_canopy_folders inout t:UiTree ctl:CanopyController scroll_y:i64 th:Canop
     ui.ui_append t top st
 
     rev = ui.ui_pill_button t "Review" 82 28 false true "sheet:preview"
-    ui.ui_set_bg t rev (ui.color_rgb 64 66 72)
+    ui.ui_set_bg t rev th.btn_bg
+    ui.ui_set_fg t rev th.fg
     ui.ui_set_radius t rev 8
     opn = ui.ui_pill_button t "Open" 72 28 false true "folder_open:${ridx}"
-    ui.ui_set_bg t opn (ui.color_rgb 64 66 72)
+    ui.ui_set_bg t opn th.btn_bg
+    ui.ui_set_fg t opn th.fg
     ui.ui_set_radius t opn 8
     ui.ui_append t top rev
     ui.ui_append t top opn
@@ -97,7 +99,8 @@ def qml_canopy_folders inout t:UiTree ctl:CanopyController scroll_y:i64 th:Canop
     if rt.kind == "custom"
       ui.ui_append t mrow (ui.ui_spacer t 1)
       stp = ui.ui_pill_button t "Stop Syncing" 106 28 false true "folder_remove_confirm:${ridx}"
-      ui.ui_set_bg t stp (ui.color_rgb 64 66 72)
+      ui.ui_set_bg t stp th.btn_bg
+      ui.ui_set_fg t stp th.fg
       ui.ui_set_radius t stp 8
       ui.ui_append t mrow stp
     ui.ui_append t card mrow

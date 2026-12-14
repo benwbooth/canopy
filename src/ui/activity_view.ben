@@ -9,10 +9,7 @@ def filter_pill inout t:UiTree label:String key:String active_key:String w:i64 t
   ui.ui_set_align t b 1
   ui.ui_set_action t b ("filter:" <> key)
   if key == active_key
-    mut act_bg = ui.color_rgb 78 80 86
-    if not th.dark
-      act_bg = ui.color_rgb 255 255 255
-    ui.ui_set_bg t b act_bg
+    ui.ui_set_bg t b th.seg_active_bg
     ui.ui_set_fg t b th.fg
     ui.ui_set_font t b 13 true
   else

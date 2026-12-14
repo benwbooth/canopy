@@ -8,6 +8,7 @@ import core_json_util
 import core_config
 import core_db
 import core_engine
+import core_ignore
 import core_gdocs
 import core_cloud
 import core_ipc
@@ -24,11 +25,21 @@ def cli_abs_path p:String -> String
   cwd = (env.get "PWD") ?? core_paths.canopy_home
   "${cwd}/${p}"
 
-def cli_pick_account cfg:CanopyConfig email_opt:String -> CanopyAccount
+def cli_pick_account_idx cfg:CanopyConfig email_opt:String -> i64
+  if cfg.accounts.length == 0
+    return -1
   if not email_opt.is_empty
-    for a in cfg.accounts
-      if a.email == email_opt or a.id == email_opt
-        return a
+    mut i: i64 = 0
+    while i < cfg.accounts.length
+      if cfg.accounts[i].email == email_opt or cfg.accounts[i].id == email_opt
+        return i
+      i += 1
+  0
+
+def cli_pick_account cfg:CanopyConfig email_opt:String -> CanopyAccount
+  idx = cli_pick_account_idx cfg email_opt
+  if idx >= 0
+    return cfg.accounts[idx]
   cfg.accounts[0]
 
 def cli_run cmd:String args:Array[String] -> i64
@@ -68,10 +79,32 @@ def cli_run cmd:String args:Array[String] -> i64
       fi += 1
     if not file_arg.is_empty
       abs_p = cli_abs_path file_arg
-      if fs_exists abs_p
-        print "synced"
-      else
-        print "untracked"
+      issues = core_db.canopy_load_issues_for cfg
+      for iss in issues
+        if iss.local == abs_p
+          if iss.kind == "conflict"
+            print "conflict"
+          else
+            print "error"
+          return 0
+      for a in cfg.accounts
+        for r in a.roots
+          pfx = "${r.local}/"
+          if abs_p == r.local
+            print "synced"
+            return 0
+          if abs_p.starts_with pfx
+            rel = abs_p[pfx.length:]
+            if core_ignore.ignore_is_ignored a.ignore_rules rel (fs_is_dir abs_p)
+              print "ignored"
+              return 0
+            if not (core_config.canopy_root_selected r rel)
+              print "untracked"
+              return 0
+            if fs_exists abs_p
+              print "synced"
+              return 0
+      print "untracked"
       return 0
     _ = core_ipc.ipc_call "status" "{}"
     if cfg.paused
@@ -230,7 +263,10 @@ def cli_run cmd:String args:Array[String] -> i64
     return 1
 
   if cmd == "ignore-rules"
-    mut acc = cli_pick_account cfg account_opt
+    aidx = cli_pick_account_idx cfg account_opt
+    if aidx < 0
+      return 1
+    mut acc = cfg.accounts[aidx]
     mut sub = "list"
     if rest.length > 0
       sub = rest[0]
@@ -243,19 +279,22 @@ def cli_run cmd:String args:Array[String] -> i64
       while j < rest.length
         acc.ignore_rules.push rest[j]
         j += 1
-      cfg.accounts.set 0 acc
+      cfg.accounts.set aidx acc
       core_config.canopy_save_accounts cfg.accounts
       return 0
     if sub == "clear"
       acc.ignore_rules = []
-      cfg.accounts.set 0 acc
+      cfg.accounts.set aidx acc
       core_config.canopy_save_accounts cfg.accounts
       return 0
     print "canopy: unknown ignore-rules command ${sub}"
     return 1
 
   if cmd == "export-option"
-    mut acc = cli_pick_account cfg account_opt
+    aidx = cli_pick_account_idx cfg account_opt
+    if aidx < 0
+      return 1
+    mut acc = cfg.accounts[aidx]
     if rest.length == 0
       mut eo = "LINK"
       if acc.export_opt == "ms_office"
@@ -266,7 +305,7 @@ def cli_run cmd:String args:Array[String] -> i64
       return 0
     v = rest[0].to_ascii_lower
     acc.export_opt = v
-    cfg.accounts.set 0 acc
+    cfg.accounts.set aidx acc
     core_config.canopy_save_accounts cfg.accounts
     return 0
 
@@ -301,7 +340,10 @@ def cli_run cmd:String args:Array[String] -> i64
     return 1
 
   if cmd == "selective-sync"
-    mut acc = cli_pick_account cfg account_opt
+    aidx = cli_pick_account_idx cfg account_opt
+    if aidx < 0
+      return 1
+    mut acc = cfg.accounts[aidx]
     if rest.length >= 2
       on = rest[1] == "on" or rest[1] == "yes" or rest[1] == "true" or rest[1] == "sync"
       _ = core_ipc.ipc_call "select" "{\"account\":${json.quote acc.id},\"path\":${json.quote rest[0]},\"synced\":${on}}"
@@ -309,7 +351,7 @@ def cli_run cmd:String args:Array[String] -> i64
         mut rt = acc.roots[0]
         core_config.canopy_root_set_selection rt rest[0] on
         acc.roots.set 0 rt
-        cfg.accounts.set 0 acc
+        cfg.accounts.set aidx acc
         core_config.canopy_save_accounts cfg.accounts
       return 0
     items = core_db.canopy_browse_items cfg acc.id "my_drive" "" ""
@@ -397,24 +439,56 @@ def cli_run cmd:String args:Array[String] -> i64
     if c_args.length == 1
       if key == "paused"
         print "${cfg.settings.paused}"
+      elif key == "notifications"
+        print "${cfg.settings.notifications}"
+      elif key == "symlink_warnings"
+        print "${cfg.settings.symlink_warnings}"
+      elif key == "sync_offline_deletions"
+        print "${cfg.settings.sync_offline_deletions}"
+      elif key == "upload_limit"
+        print "${cfg.settings.upload_limit}"
+      elif key == "download_limit"
+        print "${cfg.settings.download_limit}"
       elif key == "poll_seconds"
         print "${cfg.settings.poll_seconds}"
       elif key == "appearance"
         print cfg.settings.appearance
       elif key == "transfers"
         print "${cfg.settings.transfers}"
+      elif key == "start_at_login"
+        print "${cfg.settings.start_at_login}"
+      elif key == "proxy.mode"
+        print cfg.settings.proxy.mode
+      elif key == "proxy.url"
+        print cfg.settings.proxy.url
       else
         print ""
       return 0
     val = c_args[1]
     if key == "paused"
       cfg.settings.paused = val == "true" or val == "1"
+    elif key == "notifications"
+      cfg.settings.notifications = val == "true" or val == "1"
+    elif key == "symlink_warnings"
+      cfg.settings.symlink_warnings = val == "true" or val == "1"
+    elif key == "sync_offline_deletions"
+      cfg.settings.sync_offline_deletions = val == "true" or val == "1"
+    elif key == "upload_limit"
+      cfg.settings.upload_limit = val.parse_i64 0
+    elif key == "download_limit"
+      cfg.settings.download_limit = val.parse_i64 0
     elif key == "appearance"
       cfg.settings.appearance = val
     elif key == "poll_seconds"
       cfg.settings.poll_seconds = val.parse_i64 20
     elif key == "transfers"
       cfg.settings.transfers = val.parse_i64 4
+    elif key == "start_at_login"
+      cfg.settings.start_at_login = val == "true" or val == "1"
+    elif key == "proxy.mode"
+      cfg.settings.proxy.mode = val
+    elif key == "proxy.url"
+      cfg.settings.proxy.url = val
     core_config.canopy_save_settings cfg.settings
     return 0
 

@@ -32,8 +32,9 @@ def new_doc_menu inout t:UiTree win_w:i64 th:CanopyTheme -> i64
   ui.ui_set_action t pop "menu:close"
 
   card = ui.ui_card t 6 2 0 0 12
-  ui.ui_set_bg t card (Color { r: 28, g: 30, b: 36, a: 222 })
-  ui.ui_set_border t card (Color { r: 255, g: 255, b: 255, a: 44 })
+  ui.ui_set_bg t card th.popup_bg
+  ui.ui_set_border t card th.card_border
+  ui.ui_set_action t card "noop"
 
   for item in [["Folder", "folder"], ["Google Doc", "document"], ["Google Sheet", "spreadsheet"], ["Google Slides", "presentation"]]
     b = ui.ui_pill_button t "  ${item[0]}" 186 28 false true "new_doc:${item[1]}"
@@ -64,7 +65,7 @@ def qml_canopy_window ctl:CanopyController win_w:i64 win_h:i64 scroll_y:i64 -> C
 
   tbtn = ui.ui_add_node t "button" "@icon:sidebar" fixed_w=32 fixed_h=28 flex=0 padding=6 spacing=0 radius=7
   ui.ui_set_bg t tbtn th.field_bg
-  ui.ui_set_border t tbtn (ui.color_rgb 64 66 72)
+  ui.ui_set_border t tbtn th.btn_border
   ui.ui_set_fg t tbtn th.fg
   ui.ui_set_action t tbtn "sidebar:toggle"
   ui.ui_append t hdr tbtn
@@ -103,27 +104,31 @@ def qml_canopy_window ctl:CanopyController win_w:i64 win_h:i64 scroll_y:i64 -> C
 
   ui.ui_append t hdr (ui.ui_spacer t 1)
 
-  ## Search field pill with magnifying glass icon
-  search_box = ui.ui_row t 8 10 30 0
-  ui.ui_set_bg t search_box th.field_bg
-  ui.ui_set_radius t search_box 15
-  ui.ui_set_action t search_box "action:search"
-  if ctl.focused_field == "search"
-    ui.ui_set_border t search_box th.accent
-  s_ico = ui.ui_add_node t "label" "@icon:edit-find-symbolic|edit-find" fixed_w=14 fixed_h=14 flex=0 padding=0 spacing=0 radius=0
-  ui.ui_set_fg t s_ico th.fg_muted
-  mut s_txt = ctl.search_text
-  mut s_fg = th.fg
-  if s_txt.is_empty
-    s_txt = "Search Google Drive"
-    s_fg = th.fg_dim
-  s_lbl = ui.ui_label t s_txt 296 20 0
-  ui.ui_set_font t s_lbl 13 false
-  ui.ui_set_fg t s_lbl s_fg
-  ui.ui_set_action t s_lbl "action:search"
-  ui.ui_append t search_box s_ico
-  ui.ui_append t search_box s_lbl
-  ui.ui_append t hdr search_box
+  ## Search field pill with magnifying glass icon (responsive width matching Main.qml)
+  mut sw = win_w - 640
+  if sw > 300
+    sw = 300
+  if sw >= 120 and ctl.cfg.accounts.length > 0
+    search_box = ui.ui_row t 8 10 30 0
+    ui.ui_set_bg t search_box th.field_bg
+    ui.ui_set_radius t search_box 15
+    ui.ui_set_action t search_box "action:search"
+    if ctl.focused_field == "search"
+      ui.ui_set_border t search_box th.accent
+    s_ico = ui.ui_add_node t "label" "@icon:edit-find-symbolic|edit-find" fixed_w=14 fixed_h=14 flex=0 padding=0 spacing=0 radius=0
+    ui.ui_set_fg t s_ico th.fg_muted
+    mut s_txt = ctl.search_text
+    mut s_fg = th.fg
+    if s_txt.is_empty
+      s_txt = "Search Google Drive"
+      s_fg = th.fg_dim
+    s_lbl = ui.ui_label t s_txt sw 20 0
+    ui.ui_set_font t s_lbl 13 false
+    ui.ui_set_fg t s_lbl s_fg
+    ui.ui_set_action t s_lbl "action:search"
+    ui.ui_append t search_box s_ico
+    ui.ui_append t search_box s_lbl
+    ui.ui_append t hdr search_box
 
   ui.ui_append t hdr (ui.ui_spacer t 1)
 
@@ -144,7 +149,7 @@ def qml_canopy_window ctl:CanopyController win_w:i64 win_h:i64 scroll_y:i64 -> C
   pbtn_n.fixed_w = 84
   t.nodes.set pbtn pbtn_n
   ui.ui_set_bg t pbtn th.field_bg
-  ui.ui_set_border t pbtn (ui.color_rgb 64 66 72)
+  ui.ui_set_border t pbtn th.btn_border
   ui.ui_set_radius t pbtn 7
   ui.ui_set_action t pbtn "action:toggle_pause"
   pico = ui.ui_add_node t "label" "@icon:${p_ico_name}" fixed_w=13 fixed_h=13 flex=0 padding=0 spacing=0 radius=0
@@ -199,6 +204,11 @@ def qml_canopy_window ctl:CanopyController win_w:i64 win_h:i64 scroll_y:i64 -> C
   elif ctl.active_page == "mydrive" or ctl.active_page == "shared" or ctl.active_page == "drives" or ctl.active_page == "starred" or ctl.active_page == "search"
     page_id = ui_browser_view.qml_canopy_browser t ctl scroll_y th
     scroll_id = -1
+    if page_id >= 0 and page_id < t.nodes.length
+      for cid in t.nodes[page_id].children
+        if cid >= 0 and cid < t.nodes.length and t.nodes[cid].kind == "scroll"
+          scroll_id = cid
+          break
   else
     page_id = ui_activity_view.qml_canopy_activity t ctl scroll_y th ovs
     scroll_id = page_id

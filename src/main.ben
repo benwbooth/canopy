@@ -2,11 +2,83 @@
 import env
 import string
 import ui
+import wayland
 import cli
 import controller
 import bridge
 import ui_main_window
 import ui_icons
+
+def apply_test_steps inout ctl:CanopyController spec:String -> ()
+  if spec.is_empty
+    return ()
+  for raw_step in spec.split ";"
+    s = raw_step.trim
+    if s.is_empty
+      continue
+    eq = s.index_of "="
+    mut cmd = s
+    mut arg = ""
+    if eq >= 0
+      cmd = s[0:eq]
+      arg = s[eq + 1:]
+    if cmd == "page"
+      if arg == "browse:my_drive" or arg == "mydrive"
+        bridge.canopy_bridge_dispatch ctl "nav:mydrive"
+      elif arg == "browse:shared" or arg == "shared"
+        bridge.canopy_bridge_dispatch ctl "nav:shared"
+      elif arg == "browse:shared_drives" or arg == "drives"
+        bridge.canopy_bridge_dispatch ctl "nav:drives"
+      elif arg == "browse:starred" or arg == "starred"
+        bridge.canopy_bridge_dispatch ctl "nav:starred"
+      else
+        bridge.canopy_bridge_dispatch ctl "nav:${arg}"
+    elif cmd == "folder"
+      mut fi: i64 = 0
+      while fi < ctl.browse_items.length
+        if ctl.browse_items[fi].name == arg
+          bridge.canopy_bridge_dispatch ctl "browse_open:${fi}"
+          break
+        fi += 1
+    elif cmd == "search"
+      ctl.search_text = arg
+      ctl.active_page = "search"
+      controller.canopy_controller_reload_browse ctl
+    elif cmd == "light"
+      ctl.cfg.settings.appearance = "light"
+    elif cmd == "dark"
+      ctl.cfg.settings.appearance = "dark"
+    elif cmd == "sheet"
+      if arg == "add"
+        bridge.canopy_bridge_dispatch ctl "sheet:add_folder"
+      elif arg == "progress"
+        bridge.canopy_bridge_dispatch ctl "action:progress"
+      elif arg == "help"
+        bridge.canopy_bridge_dispatch ctl "action:help"
+      elif arg == "share"
+        if ctl.browse_items.length > 0
+          bridge.canopy_bridge_dispatch ctl "browse_share:0"
+        else
+          ctl.share_path = "Document.gddoc"
+          ctl.share_url = "https://docs.google.com/document/d/demo/edit"
+          ctl.active_sheet = "share"
+      else
+        bridge.canopy_bridge_dispatch ctl "sheet:${arg}"
+    elif cmd == "appmenu"
+      bridge.canopy_bridge_dispatch ctl "action:menu"
+    elif cmd == "newmenu"
+      bridge.canopy_bridge_dispatch ctl "browse:new_menu"
+    elif cmd == "helptopic"
+      bridge.canopy_bridge_dispatch ctl "help_topic:${arg}"
+    elif cmd == "helppage"
+      bridge.canopy_bridge_dispatch ctl "help_tab:${arg}"
+    elif cmd == "review"
+      bridge.canopy_bridge_dispatch ctl "sheet:preview"
+    elif cmd == "close"
+      bridge.canopy_bridge_dispatch ctl "sheet:close"
+      bridge.canopy_bridge_dispatch ctl "menu:close"
+    elif cmd == "action"
+      bridge.canopy_bridge_dispatch ctl arg
 
 def main_entry args:Array[String] -> i64
   if args.length > 0
@@ -60,6 +132,10 @@ def main_entry args:Array[String] -> i64
     ctl.add_folder_path = open_add
     ctl.active_sheet = "add_folder"
 
+  test_spec = (env.get "CANOPY_TEST") ?? ""
+  if not test_spec.is_empty
+    apply_test_steps ctl test_spec
+
   if background
     print "canopy-ben: background daemon ready (${ctl.cfg.email})"
     return 0
@@ -68,6 +144,8 @@ def main_entry args:Array[String] -> i64
   mut win_h: i64 = 740
   mut scroll_y: i64 = 0
   mut hovered_act = ""
+  mut sb_drag = false
+  mut sb_grab_off: i64 = 0
 
   if ui.ui_window_open_app "Canopy" "io.github.benwbooth.Canopy" true
     init_w = ui.ui_window_width
@@ -77,6 +155,9 @@ def main_entry args:Array[String] -> i64
       win_h = init_h
     canvas = ui.ui_canvas_new win_w win_h
     while not ctl.should_quit
+      if ctl.scroll_reset
+        scroll_y = 0
+        ctl.scroll_reset = false
       ids = ui_main_window.qml_canopy_window ctl win_w win_h scroll_y
       if ids.scroll_id >= 0 and ids.scroll_id < ids.tree.nodes.length
         scroll_y = ids.tree.nodes[ids.scroll_id].value
@@ -87,8 +168,16 @@ def main_entry args:Array[String] -> i64
       if ev < 0
         ctl.should_quit = true
       elif ev == 1
-        act = ui.ui_hit_test ids.tree ui.ui_mouse_x ui.ui_mouse_y
-        bridge.canopy_bridge_dispatch ctl act
+        mx = ui.ui_mouse_x
+        my = ui.ui_mouse_y
+        if ids.scroll_id >= 0 and (ui.ui_scrollbar_hit ids.tree ids.scroll_id mx my)
+          sb_drag = true
+          ui.ui_set_scrollbar_dragging true
+          sb_grab_off = ui.ui_scrollbar_thumb_offset ids.tree ids.scroll_id my
+          scroll_y = ui.ui_scrollbar_y_for_mouse ids.tree ids.scroll_id my sb_grab_off
+        else
+          act = ui.ui_hit_test ids.tree mx my
+          bridge.canopy_bridge_dispatch ctl act
       elif ev == 2
         nw = ui.ui_window_width
         nh = ui.ui_window_height
@@ -101,9 +190,19 @@ def main_entry args:Array[String] -> i64
         if scroll_y < 0
           scroll_y = 0
       elif ev == 4
-        bridge.canopy_bridge_key ctl ui.ui_key_code ui.ui_key_char
+        mods = wayland.sget wayland.wl_state 36
+        bridge.canopy_bridge_key ctl ui.ui_key_code ui.ui_key_char mods
       elif ev == 5
-        hovered_act = ui.ui_hit_test ids.tree ui.ui_mouse_x ui.ui_mouse_y
+        mx = ui.ui_mouse_x
+        my = ui.ui_mouse_y
+        if sb_drag
+          if ui.ui_mouse_down and ids.scroll_id >= 0
+            scroll_y = ui.ui_scrollbar_y_for_mouse ids.tree ids.scroll_id my sb_grab_off
+          else
+            sb_drag = false
+            ui.ui_set_scrollbar_dragging false
+        else
+          hovered_act = ui.ui_hit_test ids.tree mx my
     return 0
 
   print "canopy-ben: ${ctl.cfg.email} (${ctl.events.length} activity events)"

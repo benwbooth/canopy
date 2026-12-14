@@ -82,26 +82,31 @@ def qml_canopy_issues inout t:UiTree ctl:CanopyController conflicts:bool scroll_
       acts = ui.ui_row t 8 0 30 0
       if not conflicts
         b1 = ui.ui_pill_button t "Retry" 72 28 false true "issue_retry:${iss.id}"
-        ui.ui_set_bg t b1 (ui.color_rgb 64 66 72)
+        ui.ui_set_bg t b1 th.btn_bg
+        ui.ui_set_fg t b1 th.fg
         ui.ui_set_radius t b1 8
         b2 = ui.ui_pill_button t "Dismiss" 80 28 false true "issue_dismiss:${iss.id}"
-        ui.ui_set_bg t b2 (ui.color_rgb 64 66 72)
+        ui.ui_set_bg t b2 th.btn_bg
+        ui.ui_set_fg t b2 th.fg
         ui.ui_set_radius t b2 8
         ui.ui_append t acts b1
         ui.ui_append t acts b2
         if not iss.local.is_empty
           b3 = ui.ui_pill_button t "Show" 68 28 false true "issue_show:${iss.id}"
-          ui.ui_set_bg t b3 (ui.color_rgb 64 66 72)
+          ui.ui_set_bg t b3 th.btn_bg
+          ui.ui_set_fg t b3 th.fg
           ui.ui_set_radius t b3 8
           ui.ui_append t acts b3
       else
         b1 = ui.ui_pill_button t "Keep Both" 96 28 true true "conflict:keep_both:${iss.id}"
         ui.ui_set_radius t b1 8
         b2 = ui.ui_pill_button t "Keep Local" 100 28 false true "conflict:keep_local:${iss.id}"
-        ui.ui_set_bg t b2 (ui.color_rgb 64 66 72)
+        ui.ui_set_bg t b2 th.btn_bg
+        ui.ui_set_fg t b2 th.fg
         ui.ui_set_radius t b2 8
         b3 = ui.ui_pill_button t "Keep Cloud" 100 28 false true "conflict:keep_cloud:${iss.id}"
-        ui.ui_set_bg t b3 (ui.color_rgb 64 66 72)
+        ui.ui_set_bg t b3 th.btn_bg
+        ui.ui_set_fg t b3 th.fg
         ui.ui_set_radius t b3 8
         ui.ui_append t acts b1
         ui.ui_append t acts b2

@@ -30,9 +30,12 @@ struct CanopyController
   add_folder_path: String
   add_folder_mode: i64
   share_path: String
+  share_url: String
   share_anyone: bool
   share_role: String
   share_email: String
+  share_people: Array[String]
+  scroll_reset: bool
   confirm_title: String
   confirm_msg: String
   confirm_ok: String
@@ -109,9 +112,12 @@ def canopy_controller_new -> CanopyController
     add_folder_path: "",
     add_folder_mode: 0,
     share_path: "",
+    share_url: "",
     share_anyone: false,
     share_role: "reader",
     share_email: "",
+    share_people: [],
+    scroll_reset: false,
     confirm_title: "",
     confirm_msg: "",
     confirm_ok: "OK",

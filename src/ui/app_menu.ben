@@ -18,8 +18,9 @@ def qml_canopy_app_menu inout t:UiTree ctl:CanopyController win_w:i64 th:CanopyT
   ui.ui_set_action t pop "menu:close"
 
   card = ui.ui_card t 6 2 0 0 12
-  ui.ui_set_bg t card (Color { r: 28, g: 30, b: 36, a: 220 })
-  ui.ui_set_border t card (Color { r: 255, g: 255, b: 255, a: 44 })
+  ui.ui_set_bg t card th.popup_bg
+  ui.ui_set_border t card th.card_border
+  ui.ui_set_action t card "noop"
 
   ui.ui_append t card (app_menu_item t "About Canopy" "action:about" th)
   d1 = ui.ui_divider t false

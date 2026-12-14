@@ -1,0 +1,170 @@
+## Pure-BenLang Wave 2 Interactive Parity Test Suite for `canopy`
+import env
+import fs
+import process
+import string
+import ui
+import controller
+import bridge
+import ui_main_window
+import core_config
+import core_db
+import core_ipc
+
+struct TestRes
+  passed: i64
+  failed: i64
+
+def chk_eq inout r:TestRes name:String got:String want:String -> ()
+  if got == want
+    r.passed += 1
+  else
+    r.failed += 1
+    print "FAIL [${name}]: got '${got}', want '${want}'"
+
+def chk_true inout r:TestRes name:String cond:bool detail:String -> ()
+  if cond
+    r.passed += 1
+  else
+    r.failed += 1
+    print "FAIL [${name}]: ${detail}"
+
+def test_ui_interactive inout r:TestRes -> ()
+  mut ctl = controller.canopy_controller_new
+  canvas = ui.ui_canvas_new 1100 740
+
+  ## 1. Verify scroll_id is valid on Activity AND BrowserView (My Drive)
+  ids_act = ui_main_window.qml_canopy_window ctl 1100 740 0
+  chk_true r "activity_scroll_id" (ids_act.scroll_id >= 0) "expected scroll_id >= 0 on activity"
+
+  ## 2. Keyboard shortcuts (Ctrl+1..5, Ctrl+F, Ctrl+P, Ctrl+,, Ctrl+Shift+,, Ctrl+\, F1, Ctrl+/, Escape)
+  bridge.canopy_bridge_key ctl 5 "" 4
+  chk_eq r "ctrl_4_mydrive" ctl.active_page "mydrive"
+  chk_true r "ctrl_4_scroll_reset" ctl.scroll_reset "scroll_reset should be true on nav"
+  ctl.scroll_reset = false
+
+  ids_drv = ui_main_window.qml_canopy_window ctl 1100 740 0
+  chk_true r "browser_scroll_id" (ids_drv.scroll_id >= 0) "expected scroll_id >= 0 on browser view"
+
+  ## Open Documents folder, then Alt+Up to return
+  if ctl.browse_items.length > 0
+    mut doc_idx: i64 = -1
+    mut i: i64 = 0
+    while i < ctl.browse_items.length
+      if ctl.browse_items[i].folder
+        doc_idx = i
+        break
+      i += 1
+    if doc_idx >= 0
+      bridge.canopy_bridge_dispatch ctl "browse_open:${doc_idx}"
+      chk_true r "browse_open_folder" (ctl.browse_stack_ids.length == 1) "stack should have 1 folder"
+      bridge.canopy_bridge_key ctl 103 "" 8
+      chk_true r "alt_up_returns" (ctl.browse_stack_ids.length == 0) "Alt+Up should pop folder stack"
+
+  ## Ctrl+5 -> folders, Ctrl+2 -> attention, Ctrl+3 -> conflicts, Ctrl+1 -> activity
+  bridge.canopy_bridge_key ctl 6 "" 4
+  chk_eq r "ctrl_5_folders" ctl.active_page "folders"
+  bridge.canopy_bridge_key ctl 3 "" 4
+  chk_eq r "ctrl_2_attention" ctl.active_page "attention"
+  bridge.canopy_bridge_key ctl 4 "" 4
+  chk_eq r "ctrl_3_conflicts" ctl.active_page "conflicts"
+  bridge.canopy_bridge_key ctl 2 "" 4
+  chk_eq r "ctrl_1_activity" ctl.active_page "activity"
+
+  ## Ctrl+P toggles pause
+  was_paused = ctl.cfg.paused
+  bridge.canopy_bridge_key ctl 25 "" 4
+  chk_true r "ctrl_p_toggles" (ctl.cfg.paused != was_paused) "Ctrl+P should toggle pause"
+  bridge.canopy_bridge_key ctl 25 "" 4
+  chk_true r "ctrl_p_restores" (ctl.cfg.paused == was_paused) "Ctrl+P should restore pause"
+
+  ## Ctrl+\ toggles sidebar
+  bridge.canopy_bridge_key ctl 43 "" 4
+  chk_true r "ctrl_backslash_hides_sidebar" (not ctl.sidebar_open) "Ctrl+\\ should hide sidebar"
+  bridge.canopy_bridge_key ctl 43 "" 4
+  chk_true r "ctrl_backslash_shows_sidebar" ctl.sidebar_open "Ctrl+\\ should show sidebar"
+
+  ## Ctrl+, opens Settings; Escape closes it even with focused_field == ""
+  ctl.focused_field = ""
+  bridge.canopy_bridge_key ctl 51 "" 4
+  chk_eq r "ctrl_comma_settings" ctl.active_sheet "settings"
+
+  ## 3. Verify clicking inside modal card does NOT dismiss it (returns "noop" or child action, never "sheet:close")
+  ids_set = ui_main_window.qml_canopy_window ctl 1100 740 0
+  ui.ui_render_tree_hovered canvas ids_set.tree ""
+  chk_true r "settings_modal_id" (ids_set.modal_id >= 0) "modal_id should be >= 0"
+  mr = ids_set.tree.nodes[ids_set.modal_id].rect
+  hit_inside = ui.ui_hit_test ids_set.tree (mr.x + 12) (mr.y + 12)
+  chk_true r "modal_card_absorbs_click" (hit_inside != "sheet:close" and not hit_inside.is_empty) "got '${hit_inside}'"
+  hit_backdrop = ui.ui_hit_test ids_set.tree 10 10
+  chk_eq r "modal_backdrop_closes" hit_backdrop "sheet:close"
+
+  ## Escape closes Settings even with no focused field
+  bridge.canopy_bridge_key ctl 1 "" 0
+  chk_eq r "escape_closes_settings" ctl.active_sheet ""
+
+  ## Ctrl+Shift+, opens Account sheet
+  bridge.canopy_bridge_key ctl 51 "" 5
+  chk_eq r "ctrl_shift_comma_account" ctl.active_sheet "account"
+  ## Enter in ignore_rule field adds a rule
+  ctl.account_tab = "ignore"
+  ctl.focused_field = "ignore_rule"
+  ctl.ignore_rule_input = "*.bak"
+  bridge.canopy_bridge_key ctl 28 "" 0
+  chk_eq r "enter_clears_ignore_input" ctl.ignore_rule_input ""
+  chk_true r "enter_added_ignore_rule" (ctl.cfg.accounts[0].ignore_rules.length > 0) "ignore rule should be added"
+  bridge.canopy_bridge_key ctl 1 "" 0
+  chk_eq r "escape_closes_account" ctl.active_sheet ""
+
+  ## F1 -> Help (tab 0), Ctrl+/ -> Help (tab 1)
+  bridge.canopy_bridge_key ctl 59 "" 0
+  chk_eq r "f1_opens_help" ctl.active_sheet "help"
+  chk_true r "f1_help_tab_0" (ctl.help_tab == 0) "F1 should open Help tab 0"
+  bridge.canopy_bridge_key ctl 53 "" 4
+  chk_true r "ctrl_slash_help_tab_1" (ctl.help_tab == 1) "Ctrl+/ should open Shortcuts tab 1"
+  bridge.canopy_bridge_key ctl 1 "" 0
+
+  ## 4. ShareSheet: real URL + add/remove person via Enter
+  bridge.canopy_bridge_dispatch ctl "nav:mydrive"
+  if ctl.browse_items.length > 0
+    bridge.canopy_bridge_dispatch ctl "browse_share:0"
+    chk_eq r "share_sheet_open" ctl.active_sheet "share"
+    chk_true r "share_url_real" (not ctl.share_url.is_empty and not (ctl.share_url.contains "id=canopy")) "got '${ctl.share_url}'"
+    ctl.focused_field = "share_email"
+    ctl.share_email = "alice@example.com"
+    bridge.canopy_bridge_key ctl 28 "" 0
+    chk_true r "share_person_added" (ctl.share_people.length == 1) "person should be added"
+    bridge.canopy_bridge_dispatch ctl "share_remove:0"
+    chk_true r "share_person_removed" (ctl.share_people.length == 0) "person should be removed"
+    bridge.canopy_bridge_key ctl 1 "" 0
+
+  ## 5. Light mode + narrow window (760x520) render without crash
+  ctl.cfg.settings.appearance = "light"
+  ids_light = ui_main_window.qml_canopy_window ctl 760 520 0
+  c_narrow = ui.ui_canvas_new 760 520
+  ui.ui_render_tree_hovered c_narrow ids_light.tree ""
+  chk_true r "light_narrow_rendered" (ids_light.tree.nodes.length > 10) "light narrow tree rendered"
+
+  ## 6. AppMenu popup card absorbs clicks
+  bridge.canopy_bridge_dispatch ctl "action:menu"
+  ids_menu = ui_main_window.qml_canopy_window ctl 1100 740 0
+  ui.ui_render_tree_hovered canvas ids_menu.tree ""
+  mut found_pop = false
+  for nd in ids_menu.tree.nodes
+    if nd.kind == "popup" and nd.children.length > 0
+      cr = ids_menu.tree.nodes[nd.children[0]].rect
+      hit_m = ui.ui_hit_test ids_menu.tree (cr.x + 6) (cr.y + 6)
+      chk_true r "appmenu_card_absorbs_click" (hit_m != "menu:close" and not hit_m.is_empty) "got '${hit_m}'"
+      found_pop = true
+      break
+  chk_true r "appmenu_popup_found" found_pop "appmenu popup should exist"
+
+def run_all -> i64
+  mut r = TestRes { passed: 0, failed: 0 }
+  test_ui_interactive r
+  print "PARITY_UNIT: ${r.passed} passed, ${r.failed} failed"
+  if r.failed > 0
+    return 1
+  0
+
+exit run_all

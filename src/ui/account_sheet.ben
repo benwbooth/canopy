@@ -7,7 +7,7 @@ def acct_tab_btn inout t:UiTree label:String key:String cur:String th:CanopyThem
   b = ui.ui_pill_button t label 122 26 (key == cur) true "account_tab:${key}"
   ui.ui_set_radius t b 13
   if key == cur
-    ui.ui_set_bg t b (ui.color_rgb 82 84 90)
+    ui.ui_set_bg t b th.seg_active_bg
     ui.ui_set_fg t b th.fg
   else
     ui.ui_set_bg t b ui.color_none
@@ -34,8 +34,9 @@ def qml_canopy_account inout t:UiTree ctl:CanopyController th:CanopyTheme -> i64
       break
 
   card = ui.ui_card t 20 14 0 0 14
-  ui.ui_set_bg t card (Color { r: 30, g: 32, b: 38, a: 235 })
-  ui.ui_set_border t card (Color { r: 255, g: 255, b: 255, a: 42 })
+  ui.ui_set_bg t card th.card_bg
+  ui.ui_set_border t card th.card_border
+  ui.ui_set_action t card "noop"
   mut card_n = t.nodes[card]
   card_n.fixed_w = 580
   card_n.fixed_h = 460
@@ -69,6 +70,7 @@ def qml_canopy_account inout t:UiTree ctl:CanopyController th:CanopyTheme -> i64
     ui.ui_set_fg t l1 th.fg
     op_b = ui.ui_pill_button t "Open" 72 28 false true "account:open_base"
     ui.ui_set_bg t op_b th.field_bg
+    ui.ui_set_fg t op_b th.fg
     ui.ui_set_radius t op_b 8
     ui.ui_append t r1 l1
     ui.ui_append t r1 op_b
@@ -95,6 +97,7 @@ def qml_canopy_account inout t:UiTree ctl:CanopyController th:CanopyTheme -> i64
     ui.ui_set_fg t l4 th.fg
     st_b = ui.ui_pill_button t "Manage on Google" 146 28 false true "account:open_storage"
     ui.ui_set_bg t st_b th.field_bg
+    ui.ui_set_fg t st_b th.fg
     ui.ui_set_radius t st_b 8
     ui.ui_append t r4 l4
     ui.ui_append t r4 st_b
@@ -129,6 +132,7 @@ def qml_canopy_account inout t:UiTree ctl:CanopyController th:CanopyTheme -> i64
     ui.ui_set_fg t cl1 th.fg
     cb1 = ui.ui_pill_button t (conflict_policy_label acc.conflicts.edit_edit) 132 28 false true "conflict_policy:edit_edit"
     ui.ui_set_bg t cb1 th.field_bg
+    ui.ui_set_fg t cb1 th.fg
     ui.ui_set_radius t cb1 8
     ui.ui_append t cr1 cl1
     ui.ui_append t cr1 cb1
@@ -139,6 +143,7 @@ def qml_canopy_account inout t:UiTree ctl:CanopyController th:CanopyTheme -> i64
     ui.ui_set_fg t cl2 th.fg
     cb2 = ui.ui_pill_button t (conflict_policy_label acc.conflicts.local_edit_cloud_delete) 132 28 false true "conflict_policy:local_edit_cloud_delete"
     ui.ui_set_bg t cb2 th.field_bg
+    ui.ui_set_fg t cb2 th.fg
     ui.ui_set_radius t cb2 8
     ui.ui_append t cr2 cl2
     ui.ui_append t cr2 cb2
@@ -149,6 +154,7 @@ def qml_canopy_account inout t:UiTree ctl:CanopyController th:CanopyTheme -> i64
     ui.ui_set_fg t cl3 th.fg
     cb3 = ui.ui_pill_button t (conflict_policy_label acc.conflicts.local_delete_cloud_edit) 132 28 false true "conflict_policy:local_delete_cloud_edit"
     ui.ui_set_bg t cb3 th.field_bg
+    ui.ui_set_fg t cb3 th.fg
     ui.ui_set_radius t cb3 8
     ui.ui_append t cr3 cl3
     ui.ui_append t cr3 cb3
@@ -167,6 +173,7 @@ def qml_canopy_account inout t:UiTree ctl:CanopyController th:CanopyTheme -> i64
     ui.ui_set_radius t add_b 8
     clr_b = ui.ui_pill_button t "Clear" 68 30 false true "ignore:clear"
     ui.ui_set_bg t clr_b th.field_bg
+    ui.ui_set_fg t clr_b th.fg
     ui.ui_set_radius t clr_b 8
     ui.ui_append t ir_row ir_tf
     ui.ui_append t ir_row add_b

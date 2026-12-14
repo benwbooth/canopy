@@ -387,17 +387,17 @@ def canopy_search_items cfg:CanopyConfig query:String -> Array[CanopyCloudItem]
   q = query.trim
   if q.is_empty or cfg.accounts.length == 0
     return out
-  acc = cfg.accounts[0]
-  mut db = open_best_read_db acc.id
-  if not (sqlite.is_open db)
-    return out
-  pat = "%${q.replace ["'", "''"]}%"
-  sql = "SELECT json FROM items WHERE trashed = 0 AND name LIKE '${pat}' ORDER BY name ASC LIMIT 120;"
-  rows = sqlite.query db sql
-  for r in rows
-    if r.length >= 1 and not r[0].is_empty
-      out.push (parse_cloud_item_row r[0] acc "my_drive" "")
-  sqlite.close db
+  pat = sqlite.sql_quote "%${q}%"
+  sql = "SELECT json FROM items WHERE trashed = 0 AND name LIKE ${pat} ORDER BY name ASC LIMIT 120;"
+  for acc in cfg.accounts
+    mut db = open_best_read_db acc.id
+    if not (sqlite.is_open db)
+      continue
+    rows = sqlite.query db sql
+    for r in rows
+      if r.length >= 1 and not r[0].is_empty
+        out.push (parse_cloud_item_row r[0] acc "my_drive" "")
+    sqlite.close db
   out
 
 def canopy_record_activity account:String root:String kind:String path:String detail:String -> ()

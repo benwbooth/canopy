@@ -8,7 +8,7 @@ def share_role_btn inout t:UiTree label:String val:String cur:String th:CanopyTh
   b = ui.ui_pill_button t label w 24 (val == cur) true "share_role:${val}"
   ui.ui_set_radius t b 12
   if val == cur
-    ui.ui_set_bg t b (ui.color_rgb 82 84 90)
+    ui.ui_set_bg t b th.seg_active_bg
     ui.ui_set_fg t b th.fg
   else
     ui.ui_set_bg t b ui.color_none
@@ -20,11 +20,12 @@ def qml_canopy_share inout t:UiTree ctl:CanopyController th:CanopyTheme -> i64
   ui.ui_set_action t bd "sheet:close"
 
   card = ui.ui_card t 20 12 0 0 14
-  ui.ui_set_bg t card (Color { r: 30, g: 32, b: 38, a: 235 })
-  ui.ui_set_border t card (Color { r: 255, g: 255, b: 255, a: 42 })
+  ui.ui_set_bg t card th.card_bg
+  ui.ui_set_border t card th.card_border
+  ui.ui_set_action t card "noop"
   mut card_n = t.nodes[card]
   card_n.fixed_w = 540
-  card_n.fixed_h = 410
+  card_n.fixed_h = 440
   t.nodes.set card card_n
 
   mut title = "Share"
@@ -43,13 +44,17 @@ def qml_canopy_share inout t:UiTree ctl:CanopyController th:CanopyTheme -> i64
   ui.ui_append t hdr xb
   ui.ui_append t card hdr
 
+  mut link_txt = ctl.share_url
+  if link_txt.is_empty
+    link_txt = "https://drive.google.com"
   lrow = ui.ui_row t 8 0 36 0
-  lf = ui.ui_textfield t "https://drive.google.com/open?id=canopy" "" false ""
+  lf = ui.ui_textfield t link_txt "" false ""
   mut lf_n = t.nodes[lf]
   lf_n.flex = 1
   t.nodes.set lf lf_n
   cp = ui.ui_pill_button t "Copy Link" 96 32 false true "share:copy"
   ui.ui_set_bg t cp th.field_bg
+  ui.ui_set_fg t cp th.fg
   ui.ui_set_radius t cp 8
   ui.ui_append t lrow lf
   ui.ui_append t lrow cp
@@ -77,6 +82,22 @@ def qml_canopy_share inout t:UiTree ctl:CanopyController th:CanopyTheme -> i64
   ui.ui_set_radius t shb 8
   ui.ui_append t rrow shb
   ui.ui_append t card rrow
+
+  if ctl.share_people.length > 0
+    mut pi: i64 = 0
+    for pe in ctl.share_people
+      pr = ui.ui_row t 8 0 28 0
+      pl = ui.ui_label t pe 0 20 1
+      ui.ui_set_font t pl 12 false
+      ui.ui_set_fg t pl th.fg
+      rmb = ui.ui_pill_button t "Remove" 72 24 false true "share_remove:${pi}"
+      ui.ui_set_bg t rmb th.field_bg
+      ui.ui_set_fg t rmb th.fg
+      ui.ui_set_radius t rmb 6
+      ui.ui_append t pr pl
+      ui.ui_append t pr rmb
+      ui.ui_append t card pr
+      pi += 1
 
   ui.ui_append t card (ui.ui_spacer t 1)
   ftr = ui.ui_row t 8 0 34 0

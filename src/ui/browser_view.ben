@@ -33,6 +33,7 @@ def qml_canopy_browser inout t:UiTree ctl:CanopyController scroll_y:i64 th:Canop
   if ctl.active_page != "search"
     up_b = ui.ui_pill_button t "‹ Up" 62 28 false (ctl.browse_stack_ids.length > 0) "browse:up"
     ui.ui_set_bg t up_b th.field_bg
+    ui.ui_set_fg t up_b th.fg
     ui.ui_set_radius t up_b 8
     ui.ui_append t hdr up_b
 
@@ -50,6 +51,7 @@ def qml_canopy_browser inout t:UiTree ctl:CanopyController scroll_y:i64 th:Canop
   if ctl.active_page == "mydrive"
     nb = ui.ui_pill_button t "+ New" 74 28 false true "browse:new_menu"
     ui.ui_set_bg t nb th.field_bg
+    ui.ui_set_fg t nb th.fg
     ui.ui_set_radius t nb 8
     ui.ui_append t hdr nb
 
@@ -92,7 +94,7 @@ def qml_canopy_browser inout t:UiTree ctl:CanopyController scroll_y:i64 th:Canop
     row = ui.ui_row t 8 6 38 0
     ui.ui_set_radius t row 6
     if (idx % 2) == 1
-      ui.ui_set_bg t row (ui.color_rgb 36 37 40)
+      ui.ui_set_bg t row th.row_alt_bg
 
     checked = it.sync == "synced" or it.sync == "pending"
     chk = ui.ui_checkbox t "" checked "browse_select:${idx}"
@@ -143,14 +145,17 @@ def qml_canopy_browser inout t:UiTree ctl:CanopyController scroll_y:i64 th:Canop
       star_lbl = "★"
     stb = ui.ui_pill_button t star_lbl 28 24 false true "browse_star:${idx}"
     ui.ui_set_bg t stb th.field_bg
+    ui.ui_set_fg t stb th.fg
     ui.ui_set_radius t stb 6
     if it.starred
       ui.ui_set_fg t stb th.amber
     wb = ui.ui_pill_button t "Open" 48 24 false true "browse_web:${idx}"
     ui.ui_set_bg t wb th.field_bg
+    ui.ui_set_fg t wb th.fg
     ui.ui_set_radius t wb 6
     sb = ui.ui_pill_button t "Share" 54 24 false true "browse_share:${idx}"
     ui.ui_set_bg t sb th.field_bg
+    ui.ui_set_fg t sb th.fg
     ui.ui_set_radius t sb 6
     ui.ui_append t row stb
     ui.ui_append t row wb

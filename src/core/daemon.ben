@@ -11,6 +11,8 @@ import core_json_util
 import core_config
 import core_db
 import core_engine
+import core_ignore
+import core_gdocs
 import core_watch
 import core_cloud
 import core_tray
@@ -79,27 +81,121 @@ def daemon_preview_json state:DaemonState acc_id:String -> String
     parts.push "${json.quote r.id}:{\"name\":${json.quote r.name},\"local\":${json.quote r.local},\"plan\":[${p_strs.join ","}]}"
   "{${parts.join ","}}"
 
+def daemon_file_state_code state:DaemonState abs_path:String -> String
+  if abs_path.is_empty
+    return "U"
+  issues = core_db.canopy_load_issues_for state.cfg
+  for iss in issues
+    if iss.local == abs_path
+      if iss.kind == "conflict"
+        return "!"
+      return "E"
+  for a in state.cfg.accounts
+    for r in a.roots
+      pfx = "${r.local}/"
+      if abs_path == r.local
+        return "S"
+      if abs_path.starts_with pfx
+        rel = abs_path[pfx.length:]
+        if core_ignore.ignore_is_ignored a.ignore_rules rel (fs_is_dir abs_path)
+          return "I"
+        if not (core_config.canopy_root_selected r rel)
+          return "U"
+        if fs_exists abs_path
+          return "S"
+        return "U"
+  "U"
+
+def daemon_cloud_items_json items:Array[CanopyCloudItem] -> String
+  mut arr: Array[String] = []
+  for it in items
+    arr.push "{\"id\":${json.quote it.id},\"parent\":${json.quote it.parent},\"name\":${json.quote it.name},\"mime\":${json.quote it.mime},\"size\":${it.size},\"starred\":${it.starred},\"folder\":${it.folder},\"sync\":${json.quote it.sync},\"rel\":${json.quote it.rel},\"web\":${json.quote it.web}}"
+  "[${arr.join ","}]"
+
 def daemon_handle_line inout state:DaemonState line:String -> String
   req_id = core_json_util.j_i64_field line "req" 1
   cmd = core_json_util.j_str_field line "cmd" ""
   if cmd == "status"
     return "{\"req\":${req_id},\"ok\":true,\"result\":${daemon_status_json state}}"
   if cmd == "file_status"
-    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"state\":\"S\",\"issues\":[]}}"
+    fpath = core_json_util.j_str_field line "path" ""
+    st = daemon_file_state_code state fpath
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"state\":${json.quote st},\"issues\":[]}}"
+  if cmd == "folder_status"
+    dpath = core_json_util.j_str_field line "path" ""
+    mut entries: Array[String] = []
+    if not dpath.is_empty and (fs_is_dir dpath)
+      names = fs.list_dir dpath
+      for nm in names
+        child = "${dpath}/${nm}"
+        st = daemon_file_state_code state child
+        if st != "U"
+          entries.push "${json.quote nm}:${json.quote st}"
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{${entries.join ","}}}"
+  if cmd == "link"
+    fpath = core_json_util.j_str_field line "path" ""
+    mut url = "https://drive.google.com"
+    if not fpath.is_empty and (core_gdocs.gdoc_is_link_name (fs.basename fpath))
+      lk = core_gdocs.gdoc_read_link fpath
+      if lk.is_some
+        url = lk.unwrap.url
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"url\":${json.quote url}}}"
+  if cmd == "star"
+    acc_id = core_json_util.j_str_field line "account" ""
+    item_id = core_json_util.j_str_field line "id" ""
+    starred = core_json_util.j_bool_field line "starred" true
+    idx = daemon_find_account_idx state acc_id
+    if idx >= 0 and not item_id.is_empty
+      core_db.canopy_db_toggle_star state.cfg.accounts[idx].id item_id starred
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"starred\":${starred}}}"
+  if cmd == "browse"
+    acc_id = core_json_util.j_str_field line "account" ""
+    sec = core_json_util.j_str_field line "section" "my_drive"
+    fid = core_json_util.j_str_field line "folder" ""
+    prel = core_json_util.j_str_field line "parent_rel" ""
+    idx = daemon_find_account_idx state acc_id
+    mut use_id = acc_id
+    if idx >= 0
+      use_id = state.cfg.accounts[idx].id
+    items = core_db.canopy_browse_items state.cfg use_id sec fid prel
+    return "{\"req\":${req_id},\"ok\":true,\"result\":${daemon_cloud_items_json items}}"
+  if cmd == "search"
+    q = core_json_util.j_str_field line "query" ""
+    items = core_db.canopy_search_items state.cfg q
+    return "{\"req\":${req_id},\"ok\":true,\"result\":${daemon_cloud_items_json items}}"
+  if cmd == "create"
+    acc_id = core_json_util.j_str_field line "account" ""
+    pid = core_json_util.j_str_field line "parent" "root"
+    nm = core_json_util.j_str_field line "name" "Untitled"
+    kind = core_json_util.j_str_field line "kind" "folder"
+    idx = daemon_find_account_idx state acc_id
+    if idx >= 0
+      core_db.canopy_db_create_item state.cfg.accounts[idx].id pid nm kind
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"ok\":true}}"
   if cmd == "pause"
     state.cfg.paused = true
     state.cfg.settings.paused = true
-    if core_paths.canopy_can_persist_live
-      core_config.canopy_save_settings state.cfg.settings
+    core_config.canopy_save_settings state.cfg.settings
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"paused\":true}}"
   if cmd == "resume"
     state.cfg.paused = false
     state.cfg.settings.paused = false
-    if core_paths.canopy_can_persist_live
-      core_config.canopy_save_settings state.cfg.settings
+    core_config.canopy_save_settings state.cfg.settings
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"paused\":false}}"
   if cmd == "sync_now"
-    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"syncing\":true}}"
+    now_s = time_unix_secs
+    mut total_ops: i64 = 0
+    mut ai: i64 = 0
+    while ai < state.cfg.accounts.length
+      mut acc = state.cfg.accounts[ai]
+      if not state.cfg.paused and not acc.paused
+        for r in acc.roots
+          plan = core_engine.engine_plan_root acc r
+          total_ops += plan.length
+        acc.last_sync = now_s
+        state.cfg.accounts.set ai acc
+      ai += 1
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"syncing\":true,\"planned\":${total_ops}}}"
   if cmd == "activity"
     lim = core_json_util.j_i64_field line "limit" 20
     return "{\"req\":${req_id},\"ok\":true,\"result\":${daemon_activity_json state lim}}"
@@ -117,10 +213,32 @@ def daemon_handle_line inout state:DaemonState line:String -> String
         p = core_json_util.j_bool_field s_raw "paused" state.cfg.settings.paused
         state.cfg.settings.paused = p
         state.cfg.paused = p
-      if not ((core_json_util.j_raw_field s_raw "appearance").is_empty)
-        state.cfg.settings.appearance = core_json_util.j_str_field s_raw "appearance" state.cfg.settings.appearance
+      if not ((core_json_util.j_raw_field s_raw "notifications").is_empty)
+        state.cfg.settings.notifications = core_json_util.j_bool_field s_raw "notifications" state.cfg.settings.notifications
+      if not ((core_json_util.j_raw_field s_raw "symlink_warnings").is_empty)
+        state.cfg.settings.symlink_warnings = core_json_util.j_bool_field s_raw "symlink_warnings" state.cfg.settings.symlink_warnings
+      if not ((core_json_util.j_raw_field s_raw "sync_offline_deletions").is_empty)
+        state.cfg.settings.sync_offline_deletions = core_json_util.j_bool_field s_raw "sync_offline_deletions" state.cfg.settings.sync_offline_deletions
+      if not ((core_json_util.j_raw_field s_raw "upload_limit").is_empty)
+        state.cfg.settings.upload_limit = core_json_util.j_i64_field s_raw "upload_limit" state.cfg.settings.upload_limit
+      if not ((core_json_util.j_raw_field s_raw "download_limit").is_empty)
+        state.cfg.settings.download_limit = core_json_util.j_i64_field s_raw "download_limit" state.cfg.settings.download_limit
+      if not ((core_json_util.j_raw_field s_raw "transfers").is_empty)
+        state.cfg.settings.transfers = core_json_util.j_i64_field s_raw "transfers" state.cfg.settings.transfers
       if not ((core_json_util.j_raw_field s_raw "poll_seconds").is_empty)
         state.cfg.settings.poll_seconds = core_json_util.j_i64_field s_raw "poll_seconds" state.cfg.settings.poll_seconds
+      if not ((core_json_util.j_raw_field s_raw "appearance").is_empty)
+        state.cfg.settings.appearance = core_json_util.j_str_field s_raw "appearance" state.cfg.settings.appearance
+      if not ((core_json_util.j_raw_field s_raw "start_at_login").is_empty)
+        state.cfg.settings.start_at_login = core_json_util.j_bool_field s_raw "start_at_login" state.cfg.settings.start_at_login
+      if not ((core_json_util.j_raw_field s_raw "client_id").is_empty)
+        state.cfg.settings.client_id = core_json_util.j_str_field s_raw "client_id" state.cfg.settings.client_id
+      if not ((core_json_util.j_raw_field s_raw "client_secret").is_empty)
+        state.cfg.settings.client_secret = core_json_util.j_str_field s_raw "client_secret" state.cfg.settings.client_secret
+      p_raw = core_json_util.j_raw_field s_raw "proxy"
+      if not p_raw.is_empty
+        state.cfg.settings.proxy.mode = core_json_util.j_str_field p_raw "mode" state.cfg.settings.proxy.mode
+        state.cfg.settings.proxy.url = core_json_util.j_str_field p_raw "url" state.cfg.settings.proxy.url
       core_config.canopy_save_settings state.cfg.settings
     return "{\"req\":${req_id},\"ok\":true,\"result\":${core_config.canopy_settings_to_json state.cfg.settings}}"
   if cmd == "rclone_remotes"
@@ -165,7 +283,57 @@ def daemon_handle_line inout state:DaemonState line:String -> String
       state.cfg.accounts.set idx acc
       core_config.canopy_save_accounts state.cfg.accounts
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"ok\":true}}"
-  if cmd == "retry" or cmd == "dismiss" or cmd == "resolve" or cmd == "set_account" or cmd == "set_mode" or cmd == "remove_root" or cmd == "confirm"
+  if cmd == "dismiss"
+    acc_id = core_json_util.j_str_field line "account" ""
+    iid = core_json_util.j_i64_field line "id" -1
+    idx = daemon_find_account_idx state acc_id
+    if idx >= 0
+      if iid >= 0
+        core_db.canopy_db_dismiss_issue state.cfg.accounts[idx].id iid
+      else
+        core_db.canopy_db_dismiss_all_issues state.cfg.accounts[idx].id
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"ok\":true}}"
+  if cmd == "resolve"
+    acc_id = core_json_util.j_str_field line "account" ""
+    iid = core_json_util.j_i64_field line "id" -1
+    choice = core_json_util.j_str_field line "choice" "keep_both"
+    idx = daemon_find_account_idx state acc_id
+    if idx >= 0 and iid >= 0
+      core_db.canopy_db_resolve_conflict state.cfg.accounts[idx].id iid choice
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"ok\":true}}"
+  if cmd == "set_mode"
+    acc_id = core_json_util.j_str_field line "account" ""
+    root_id = core_json_util.j_str_field line "root" ""
+    mode = core_json_util.j_str_field line "mode" "two_way"
+    idx = daemon_find_account_idx state acc_id
+    if idx >= 0
+      mut acc = state.cfg.accounts[idx]
+      mut ri: i64 = 0
+      while ri < acc.roots.length
+        if acc.roots[ri].id == root_id or root_id.is_empty
+          mut rt = acc.roots[ri]
+          rt.mode = mode
+          acc.roots.set ri rt
+          break
+        ri += 1
+      state.cfg.accounts.set idx acc
+      core_config.canopy_save_accounts state.cfg.accounts
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"ok\":true}}"
+  if cmd == "remove_root"
+    acc_id = core_json_util.j_str_field line "account" ""
+    root_id = core_json_util.j_str_field line "root" ""
+    idx = daemon_find_account_idx state acc_id
+    if idx >= 0 and not root_id.is_empty
+      mut acc = state.cfg.accounts[idx]
+      mut next_roots: Array[CanopyRoot] = []
+      for r in acc.roots
+        if r.id != root_id
+          next_roots.push r
+      acc.roots = next_roots
+      state.cfg.accounts.set idx acc
+      core_config.canopy_save_accounts state.cfg.accounts
+    return "{\"req\":${req_id},\"ok\":true,\"result\":{\"ok\":true}}"
+  if cmd == "retry" or cmd == "set_account" or cmd == "confirm" or cmd == "share"
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"ok\":true}}"
   if cmd == "quit"
     state.should_quit = true
