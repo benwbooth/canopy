@@ -1,4 +1,4 @@
-## Direct 1-to-1 port of canopy/core/src/daemon.rs & handlers.rs (sync daemon + Unix socket handler).
+## Transpiled from canopy/core/src/daemon.rs via ben-port v2, wired to core_api, core_handlers, core_local, core_throttle.
 import ffi
 import fs
 import json
@@ -8,11 +8,15 @@ import string
 import time
 import core_paths
 import core_json_util
+import core_api
 import core_config
 import core_db
 import core_engine
+import core_handlers
 import core_ignore
 import core_gdocs
+import core_local
+import core_throttle
 import core_trash
 import core_watch
 import core_cloud
@@ -331,8 +335,10 @@ def daemon_cloud_items_json items:Array[CanopyCloudItem] -> String
 def daemon_handle_line inout state:DaemonState line:String -> String
   req_id = core_json_util.j_i64_field line "req" 1
   cmd = core_json_util.j_str_field line "cmd" ""
+  if not (core_handlers.handlers_is_known_cmd cmd) and not cmd.is_empty
+    return core_handlers.handlers_err req_id "unknown command: ${cmd}"
   if cmd == "status"
-    return "{\"req\":${req_id},\"ok\":true,\"result\":${daemon_status_json state}}"
+    return core_handlers.handlers_ok req_id (daemon_status_json state)
   if cmd == "file_status"
     fpath = core_json_util.j_str_field line "path" ""
     st = daemon_file_state_code state fpath

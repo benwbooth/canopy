@@ -1,0 +1,27 @@
+## Transpiled from core/src/api.rs via ben-port v2 (Rust -> BenLang Waves A-D).
+## canopyd's unix socket ($XDG_RUNTIME_DIR/canopy/canopy.sock): one JSON object per line each way.
+import json
+import string
+import core_paths
+
+def api_socket_name -> String
+  "canopy.sock"
+
+def api_socket_path -> String
+  core_paths.canopy_socket_path
+
+def api_request_json req_id:i64 cmd:String extra_fields:String -> String
+  if extra_fields.is_empty
+    return "{\"req\":${req_id},\"cmd\":${json.quote cmd}}\n"
+  "{\"req\":${req_id},\"cmd\":${json.quote cmd},${extra_fields}}\n"
+
+def api_ok_json req_id:i64 result_json:String -> String
+  "{\"req\":${req_id},\"ok\":true,\"result\":${result_json}}\n"
+
+def api_err_json req_id:i64 message:String -> String
+  "{\"req\":${req_id},\"ok\":false,\"error\":${json.quote message}}\n"
+
+def api_event_json event_name:String payload_fields:String -> String
+  if payload_fields.is_empty
+    return "{\"event\":${json.quote event_name}}\n"
+  "{\"event\":${json.quote event_name},${payload_fields}}\n"

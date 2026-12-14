@@ -1,0 +1,152 @@
+## Transpiled from core/src/fake.rs via ben-port v2 (Rust -> BenLang Waves A-D).
+## In-memory Google Drive implementation for deterministic sync & mirror tests.
+import string
+
+struct FakeCloudItem
+  id: String
+  name: String
+  mime: String
+  parent: String
+  size: i64
+  version: i64
+  mtime: i64
+  trashed: bool
+  content: String
+  web_link: String
+
+struct FakeChange
+  item_id: String
+  removed: bool
+
+struct FakeCloud
+  items: Array[FakeCloudItem]
+  changes: Array[FakeChange]
+  next_id: i64
+  clock: i64
+  calls: Array[String]
+
+def fake_root_id -> String
+  "root-id"
+
+def fake_folder_mime -> String
+  "application/vnd.google-apps.folder"
+
+def fake_cloud_new -> FakeCloud
+  mut root = FakeCloudItem {
+    id: fake_root_id,
+    name: "My Drive",
+    mime: fake_folder_mime,
+    parent: "",
+    size: 0,
+    version: 1,
+    mtime: 1700000000,
+    trashed: false,
+    content: "",
+    web_link: ""
+  }
+  FakeCloud {
+    items: [root],
+    changes: [],
+    next_id: 0,
+    clock: 1700000000,
+    calls: []
+  }
+
+def fake_cloud_mkdir inout fc:FakeCloud parent:String name:String -> String
+  fc.next_id += 1
+  fc.clock += 1
+  id = "f${fc.next_id}"
+  fc.items.push (FakeCloudItem {
+    id: id,
+    name: name,
+    mime: fake_folder_mime,
+    parent: parent,
+    size: 0,
+    version: 1,
+    mtime: fc.clock,
+    trashed: false,
+    content: "",
+    web_link: ""
+  })
+  fc.changes.push (FakeChange { item_id: id, removed: false })
+  fc.calls.push "mkdir ${name}"
+  id
+
+def fake_cloud_put inout fc:FakeCloud parent:String name:String data:String -> String
+  fc.next_id += 1
+  fc.clock += 1
+  id = "f${fc.next_id}"
+  fc.items.push (FakeCloudItem {
+    id: id,
+    name: name,
+    mime: "application/octet-stream",
+    parent: parent,
+    size: data.length,
+    version: 1,
+    mtime: fc.clock,
+    trashed: false,
+    content: data,
+    web_link: ""
+  })
+  fc.changes.push (FakeChange { item_id: id, removed: false })
+  fc.calls.push "put ${name}"
+  id
+
+def fake_cloud_put_gdoc inout fc:FakeCloud parent:String name:String mime:String -> String
+  fc.next_id += 1
+  fc.clock += 1
+  id = "f${fc.next_id}"
+  fc.items.push (FakeCloudItem {
+    id: id,
+    name: name,
+    mime: mime,
+    parent: parent,
+    size: 0,
+    version: 1,
+    mtime: fc.clock,
+    trashed: false,
+    content: "exported ${name}",
+    web_link: "https://docs.google.com/document/d/${id}/edit"
+  })
+  fc.changes.push (FakeChange { item_id: id, removed: false })
+  fc.calls.push "put_gdoc ${name}"
+  id
+
+def fake_cloud_edit inout fc:FakeCloud id:String data:String -> bool
+  fc.clock += 1
+  mut i: i64 = 0
+  while i < fc.items.length
+    if fc.items[i].id == id
+      fc.items[i].content = data
+      fc.items[i].size = data.length
+      fc.items[i].version += 1
+      fc.items[i].mtime = fc.clock
+      fc.changes.push (FakeChange { item_id: id, removed: false })
+      fc.calls.push "edit ${id}"
+      return true
+    i += 1
+  false
+
+def fake_cloud_trash inout fc:FakeCloud id:String -> bool
+  fc.clock += 1
+  mut i: i64 = 0
+  while i < fc.items.length
+    if fc.items[i].id == id
+      fc.items[i].trashed = true
+      fc.items[i].mtime = fc.clock
+      fc.changes.push (FakeChange { item_id: id, removed: true })
+      fc.calls.push "trash ${id}"
+      return true
+    i += 1
+  false
+
+def fake_cloud_start_token fc:FakeCloud -> String
+  "${fc.changes.length}"
+
+def fake_cloud_find fc:FakeCloud id:String -> i64
+  mut i: i64 = 0
+  while i < fc.items.length
+    if fc.items[i].id == id
+      return i
+    i += 1
+  -1

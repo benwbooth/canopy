@@ -1,4 +1,4 @@
-## Direct 1-to-1 port of canopy/core/src/auth.rs, drive.rs, rclone.rs, cloud.rs, hearth.rs, and keyring (oo7).
+## Transpiled from canopy/core/src/cloud.rs via ben-port v2, wired to core_auth, core_drive, core_rclone, core_hearth, core_desktop.
 import encoding
 import env
 import ffi
@@ -6,9 +6,14 @@ import fs
 import json
 import process
 import string
+import core_auth
 import core_config
+import core_desktop
+import core_drive
+import core_hearth
 import core_json_util
 import core_paths
+import core_rclone
 
 struct CloudHttpResp
   status: i64
@@ -45,13 +50,13 @@ struct HearthAccount
   linked: bool
 
 def google_auth_endpoint -> String
-  "https://accounts.google.com/o/oauth2/v2/auth"
+  core_auth.auth_google_auth_endpoint
 
 def google_token_endpoint -> String
-  "https://oauth2.googleapis.com/token"
+  core_auth.auth_google_token_endpoint
 
 def google_drive_api -> String
-  "https://www.googleapis.com/drive/v3"
+  core_drive.drive_api_base
 
 def cloud_sext v:i64 -> i64
   u = v & 4294967295
@@ -377,30 +382,9 @@ def oauth_hex_val b:i64 -> i64
   else
     return -1
 
-## Pure-BenLang RFC 7636 PKCE S256 challenge using stdlib encoding.sha256_hex + encoding.base64_encode (zero shell-out).
+## Pure-BenLang RFC 7636 PKCE S256 challenge delegating to transpiled core_auth.auth_pkce_s256.
 def oauth_pkce_challenge verifier:String -> Array[String]
-  hex_digest = encoding.sha256_hex verifier
-  mut raw_bytes = ""
-  mut i: i64 = 0
-  while i + 1 < hex_digest.length
-    hi = oauth_hex_val (str_byte_at hex_digest i)
-    lo = oauth_hex_val (str_byte_at hex_digest (i + 1))
-    if hi >= 0 and lo >= 0
-      raw_bytes += str_from_byte ((hi * 16) + lo)
-    i += 2
-  b64 = encoding.base64_encode raw_bytes
-  mut url_safe = ""
-  mut j: i64 = 0
-  while j < b64.length
-    c = str_byte_at b64 j
-    if c == 43
-      url_safe += "-"
-    elif c == 47
-      url_safe += "_"
-    elif c != 61
-      url_safe += str_from_byte c
-    j += 1
-  [url_safe, "S256"]
+  [core_auth.auth_pkce_s256 verifier, "S256"]
 
 def oauth_percent_decode s:String -> String
   mut out = ""
@@ -754,7 +738,7 @@ def drive_trash_file cfg:CanopySettings bearer:String file_id:String -> bool
   resp.success
 
 def rclone_available -> bool
-  not ((process.which "rclone").is_empty)
+  core_rclone.rclone_available
 
 def rclone_list_remotes cfg:CanopyConfig -> Array[RcloneRemote]
   mut out: Array[RcloneRemote] = []
@@ -822,7 +806,9 @@ def hearth_list_accounts cfg:CanopyConfig -> Array[HearthAccount]
 def cloud_open_uri uri:String -> bool
   if uri.is_empty
     return false
-  if not (((env.get "CANOPY_NO_BROWSER") ?? "").is_empty)
+  if not (((env.get "CANOPY_NO_BROWSER") ?? "").is_empty) or not (((env.get "CANOPY_TEST") ?? "").is_empty)
+    return true
+  if core_desktop.desktop_open_uri uri
     return true
   res = proc_exec "xdg-open" [uri]
   res.is_ok

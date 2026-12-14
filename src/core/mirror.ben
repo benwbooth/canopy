@@ -1,0 +1,47 @@
+## Transpiled from core/src/mirror.rs via ben-port v2 (Rust -> BenLang Waves A-D).
+## Keeping the database's copy of the cloud's metadata current: full listing then incremental changes feed.
+import string
+import core_db
+import core_fake
+
+struct MirrorRefresh
+  changed: Array[String]
+  removed: Array[String]
+  full: bool
+  new_token: String
+
+def mirror_refresh_empty -> MirrorRefresh
+  MirrorRefresh {
+    changed: [],
+    removed: [],
+    full: false,
+    new_token: ""
+  }
+
+def mirror_refresh_is_empty r:MirrorRefresh -> bool
+  r.changed.is_empty and r.removed.is_empty and not r.full
+
+## Refreshes cloud metadata from a FakeCloud (full scan if token is empty, else incremental changes).
+def mirror_refresh_fake fc:FakeCloud token:String -> MirrorRefresh
+  mut out = mirror_refresh_empty
+  if token.is_empty
+    out.full = true
+    out.new_token = core_fake.fake_cloud_start_token fc
+    for it in fc.items
+      if not it.trashed
+        out.changed.push it.id
+    return out
+  mut start_idx: i64 = 0
+  parsed = token.to_i64
+  if parsed.is_ok
+    start_idx = parsed.value_or 0
+  mut i = start_idx
+  while i < fc.changes.length
+    ch = fc.changes[i]
+    if ch.removed
+      out.removed.push ch.item_id
+    else
+      out.changed.push ch.item_id
+    i += 1
+  out.new_token = "${fc.changes.length}"
+  out

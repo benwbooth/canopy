@@ -1,4 +1,4 @@
-## Direct 1-to-1 port of canopy/src/main.rs
+## Transpiled from canopy/src/main.rs via ben-port v2, wired to single, desktop, cli, controller, bridge, ui_main_window.
 import env
 import string
 import ui
@@ -6,6 +6,8 @@ import wayland
 import cli
 import controller
 import bridge
+import desktop
+import single
 import ui_main_window
 import ui_icons
 
@@ -140,12 +142,28 @@ def main_entry args:Array[String] -> i64
     print "canopy-ben: background daemon ready (${ctl.cfg.email})"
     return 0
 
+  if shot_path.is_empty and test_spec.is_empty
+    if not (single.single_claim_or_forward "{}")
+      return 0
+
   mut win_w: i64 = 1100
   mut win_h: i64 = 740
   mut scroll_y: i64 = 0
   mut hovered_act = ""
   mut sb_drag = false
   mut sb_grab_off: i64 = 0
+
+  if not shot_path.is_empty
+    canvas = ui.ui_canvas_new win_w win_h
+    ids = ui_main_window.qml_canopy_window ctl win_w win_h scroll_y
+    ui.ui_render_tree_hovered canvas ids.tree ""
+    ui_icons.draw_icon_overlays canvas ids.tree ids.overlays ids.modal_id
+    ok = ui.canvas_save_png canvas shot_path
+    if ok
+      print "canopy-ben: saved screenshot ${shot_path}"
+      return 0
+    print "canopy-ben: failed to save screenshot ${shot_path}"
+    return 1
 
   if ui.ui_window_open_app "Canopy" "io.github.benwbooth.Canopy" true
     init_w = ui.ui_window_width

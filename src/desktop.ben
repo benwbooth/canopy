@@ -1,0 +1,59 @@
+## Transpiled from src/desktop.rs via ben-port v2 (Rust -> BenLang Waves A-D).
+## Desktop integration: showing a file in the file manager, opening files, percent-decoding file:// URIs.
+import env
+import ffi
+import string
+import core_desktop
+
+def _hex_nibble c:i64 -> i64
+  if c >= 48 and c <= 57
+    return c - 48
+  if c >= 65 and c <= 70
+    return c - 55
+  if c >= 97 and c <= 102
+    return c - 87
+  -1
+
+def desktop_percent_decode s:String -> String
+  mut out = ""
+  mut i: i64 = 0
+  while i < s.length
+    if s[i:i + 1] == "%" and i + 2 < s.length
+      hi = _hex_nibble (str_byte_at s (i + 1))
+      lo = _hex_nibble (str_byte_at s (i + 2))
+      if hi >= 0 and lo >= 0
+        b = (hi * 16) + lo
+        if b == 32
+          out += " "
+        elif b == 47
+          out += "/"
+        elif b == 37
+          out += "%"
+        else
+          out += s[i:i + 3]
+        i += 3
+        continue
+    out += s[i:i + 1]
+    i += 1
+  out
+
+## Show file in file manager via org.freedesktop.FileManager1 (libdbus-1.so.3 FFI).
+## Skips desktop side effects when CANOPY_TEST or BENUI_SCREENSHOT is set.
+def desktop_show_in_file_manager path:String -> bool
+  if not (((env.get "CANOPY_TEST") ?? "").is_empty)
+    return false
+  if path.is_empty
+    return false
+  core_desktop.desktop_show_folder path
+
+## Opens a URL or file via org.freedesktop.portal.OpenURI (libdbus-1.so.3 FFI).
+## Never launches external browsers during tests.
+def desktop_open_file path:String -> bool
+  if not (((env.get "CANOPY_TEST") ?? "").is_empty)
+    return false
+  if path.is_empty
+    return false
+  mut uri = path
+  if not (path.starts_with "http://") and not (path.starts_with "https://") and not (path.starts_with "file://")
+    uri = "file://${path}"
+  core_desktop.desktop_open_uri uri

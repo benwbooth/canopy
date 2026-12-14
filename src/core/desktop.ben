@@ -1,0 +1,163 @@
+## Transpiled from core/src/desktop.rs via ben-port v2 (Rust -> BenLang Waves A-D).
+## Desktop over D-Bus in-process via libdbus-1.so.3 FFI (no systemctl, systemd-run, or gdbus shell-outs).
+import ffi
+import string
+
+def _dbus_open -> i64
+  unsafe
+    h = ffi.dlopen "libdbus-1.so.3"
+    if h != 0
+      return h
+    ffi.dlopen "libdbus-1.so"
+
+## org.freedesktop.systemd1.Manager.StartUnit(unit, "replace") via libdbus-1.so.3.
+def desktop_start_unit unit:String -> bool
+  if unit.is_empty
+    return false
+  mut ok = false
+  unsafe
+    h = _dbus_open
+    if h != 0
+      fn_bus = ffi.dlsym h "dbus_bus_get"
+      fn_new_call = ffi.dlsym h "dbus_message_new_method_call"
+      fn_iter_init = ffi.dlsym h "dbus_message_iter_init_append"
+      fn_iter_basic = ffi.dlsym h "dbus_message_iter_append_basic"
+      fn_call = ffi.dlsym h "dbus_connection_send_with_reply_and_block"
+      fn_msg_type = ffi.dlsym h "dbus_message_get_type"
+      fn_unref = ffi.dlsym h "dbus_message_unref"
+      fn_err_free = ffi.dlsym h "dbus_error_free"
+      if fn_bus != 0 and fn_new_call != 0 and fn_iter_init != 0 and fn_iter_basic != 0 and fn_call != 0
+        err = ffi.alloc 64
+        ffi.memset err 0 64
+        conn = ffi.call2 fn_bus 0 err
+        if fn_err_free != 0
+          _ = ffi.call1 fn_err_free err
+        if conn != 0
+          msg = ffi.call4 fn_new_call (ffi.cstr "org.freedesktop.systemd1") (ffi.cstr "/org/freedesktop/systemd1") (ffi.cstr "org.freedesktop.systemd1.Manager") (ffi.cstr "StartUnit")
+          if msg != 0
+            iter = ffi.alloc 128
+            str_ptr = ffi.alloc 8
+            _ = ffi.call2 fn_iter_init msg iter
+            ffi.write_i64 str_ptr 0 (ffi.cstr unit)
+            _ = ffi.call3 fn_iter_basic iter 115 str_ptr
+            ffi.write_i64 str_ptr 0 (ffi.cstr "replace")
+            _ = ffi.call3 fn_iter_basic iter 115 str_ptr
+            ffi.free iter
+            ffi.free str_ptr
+            ffi.memset err 0 64
+            reply = ffi.call4 fn_call conn msg 1500 err
+            if reply != 0
+              if fn_msg_type != 0
+                rtype = (ffi.call1 fn_msg_type reply) & 4294967295
+                ok = rtype == 2
+              else
+                ok = true
+              if fn_unref != 0
+                _ = ffi.call1 fn_unref reply
+            if fn_err_free != 0
+              _ = ffi.call1 fn_err_free err
+            if fn_unref != 0
+              _ = ffi.call1 fn_unref msg
+        ffi.free err
+  ok
+
+## Opens a web address via org.freedesktop.portal.OpenURI.OpenURI over libdbus-1.so.3.
+def desktop_open_uri uri:String -> bool
+  if uri.is_empty
+    return false
+  mut sent = false
+  unsafe
+    h = _dbus_open
+    if h != 0
+      fn_bus = ffi.dlsym h "dbus_bus_get"
+      fn_new_call = ffi.dlsym h "dbus_message_new_method_call"
+      fn_iter_init = ffi.dlsym h "dbus_message_iter_init_append"
+      fn_iter_basic = ffi.dlsym h "dbus_message_iter_append_basic"
+      fn_iter_open = ffi.dlsym h "dbus_message_iter_open_container"
+      fn_iter_close = ffi.dlsym h "dbus_message_iter_close_container"
+      fn_send = ffi.dlsym h "dbus_connection_send"
+      fn_flush = ffi.dlsym h "dbus_connection_flush"
+      fn_unref = ffi.dlsym h "dbus_message_unref"
+      fn_err_free = ffi.dlsym h "dbus_error_free"
+      if fn_bus != 0 and fn_new_call != 0 and fn_iter_init != 0 and fn_iter_basic != 0 and fn_iter_open != 0 and fn_iter_close != 0 and fn_send != 0
+        err = ffi.alloc 64
+        ffi.memset err 0 64
+        conn = ffi.call2 fn_bus 0 err
+        if fn_err_free != 0
+          _ = ffi.call1 fn_err_free err
+        ffi.free err
+        if conn != 0
+          msg = ffi.call4 fn_new_call (ffi.cstr "org.freedesktop.portal.Desktop") (ffi.cstr "/org/freedesktop/portal/desktop") (ffi.cstr "org.freedesktop.portal.OpenURI") (ffi.cstr "OpenURI")
+          if msg != 0
+            iter = ffi.alloc 128
+            sub = ffi.alloc 128
+            str_ptr = ffi.alloc 8
+            _ = ffi.call2 fn_iter_init msg iter
+            ffi.write_i64 str_ptr 0 (ffi.cstr "")
+            _ = ffi.call3 fn_iter_basic iter 115 str_ptr
+            ffi.write_i64 str_ptr 0 (ffi.cstr uri)
+            _ = ffi.call3 fn_iter_basic iter 115 str_ptr
+            _ = ffi.call4 fn_iter_open iter 97 (ffi.cstr "{sv}") sub
+            _ = ffi.call2 fn_iter_close iter sub
+            ffi.free iter
+            ffi.free sub
+            ffi.free str_ptr
+            _ = ffi.call3 fn_send conn msg 0
+            if fn_flush != 0
+              _ = ffi.call1 fn_flush conn
+            if fn_unref != 0
+              _ = ffi.call1 fn_unref msg
+            sent = true
+  sent
+
+## Opens a folder in the file manager via org.freedesktop.FileManager1.ShowFolders (libdbus-1.so.3).
+def desktop_show_folder path:String -> bool
+  if path.is_empty
+    return false
+  mut uri = path
+  if not (path.starts_with "file://")
+    uri = "file://${path}"
+  mut sent = false
+  unsafe
+    h = _dbus_open
+    if h != 0
+      fn_bus = ffi.dlsym h "dbus_bus_get"
+      fn_new_call = ffi.dlsym h "dbus_message_new_method_call"
+      fn_iter_init = ffi.dlsym h "dbus_message_iter_init_append"
+      fn_iter_basic = ffi.dlsym h "dbus_message_iter_append_basic"
+      fn_iter_open = ffi.dlsym h "dbus_message_iter_open_container"
+      fn_iter_close = ffi.dlsym h "dbus_message_iter_close_container"
+      fn_send = ffi.dlsym h "dbus_connection_send"
+      fn_flush = ffi.dlsym h "dbus_connection_flush"
+      fn_unref = ffi.dlsym h "dbus_message_unref"
+      fn_err_free = ffi.dlsym h "dbus_error_free"
+      if fn_bus != 0 and fn_new_call != 0 and fn_iter_init != 0 and fn_iter_basic != 0 and fn_iter_open != 0 and fn_iter_close != 0 and fn_send != 0
+        err = ffi.alloc 64
+        ffi.memset err 0 64
+        conn = ffi.call2 fn_bus 0 err
+        if fn_err_free != 0
+          _ = ffi.call1 fn_err_free err
+        ffi.free err
+        if conn != 0
+          msg = ffi.call4 fn_new_call (ffi.cstr "org.freedesktop.FileManager1") (ffi.cstr "/org/freedesktop/FileManager1") (ffi.cstr "org.freedesktop.FileManager1") (ffi.cstr "ShowFolders")
+          if msg != 0
+            iter = ffi.alloc 128
+            sub = ffi.alloc 128
+            str_ptr = ffi.alloc 8
+            _ = ffi.call2 fn_iter_init msg iter
+            _ = ffi.call4 fn_iter_open iter 97 (ffi.cstr "s") sub
+            ffi.write_i64 str_ptr 0 (ffi.cstr uri)
+            _ = ffi.call3 fn_iter_basic sub 115 str_ptr
+            _ = ffi.call2 fn_iter_close iter sub
+            ffi.write_i64 str_ptr 0 (ffi.cstr "")
+            _ = ffi.call3 fn_iter_basic iter 115 str_ptr
+            ffi.free iter
+            ffi.free sub
+            ffi.free str_ptr
+            _ = ffi.call3 fn_send conn msg 0
+            if fn_flush != 0
+              _ = ffi.call1 fn_flush conn
+            if fn_unref != 0
+              _ = ffi.call1 fn_unref msg
+            sent = true
+  sent

@@ -1,0 +1,60 @@
+## Transpiled from core/src/throttle.rs via ben-port v2 (Rust -> BenLang Waves A-D).
+## Token-bucket bandwidth limiter for uploads and downloads.
+import ffi
+import time
+
+struct ThrottleBucket
+  rate_bps: i64
+  tokens: i64
+  last_ms: i64
+  initialized: bool
+
+def bucket_new -> ThrottleBucket
+  ThrottleBucket {
+    rate_bps: 0,
+    tokens: 0,
+    last_ms: 0,
+    initialized: false
+  }
+
+def bucket_set_kib inout b:ThrottleBucket kib:i64 -> ()
+  if kib <= 0
+    b.rate_bps = 0
+  else
+    b.rate_bps = kib * 1024
+  b.initialized = false
+
+## Consumes `n` bytes from the bucket and returns wait milliseconds required (0 = unlimited/ready).
+def bucket_take_wait_ms inout b:ThrottleBucket n:i64 now_ms:i64 -> i64
+  if b.rate_bps <= 0 or n <= 0
+    return 0
+  rate = b.rate_bps
+  if not b.initialized
+    b.tokens = rate
+    b.last_ms = now_ms
+    b.initialized = true
+  mut elapsed_ms = now_ms - b.last_ms
+  if elapsed_ms < 0
+    elapsed_ms = 0
+  if elapsed_ms > 2000
+    elapsed_ms = 2000
+  refill = (elapsed_ms * rate) / 1000
+  b.tokens = b.tokens + refill
+  if b.tokens > rate
+    b.tokens = rate
+  b.last_ms = now_ms
+  b.tokens = b.tokens - n
+  if b.tokens < 0
+    deficit = 0 - b.tokens
+    return (deficit * 1000) / rate
+  0
+
+def bucket_take inout b:ThrottleBucket n:i64 -> ()
+  now_ms = time_unix_secs * 1000
+  wait_ms = bucket_take_wait_ms b n now_ms
+  if wait_ms > 0
+    unsafe
+      h = ffi.dlopen ""
+      fn_usleep = ffi.dlsym h "usleep"
+      if fn_usleep != 0
+        _ = ffi.call1 fn_usleep (wait_ms * 1000)

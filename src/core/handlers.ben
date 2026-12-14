@@ -1,0 +1,32 @@
+## Transpiled from core/src/handlers.rs via ben-port v2 (Rust -> BenLang Waves A-D).
+## IPC command validation & JSON response formatting for canopyd.
+import string
+import core_api
+import core_json_util
+
+def handlers_is_known_cmd cmd:String -> bool
+  if cmd == "status" or cmd == "file_status" or cmd == "folder_status"
+    return true
+  if cmd == "pause" or cmd == "resume" or cmd == "sync_now" or cmd == "sync"
+    return true
+  if cmd == "activity" or cmd == "issues" or cmd == "retry" or cmd == "dismiss" or cmd == "resolve"
+    return true
+  if cmd == "login_begin" or cmd == "login_wait" or cmd == "login_paste" or cmd == "login_cancel" or cmd == "account_remove"
+    return true
+  if cmd == "hearth_accounts" or cmd == "hearth_link" or cmd == "rclone_remotes" or cmd == "rclone_add"
+    return true
+  if cmd == "settings" or cmd == "set_settings" or cmd == "set_account" or cmd == "set_mode"
+    return true
+  if cmd == "browse" or cmd == "search" or cmd == "select" or cmd == "add_folder" or cmd == "remove_root"
+    return true
+  if cmd == "link" or cmd == "share_info" or cmd == "share" or cmd == "star" or cmd == "create"
+    return true
+  if cmd == "move_base" or cmd == "confirm" or cmd == "preview" or cmd == "subscribe" or cmd == "quit"
+    return true
+  false
+
+def handlers_ok req_id:i64 result_json:String -> String
+  core_api.api_ok_json req_id result_json
+
+def handlers_err req_id:i64 msg:String -> String
+  core_api.api_err_json req_id msg

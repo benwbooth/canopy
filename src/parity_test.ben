@@ -9,15 +9,28 @@ import ui
 import controller
 import bridge
 import ui_main_window
+import core_api
+import core_auth
 import core_config
 import core_daemon
 import core_db
+import core_desktop
+import core_drive
 import core_engine
+import core_fake
+import core_handlers
+import core_hearth
 import core_ipc
 import core_json_util
+import core_local
+import core_mirror
 import core_paths
+import core_rclone
+import core_throttle
 import core_cloud
 import core_watch
+import desktop
+import single
 import ui_theme
 
 struct TestRes
@@ -356,6 +369,58 @@ def test_auditor_fixes inout r:TestRes -> ()
   ## 9. Re-enable CANOPY_DEMO=1 for interactive UI tests
   env.set_env "CANOPY_DEMO" "1"
 
+def test_transpiled_main_modules inout r:TestRes sb:String -> ()
+  ## 1. core_api + core_handlers
+  req_j = core_api.api_request_json 7 "status" ""
+  chk_true r "api_request_json" (req_j.contains "\"cmd\":\"status\"") "api_request_json should format cmd"
+  chk_true r "handlers_known" (core_handlers.handlers_is_known_cmd "status") "status should be known"
+  chk_true r "handlers_unknown" (not (core_handlers.handlers_is_known_cmd "nonexistent_cmd")) "unknown cmd should be rejected"
+
+  ## 2. core_auth PKCE S256 (RFC 7636 Appendix B vector)
+  s256 = core_auth.auth_pkce_s256 "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+  chk_eq r "auth_pkce_s256_rfc7636" s256 "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+
+  ## 3. core_drive URL builders
+  list_url = core_drive.drive_files_list_url "tok123"
+  chk_true r "drive_files_list_url" (list_url.contains "pageToken=tok123") "drive list URL should include pageToken"
+
+  ## 4. core_throttle token bucket
+  mut tb = core_throttle.bucket_new
+  core_throttle.bucket_set_kib tb 10
+  w1 = core_throttle.bucket_take_wait_ms tb 5120 1000
+  chk_true r "throttle_within_burst" (w1 == 0) "5 KiB under 10 KiB/s burst should not wait"
+  w2 = core_throttle.bucket_take_wait_ms tb 10240 1000
+  chk_true r "throttle_over_burst" (w2 > 0) "exceeding bucket should compute positive wait ms"
+
+  ## 5. core_local scanner + core_ignore
+  scan_dir = "${sb}/scan_root"
+  _ = fs.mkdir_p "${scan_dir}/sub"
+  _ = fs.write_text "${scan_dir}/hello.txt" "world"
+  _ = fs.write_text "${scan_dir}/sub/a.tmp" "ignored"
+  _ = fs.write_text "${scan_dir}/sub/keep.md" "ok"
+  sc = core_local.local_scan scan_dir []
+  chk_true r "local_scan_items" (sc.items.length >= 3) "expected >= 3 scanned items, got ${sc.items.length}"
+  chk_true r "local_scan_ignored" (sc.ignored.length == 1) "expected 1 ignored .tmp file, got ${sc.ignored.length}"
+
+  ## 6. core_fake + core_mirror
+  mut fc = core_fake.fake_cloud_new
+  dir_id = core_fake.fake_cloud_mkdir fc core_fake.fake_root_id "Docs"
+  f_id = core_fake.fake_cloud_put fc dir_id "notes.txt" "hello mirror"
+  m1 = core_mirror.mirror_refresh_fake fc ""
+  chk_true r "mirror_full_refresh" (m1.full and m1.changed.length == 3) "full mirror refresh should see root + Docs + notes.txt"
+  _ = core_fake.fake_cloud_edit fc f_id "updated mirror"
+  m2 = core_mirror.mirror_refresh_fake fc m1.new_token
+  chk_true r "mirror_incremental_refresh" ((not m2.full) and m2.changed.length == 1) "incremental refresh should see 1 edit"
+  _ = core_fake.fake_cloud_trash fc f_id
+  m3 = core_mirror.mirror_refresh_fake fc m2.new_token
+  chk_true r "mirror_trash_refresh" (m3.removed.length == 1) "trash should appear in removed"
+
+  ## 7. core_hearth + desktop + single + core_rclone
+  chk_eq r "desktop_percent_decode" (desktop.desktop_percent_decode "My%20Drive%2FDocs") "My Drive/Docs"
+  chk_eq r "single_bus_name" single.single_bus_name "io.github.benwbooth.Canopy"
+  chk_eq r "hearth_bus_name" core_hearth.hearth_bus_name "io.github.benwbooth.Accounts"
+  _ = core_rclone.rclone_list_remotes
+
 def run_all -> i64
   ## Isolate config/data/runtime dirs so parity_test NEVER reads or mutates live ~/.config/canopy
   sb = "/tmp/canopy_parity_test_${time_unix_secs}"
@@ -369,6 +434,7 @@ def run_all -> i64
   env.set_env "CANOPY_NO_BROWSER" "1"
 
   mut r = TestRes { passed: 0, failed: 0 }
+  test_transpiled_main_modules r sb
   test_auditor_fixes r
   test_ui_interactive r
   _ = core_ipc.ipc_call "quit" "{}"

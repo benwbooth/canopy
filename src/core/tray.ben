@@ -1,4 +1,4 @@
-## Direct 1-to-1 port of canopy/core/src/tray.rs (StatusNotifierItem + D-Bus Notifications via libdbus-1 / zbus-equivalent).
+## Transpiled from canopy/core/src/tray.rs via ben-port v2 (StatusNotifierItem + D-Bus Notifications via libdbus-1.so.3 FFI).
 import ffi
 import string
 import core_config
@@ -86,28 +86,20 @@ def tray_notify summary:String body:String -> bool
             u32_ptr = ffi.alloc 4
             i32_ptr = ffi.alloc 4
             _ = ffi.call2 fn_iter_init msg iter
-            ## app_name (s = 115)
             ffi.write_i64 str_ptr 0 (ffi.cstr "Canopy")
             _ = ffi.call3 fn_iter_basic iter 115 str_ptr
-            ## replaces_id (u = 117)
             ffi.write_i32 u32_ptr 0 0
             _ = ffi.call3 fn_iter_basic iter 117 u32_ptr
-            ## app_icon (s = 115)
             ffi.write_i64 str_ptr 0 (ffi.cstr "canopy")
             _ = ffi.call3 fn_iter_basic iter 115 str_ptr
-            ## summary (s = 115)
             ffi.write_i64 str_ptr 0 (ffi.cstr summary)
             _ = ffi.call3 fn_iter_basic iter 115 str_ptr
-            ## body (s = 115)
             ffi.write_i64 str_ptr 0 (ffi.cstr body)
             _ = ffi.call3 fn_iter_basic iter 115 str_ptr
-            ## actions (as: a = 97, sig = "s")
             _ = ffi.call4 fn_iter_open iter 97 (ffi.cstr "s") sub
             _ = ffi.call2 fn_iter_close iter sub
-            ## hints (a{sv}: a = 97, sig = "{sv}")
             _ = ffi.call4 fn_iter_open iter 97 (ffi.cstr "{sv}") sub
             _ = ffi.call2 fn_iter_close iter sub
-            ## expire_timeout (i = 105)
             ffi.write_i32 i32_ptr 0 -1
             _ = ffi.call3 fn_iter_basic iter 105 i32_ptr
             ffi.free iter

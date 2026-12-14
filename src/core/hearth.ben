@@ -1,0 +1,105 @@
+## Transpiled from core/src/hearth.rs via ben-port v2 (Rust -> BenLang Waves A-D).
+## Hearth Internet Accounts & theme/appearance settings reader via libdbus-1.so.3 + settings JSON.
+import env
+import ffi
+import fs
+import string
+import core_paths
+import core_json_util
+
+def hearth_bus_name -> String
+  "io.github.benwbooth.Accounts"
+
+def hearth_bus_path -> String
+  "/io/github/benwbooth/Accounts"
+
+def hearth_bus_iface -> String
+  "io.github.benwbooth.Accounts1"
+
+def hearth_purpose -> String
+  "sync"
+
+## Whether Hearth Internet Accounts D-Bus service is reachable on the session bus via libdbus-1.so.3.
+def hearth_available -> bool
+  no_h = (env.get "CANOPY_NO_HEARTH") ?? ""
+  if not no_h.is_empty
+    return false
+  mut ok = false
+  unsafe
+    mut h = ffi.dlopen "libdbus-1.so.3"
+    if h == 0
+      h = ffi.dlopen "libdbus-1.so"
+    if h != 0
+      fn_bus = ffi.dlsym h "dbus_bus_get"
+      fn_new_call = ffi.dlsym h "dbus_message_new_method_call"
+      fn_call = ffi.dlsym h "dbus_connection_send_with_reply_and_block"
+      fn_msg_type = ffi.dlsym h "dbus_message_get_type"
+      fn_unref = ffi.dlsym h "dbus_message_unref"
+      fn_err_free = ffi.dlsym h "dbus_error_free"
+      if fn_bus != 0 and fn_new_call != 0 and fn_call != 0
+        err = ffi.alloc 64
+        ffi.memset err 0 64
+        conn = ffi.call2 fn_bus 0 err
+        if fn_err_free != 0
+          _ = ffi.call1 fn_err_free err
+        if conn != 0
+          msg = ffi.call4 fn_new_call (ffi.cstr hearth_bus_name) (ffi.cstr hearth_bus_path) (ffi.cstr "org.freedesktop.DBus.Peer") (ffi.cstr "Ping")
+          if msg != 0
+            ffi.memset err 0 64
+            reply = ffi.call4 fn_call conn msg 500 err
+            if reply != 0
+              if fn_msg_type != 0
+                rtype = (ffi.call1 fn_msg_type reply) & 4294967295
+                ok = rtype == 2
+              else
+                ok = true
+              if fn_unref != 0
+                _ = ffi.call1 fn_unref reply
+            if fn_err_free != 0
+              _ = ffi.call1 fn_err_free err
+            if fn_unref != 0
+              _ = ffi.call1 fn_unref msg
+        ffi.free err
+  ok
+
+## Reads Hearth settings JSON from CANOPY_HEARTH env override or ~/.config/hearth/settings.json.
+def hearth_settings_raw -> String
+  mut raw = ((env.get "CANOPY_HEARTH") ?? "").trim
+  if raw.is_empty
+    raw = ((fs.read_text core_paths.canopy_hearth_settings_path) ?? "").trim
+  raw
+
+## Returns true when Hearth settings explicitly request light mode.
+def hearth_prefers_light -> bool
+  raw = hearth_settings_raw
+  if raw.is_empty
+    return false
+  if not ((core_json_util.j_raw_field raw "dark").is_empty)
+    return not (core_json_util.j_bool_field raw "dark" true)
+  m = (core_json_util.j_str_field raw "mode" "").to_ascii_lower
+  if m == "light"
+    return true
+  if m == "dark"
+    return false
+  t = (core_json_util.j_str_field raw "theme" "").to_ascii_lower
+  if t == "light" or (t.contains "light")
+    return true
+  if t == "dark" or (t.contains "dark")
+    return false
+  a = (core_json_util.j_str_field raw "appearance" "").to_ascii_lower
+  if a == "light"
+    return true
+  cs = (core_json_util.j_str_field raw "colorScheme" "").to_ascii_lower
+  cs.contains "light"
+
+def hearth_reduce_motion -> bool
+  raw = hearth_settings_raw
+  if raw.is_empty
+    return false
+  core_json_util.j_bool_field raw "reduceMotion" false
+
+def hearth_accent_hex -> String
+  raw = hearth_settings_raw
+  if raw.is_empty
+    return ""
+  core_json_util.j_str_field raw "accent" ""

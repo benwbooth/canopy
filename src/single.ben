@@ -1,0 +1,40 @@
+## Transpiled from src/single.rs via ben-port v2 (Rust -> BenLang Waves A-D).
+## Single-instance D-Bus lock for io.github.benwbooth.Canopy via libdbus-1.so.3 FFI.
+import ffi
+import string
+
+def single_bus_name -> String
+  "io.github.benwbooth.Canopy"
+
+def single_bus_path -> String
+  "/io/github/benwbooth/Canopy"
+
+## Claims io.github.benwbooth.Canopy on the session bus with DBUS_NAME_FLAG_DO_NOT_QUEUE (4).
+## Returns true if this process owns the name (or if no session bus is available).
+## Returns false if another Canopy window already owns the name.
+def single_claim_or_forward request_json:String -> bool
+  mut is_primary = true
+  unsafe
+    mut h = ffi.dlopen "libdbus-1.so.3"
+    if h == 0
+      h = ffi.dlopen "libdbus-1.so"
+    if h != 0
+      fn_bus = ffi.dlsym h "dbus_bus_get"
+      fn_req = ffi.dlsym h "dbus_bus_request_name"
+      fn_err_free = ffi.dlsym h "dbus_error_free"
+      if fn_bus != 0 and fn_req != 0
+        err = ffi.alloc 64
+        ffi.memset err 0 64
+        conn = ffi.call2 fn_bus 0 err
+        if fn_err_free != 0
+          _ = ffi.call1 fn_err_free err
+        if conn != 0
+          ffi.memset err 0 64
+          ## DBUS_NAME_FLAG_DO_NOT_QUEUE = 4; reply: 1=PRIMARY_OWNER, 3=EXISTS, 4=ALREADY_OWNER
+          rc = (ffi.call4 fn_req conn (ffi.cstr single_bus_name) 4 err) & 4294967295
+          if fn_err_free != 0
+            _ = ffi.call1 fn_err_free err
+          if rc == 3
+            is_primary = false
+        ffi.free err
+  is_primary

@@ -1,0 +1,94 @@
+## Transpiled from core/src/local.rs via ben-port v2 (Rust -> BenLang Waves A-D).
+## Reading a root's local tree: every folder and file with size, mtime, and inode, minus ignored names.
+import ffi
+import fs
+import string
+import core_ignore
+
+struct LocalItem
+  path: String
+  is_dir: bool
+  size: i64
+  mtime: i64
+  ino: i64
+
+struct LocalScan
+  items: Array[LocalItem]
+  symlinks: Array[String]
+  ignored: Array[String]
+  unreadable: Array[String]
+
+def local_scan_empty -> LocalScan
+  LocalScan {
+    items: [],
+    symlinks: [],
+    ignored: [],
+    unreadable: []
+  }
+
+def _local_stat_entry full_path:String rel:String -> LocalItem
+  mut is_d = fs_is_dir full_path
+  mut sz: i64 = 0
+  mut mt: i64 = 0
+  mut ino: i64 = 0
+  unsafe
+    h = ffi.dlopen ""
+    fn_stat = ffi.dlsym h "stat"
+    if fn_stat != 0
+      st = ffi.alloc 256
+      ffi.memset st 0 256
+      rc = (ffi.call2 fn_stat (ffi.cstr full_path) st) & 4294967295
+      if rc == 0
+        ## Linux x86_64 struct stat: st_ino @ 8, st_size @ 48, st_mtim.tv_sec @ 88
+        ino = ffi.read_i64 st 8
+        if not is_d
+          sz = ffi.read_i64 st 48
+        mt = ffi.read_i64 st 88
+      ffi.free st
+  LocalItem { path: rel, is_dir: is_d, size: sz, mtime: mt, ino: ino }
+
+def _local_is_symlink full_path:String -> bool
+  mut sym = false
+  unsafe
+    h = ffi.dlopen ""
+    fn_lstat = ffi.dlsym h "lstat"
+    if fn_lstat != 0
+      st = ffi.alloc 256
+      ffi.memset st 0 256
+      rc = (ffi.call2 fn_lstat (ffi.cstr full_path) st) & 4294967295
+      if rc == 0
+        ## Linux x86_64 struct stat: st_mode (u32) @ 24; S_IFMT = 0o170000 (61440), S_IFLNK = 0o120000 (40960)
+        mode = (ffi.read_i32 st 24) & 61440
+        sym = mode == 40960
+      ffi.free st
+  sym
+
+def _local_walk dir:String rel:String rules:Array[String] inout out:LocalScan -> ()
+  entries = fs.list_dir dir
+  for name in entries
+    if name == "." or name == ".."
+      continue
+    mut path = name
+    if not rel.is_empty
+      path = "${rel}/${name}"
+    full = "${dir}/${name}"
+    if _local_is_symlink full
+      out.symlinks.push path
+      continue
+    is_d = fs_is_dir full
+    is_f = fs_is_file full
+    if not is_d and not is_f
+      continue
+    if core_ignore.ignore_is_ignored rules path is_d
+      out.ignored.push path
+      continue
+    out.items.push (_local_stat_entry full path)
+    if is_d
+      _local_walk full path rules out
+
+def local_scan root:String rules:Array[String] -> LocalScan
+  mut out = local_scan_empty
+  if not (fs_is_dir root)
+    return out
+  _local_walk root "" rules out
+  out

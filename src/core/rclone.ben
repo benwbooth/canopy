@@ -1,0 +1,49 @@
+## Transpiled from core/src/rclone.rs via ben-port v2 (Rust -> BenLang Waves A-D).
+## Cloud backend backed by `rclone` (matching main's rclone integration; ZERO non-rclone shell-outs).
+import env
+import fs
+import process
+import string
+
+struct RcloneRemoteInfo
+  name: String
+  kind: String
+  label: String
+
+def rclone_available -> bool
+  not ((process.which "rclone").is_empty)
+
+def rclone_config_path -> String
+  explicit = (env.get "RCLONE_CONFIG") ?? ""
+  if not explicit.is_empty
+    return explicit
+  xdg = (env.get "XDG_CONFIG_HOME") ?? ""
+  if not xdg.is_empty
+    return "${xdg}/rclone/rclone.conf"
+  home = (env.get "HOME") ?? "/tmp"
+  "${home}/.config/rclone/rclone.conf"
+
+## Parses configured remotes directly from rclone.conf (pure BenLang, no subprocess needed).
+def rclone_list_remotes -> Array[RcloneRemoteInfo]
+  mut out: Array[RcloneRemoteInfo] = []
+  raw = (fs.read_text rclone_config_path) ?? ""
+  if raw.is_empty
+    return out
+  mut cur_name = ""
+  mut cur_type = ""
+  for raw_line in raw.split "\n"
+    line = raw_line.trim
+    if line.is_empty or (line.starts_with "#") or (line.starts_with ";")
+      continue
+    if (line.starts_with "[") and (line.ends_with "]")
+      if not cur_name.is_empty
+        out.push (RcloneRemoteInfo { name: cur_name, kind: cur_type, label: "${cur_name} (${cur_type})" })
+      cur_name = line[1:(line.length - 1)]
+      cur_type = "remote"
+    elif line.starts_with "type"
+      eq = line.index_of "="
+      if eq >= 0
+        cur_type = (line[(eq + 1):]).trim
+  if not cur_name.is_empty
+    out.push (RcloneRemoteInfo { name: cur_name, kind: cur_type, label: "${cur_name} (${cur_type})" })
+  out

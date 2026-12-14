@@ -1,9 +1,10 @@
-## Direct 1-to-1 port of canopy/qml/Theme.qml
+## Transpiled from canopy/qml/Theme.qml via ben-port v2 (exact colors/fonts/spacing), wired to core_hearth.
 import env
 import fs
 import string
 import ui
 import core_paths
+import core_hearth
 import core_json_util
 
 struct CanopyTheme
@@ -86,25 +87,7 @@ def canopy_theme_light -> CanopyTheme
   }
 
 def hearth_prefers_light -> bool
-  mut raw = ((env.get "CANOPY_HEARTH") ?? "").trim
-  if raw.is_empty
-    raw = ((fs.read_text core_paths.canopy_hearth_settings_path) ?? "").trim
-  if raw.is_empty
-    return false
-  if not ((core_json_util.j_raw_field raw "dark").is_empty)
-    return not (core_json_util.j_bool_field raw "dark" true)
-  t = (core_json_util.j_str_field raw "theme" "").to_ascii_lower
-  if t == "light" or (t.contains "light")
-    return true
-  if t == "dark" or (t.contains "dark")
-    return false
-  a = (core_json_util.j_str_field raw "appearance" "").to_ascii_lower
-  if a == "light"
-    return true
-  cs = (core_json_util.j_str_field raw "colorScheme" "").to_ascii_lower
-  if cs.contains "light"
-    return true
-  false
+  core_hearth.hearth_prefers_light
 
 def canopy_theme_for appearance:String -> CanopyTheme
   if appearance == "light"

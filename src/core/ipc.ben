@@ -1,10 +1,12 @@
-## Direct 1-to-1 port of canopy/core/src/api.rs (AF_UNIX canopy.sock JSON-line IPC).
+## Transpiled from canopy/core/src/api.rs via ben-port v2 (AF_UNIX canopy.sock JSON-line IPC), wired to core_api & core_desktop.
 import ffi
 import fs
 import json
 import net
 import process
 import string
+import core_api
+import core_desktop
 import core_paths
 import core_json_util
 
@@ -167,14 +169,13 @@ def ipc_call cmd:String args_json:String -> String
     return ""
   mut payload = args_json.trim
   if payload.is_empty or payload == "{}"
-    payload = "{\"req\":1,\"cmd\":${json.quote cmd}}"
+    payload = core_api.api_request_json 1 cmd ""
   elif payload.starts_with "{"
     inner = payload[1:payload.length - 1].trim
-    if inner.is_empty
-      payload = "{\"req\":1,\"cmd\":${json.quote cmd}}"
-    else
-      payload = "{\"req\":1,\"cmd\":${json.quote cmd},${inner}}"
-  _ = net.unix_write fd "${payload}\n"
+    payload = core_api.api_request_json 1 cmd inner
+  else
+    payload = "${payload}\n"
+  _ = net.unix_write fd payload
   resp = ipc_read_line fd
   net.unix_close fd
   resp

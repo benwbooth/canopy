@@ -1,0 +1,37 @@
+## Transpiled from core/src/drive.rs via ben-port v2 (Rust -> BenLang Waves A-D).
+## Google Drive v3 REST API helpers backed by std/http_client (libcurl.so.4 FFI).
+import http_client
+import string
+
+def drive_api_base -> String
+  "https://www.googleapis.com/drive/v3"
+
+def drive_upload_base -> String
+  "https://www.googleapis.com/upload/drive/v3"
+
+def drive_folder_mime -> String
+  "application/vnd.google-apps.folder"
+
+def drive_files_list_url page_token:String -> String
+  mut u = "${drive_api_base}/files?pageSize=200&fields=nextPageToken,files(id,name,mimeType,parents,size,modifiedTime,md5Checksum,trashed,starred,webViewLink)"
+  if not page_token.is_empty
+    u += "&pageToken=${page_token}"
+  u
+
+def drive_start_page_token_url -> String
+  "${drive_api_base}/changes/startPageToken"
+
+def drive_changes_url page_token:String -> String
+  "${drive_api_base}/changes?pageToken=${page_token}&pageSize=200&includeRemoved=true&fields=nextPageToken,newStartPageToken,changes(fileId,removed,file(id,name,mimeType,parents,size,modifiedTime,md5Checksum,trashed,starred,webViewLink))"
+
+def drive_permissions_url file_id:String -> String
+  "${drive_api_base}/files/${file_id}/permissions?fields=permissions(id,type,role,emailAddress,displayName)"
+
+## Performs an authenticated Google Drive v3 API request via std/http_client (libcurl.so.4 FFI).
+def drive_api_request method:String url:String bearer:String body:String -> HttpResponse
+  mut hdrs: Array[String] = []
+  if not bearer.is_empty
+    hdrs.push "Authorization: Bearer ${bearer}"
+  if not body.is_empty
+    hdrs.push "Content-Type: application/json"
+  http_client.http_request method url body hdrs 20000

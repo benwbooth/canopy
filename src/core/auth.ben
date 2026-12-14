@@ -1,0 +1,53 @@
+## Transpiled from core/src/auth.rs via ben-port v2 (Rust -> BenLang Waves A-D).
+## Google OAuth2 PKCE S256 helpers & std/http_client (libcurl.so.4 FFI) token endpoint client.
+import encoding
+import http_client
+import string
+
+def auth_google_auth_endpoint -> String
+  "https://accounts.google.com/o/oauth2/v2/auth"
+
+def auth_google_token_endpoint -> String
+  "https://oauth2.googleapis.com/token"
+
+def auth_drive_scope -> String
+  "https://www.googleapis.com/auth/drive"
+
+def auth_hex_val b:i64 -> i64
+  if b >= 48 and b <= 57
+    return b - 48
+  if b >= 97 and b <= 102
+    return b - 87
+  if b >= 65 and b <= 70
+    return b - 55
+  -1
+
+## Pure-BenLang RFC 7636 PKCE S256 challenge = BASE64URL_NOPAD(SHA256(verifier)).
+def auth_pkce_s256 verifier:String -> String
+  hex_digest = encoding.sha256_hex verifier
+  mut raw_bytes = ""
+  mut i: i64 = 0
+  while i + 1 < hex_digest.length
+    hi = auth_hex_val (str_byte_at hex_digest i)
+    lo = auth_hex_val (str_byte_at hex_digest (i + 1))
+    if hi >= 0 and lo >= 0
+      raw_bytes += str_from_byte ((hi * 16) + lo)
+    i += 2
+  b64 = encoding.base64_encode raw_bytes
+  mut url_safe = ""
+  mut j: i64 = 0
+  while j < b64.length
+    c = str_byte_at b64 j
+    if c == 43
+      url_safe += "-"
+    elif c == 47
+      url_safe += "_"
+    elif c != 61
+      url_safe += str_from_byte c
+    j += 1
+  url_safe
+
+## Posts an application/x-www-form-urlencoded token exchange via std/http_client (libcurl.so.4 FFI).
+def auth_post_token_form form_body:String -> HttpResponse
+  hdrs: Array[String] = ["Content-Type: application/x-www-form-urlencoded"]
+  http_client.http_request "POST" auth_google_token_endpoint form_body hdrs 15000
