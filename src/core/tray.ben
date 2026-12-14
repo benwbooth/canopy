@@ -122,3 +122,41 @@ def tray_notify summary:String body:String -> bool
               _ = ffi.call1 fn_unref msg
             sent = true
   sent
+
+## Copies text to the desktop clipboard in-process via session D-Bus (org.kde.klipper) using libdbus-1.so.3 FFI.
+def tray_set_clipboard text:String -> bool
+  if text.is_empty
+    return false
+  mut copied = false
+  unsafe
+    h = ffi.dlopen "libdbus-1.so.3"
+    if h != 0
+      fn_bus = ffi.dlsym h "dbus_bus_get"
+      fn_new_call = ffi.dlsym h "dbus_message_new_method_call"
+      fn_iter_init = ffi.dlsym h "dbus_message_iter_init_append"
+      fn_iter_basic = ffi.dlsym h "dbus_message_iter_append_basic"
+      fn_send = ffi.dlsym h "dbus_connection_send"
+      fn_flush = ffi.dlsym h "dbus_connection_flush"
+      fn_unref = ffi.dlsym h "dbus_message_unref"
+      if fn_bus != 0 and fn_new_call != 0 and fn_iter_init != 0 and fn_iter_basic != 0 and fn_send != 0
+        err = ffi.alloc 64
+        ffi.memset err 0 64
+        conn = ffi.call2 fn_bus 0 err
+        ffi.free err
+        if conn != 0
+          msg = ffi.call4 fn_new_call (ffi.cstr "org.kde.klipper") (ffi.cstr "/klipper") (ffi.cstr "org.kde.klipper.klipper") (ffi.cstr "setClipboardContents")
+          if msg != 0
+            iter = ffi.alloc 128
+            str_ptr = ffi.alloc 8
+            _ = ffi.call2 fn_iter_init msg iter
+            ffi.write_i64 str_ptr 0 (ffi.cstr text)
+            _ = ffi.call3 fn_iter_basic iter 115 str_ptr
+            ffi.free iter
+            ffi.free str_ptr
+            _ = ffi.call3 fn_send conn msg 0
+            if fn_flush != 0
+              _ = ffi.call1 fn_flush conn
+            if fn_unref != 0
+              _ = ffi.call1 fn_unref msg
+            copied = true
+  copied

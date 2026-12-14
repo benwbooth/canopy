@@ -1,4 +1,6 @@
 ## Direct 1-to-1 port of canopy/core/src/auth.rs, drive.rs, rclone.rs, cloud.rs, hearth.rs, and keyring (oo7).
+import encoding
+import env
 import ffi
 import fs
 import json
@@ -7,6 +9,11 @@ import string
 import core_config
 import core_json_util
 import core_paths
+
+struct CloudHttpResp
+  status: i64
+  body: String
+  success: bool
 
 struct RcloneRemote
   name: String
@@ -77,41 +84,241 @@ def cloud_random_hex nbytes:i64 -> String
         ffi.free buf
   out
 
-def cloud_curl_proxy_args cfg:CanopySettings -> Array[String]
-  mut args: Array[String] = ["-sS", "--max-time", "20"]
-  if cfg.proxy.mode == "none"
-    args.push "--noproxy"
-    args.push "*"
-  elif cfg.proxy.mode == "manual" and not cfg.proxy.url.is_empty
-    args.push "--proxy"
-    args.push cfg.proxy.url
-  args
+def cloud_alloc_cstr s:String -> i64
+  mut ptr: i64 = 0
+  unsafe
+    ptr = ffi.alloc (s.length + 1)
+    if ptr != 0
+      mut i: i64 = 0
+      while i < s.length
+        ffi.write_u8 ptr i (str_byte_at s i)
+        i += 1
+      ffi.write_u8 ptr s.length 0
+  ptr
+
+def cloud_read_cstr ptr:i64 -> String
+  if ptr == 0
+    return ""
+  mut out = ""
+  unsafe
+    mut i: i64 = 0
+    while i < 65536
+      b = ffi.read_u8 ptr i
+      if b == 0
+        break
+      out += str_from_byte b
+      i += 1
+  out
+
+## Native in-process HTTP client via libcurl.so.4 FFI (zero external `curl` binary dependency).
+def cloud_curl_request cfg:CanopySettings method:String target_url:String bearer:String content_type:String body_ptr:i64 body_len:i64 out_file:String -> CloudHttpResp
+  mut status: i64 = 0
+  mut body = ""
+  mut success = false
+  mut dest_path = out_file
+  is_tmp = dest_path.is_empty
+  if is_tmp
+    _ = fs.mkdir_p core_paths.canopy_runtime_dir
+    dest_path = "${core_paths.canopy_runtime_dir}/curl_${cloud_random_hex 8}.tmp"
+  else
+    _ = fs.mkdir_p (fs.parent_dir dest_path)
+
+  unsafe
+    mut h_curl = ffi.dlopen "libcurl.so.4"
+    if h_curl == 0
+      h_curl = ffi.dlopen "libcurl.so"
+    h_libc = ffi.dlopen ""
+    if h_curl != 0 and h_libc != 0
+      fn_init = ffi.dlsym h_curl "curl_easy_init"
+      fn_setopt = ffi.dlsym h_curl "curl_easy_setopt"
+      fn_perform = ffi.dlsym h_curl "curl_easy_perform"
+      fn_getinfo = ffi.dlsym h_curl "curl_easy_getinfo"
+      fn_cleanup = ffi.dlsym h_curl "curl_easy_cleanup"
+      fn_slist_append = ffi.dlsym h_curl "curl_slist_append"
+      fn_slist_free = ffi.dlsym h_curl "curl_slist_free_all"
+      fn_fopen = ffi.dlsym h_libc "fopen"
+      fn_fclose = ffi.dlsym h_libc "fclose"
+      fn_fwrite = ffi.dlsym h_libc "fwrite"
+      if fn_init != 0 and fn_setopt != 0 and fn_perform != 0 and fn_cleanup != 0 and fn_fopen != 0 and fn_fclose != 0 and fn_fwrite != 0
+        fp = ffi.call2 fn_fopen (ffi.cstr dest_path) (ffi.cstr "wb")
+        if fp != 0
+          eh = ffi.call0 fn_init
+          if eh != 0
+            ## CURLOPT_URL (10002), CURLOPT_WRITEDATA (10001), CURLOPT_WRITEFUNCTION (20011)
+            _ = ffi.call3 fn_setopt eh 10002 (ffi.cstr target_url)
+            _ = ffi.call3 fn_setopt eh 10001 fp
+            _ = ffi.call3 fn_setopt eh 20011 fn_fwrite
+            ## CURLOPT_TIMEOUT (13) = 20s, CURLOPT_FOLLOWLOCATION (52) = 1
+            _ = ffi.call3 fn_setopt eh 13 20
+            _ = ffi.call3 fn_setopt eh 52 1
+            ## Proxy settings: CURLOPT_NOPROXY (10177), CURLOPT_PROXY (10004)
+            if cfg.proxy.mode == "none"
+              _ = ffi.call3 fn_setopt eh 10177 (ffi.cstr "*")
+            elif cfg.proxy.mode == "manual" and not cfg.proxy.url.is_empty
+              _ = ffi.call3 fn_setopt eh 10004 (ffi.cstr cfg.proxy.url)
+            ## Headers: CURLOPT_HTTPHEADER (10023)
+            mut slist: i64 = 0
+            if fn_slist_append != 0
+              if not bearer.is_empty
+                slist = ffi.call2 fn_slist_append slist (ffi.cstr "Authorization: Bearer ${bearer}")
+              if not content_type.is_empty
+                slist = ffi.call2 fn_slist_append slist (ffi.cstr "Content-Type: ${content_type}")
+              if slist != 0
+                _ = ffi.call3 fn_setopt eh 10023 slist
+            ## Method & Body: CURLOPT_POST (47), CURLOPT_CUSTOMREQUEST (10036), CURLOPT_POSTFIELDS (10015), CURLOPT_POSTFIELDSIZE (60)
+            if method == "POST"
+              _ = ffi.call3 fn_setopt eh 47 1
+            elif method != "GET"
+              _ = ffi.call3 fn_setopt eh 10036 (ffi.cstr method)
+            if body_ptr != 0 and body_len > 0
+              _ = ffi.call3 fn_setopt eh 10015 body_ptr
+              _ = ffi.call3 fn_setopt eh 60 body_len
+            elif method == "POST"
+              _ = ffi.call3 fn_setopt eh 10015 (ffi.cstr "")
+              _ = ffi.call3 fn_setopt eh 60 0
+            rc = cloud_sext (ffi.call1 fn_perform eh)
+            if fn_getinfo != 0
+              code_buf = ffi.alloc 8
+              if code_buf != 0
+                ffi.write_i64 code_buf 0 0
+                ## CURLINFO_RESPONSE_CODE = 2097154
+                _ = ffi.call3 fn_getinfo eh 2097154 code_buf
+                status = ffi.read_i64 code_buf 0
+                ffi.free code_buf
+            if slist != 0 and fn_slist_free != 0
+              _ = ffi.call1 fn_slist_free slist
+            _ = ffi.call1 fn_cleanup eh
+            success = rc == 0 and status >= 200 and status < 300
+          _ = ffi.call1 fn_fclose fp
+  if is_tmp
+    body = (fs.read_text dest_path) ?? ""
+    _ = fs.remove_file dest_path
+  CloudHttpResp { status, body, success }
+
+def cloud_http_text cfg:CanopySettings method:String target_url:String bearer:String content_type:String body_str:String -> CloudHttpResp
+  if body_str.is_empty
+    return cloud_curl_request cfg method target_url bearer content_type 0 0 ""
+  buf = cloud_alloc_cstr body_str
+  resp = cloud_curl_request cfg method target_url bearer content_type buf body_str.length ""
+  unsafe
+    if buf != 0
+      ffi.free buf
+  resp
 
 def cloud_http_get cfg:CanopySettings target_url:String bearer_token:String -> String
-  mut args = cloud_curl_proxy_args cfg
-  if not bearer_token.is_empty
-    args.push "-H"
-    args.push "Authorization: Bearer ${bearer_token}"
-  args.push target_url
-  (proc_exec "curl" args).ok ?? ""
+  resp = cloud_curl_request cfg "GET" target_url bearer_token "" 0 0 ""
+  resp.body
 
+## Native Secret Service keyring via libsecret-1.so.0 + libglib-2.0.so.0 FFI (zero `secret-tool` / `/bin/sh`).
 def keyring_get account:String -> String
+  if account.is_empty
+    return ""
   mut out = ""
-  if not ((process.which "secret-tool").is_empty)
-    res = proc_exec "secret-tool" ["lookup", "service", "canopy", "account", account]
-    if res.is_ok
-      out = (res.ok ?? "").trim
+  unsafe
+    h_sec = ffi.dlopen "libsecret-1.so.0"
+    h_glib = ffi.dlopen "libglib-2.0.so.0"
+    if h_sec != 0 and h_glib != 0
+      fn_ht_new = ffi.dlsym h_glib "g_hash_table_new"
+      fn_ht_ins = ffi.dlsym h_glib "g_hash_table_insert"
+      fn_ht_des = ffi.dlsym h_glib "g_hash_table_destroy"
+      fn_str_hash = ffi.dlsym h_glib "g_str_hash"
+      fn_str_eq = ffi.dlsym h_glib "g_str_equal"
+      fn_err_free = ffi.dlsym h_glib "g_error_free"
+      fn_schema_newv = ffi.dlsym h_sec "secret_schema_newv"
+      fn_schema_unref = ffi.dlsym h_sec "secret_schema_unref"
+      fn_lookupv = ffi.dlsym h_sec "secret_password_lookupv_sync"
+      fn_pw_free = ffi.dlsym h_sec "secret_password_free"
+      if fn_ht_new != 0 and fn_ht_ins != 0 and fn_ht_des != 0 and fn_str_hash != 0 and fn_str_eq != 0 and fn_schema_newv != 0 and fn_lookupv != 0
+        k_svc = cloud_alloc_cstr "service"
+        v_svc = cloud_alloc_cstr "canopy"
+        k_acc = cloud_alloc_cstr "account"
+        v_acc = cloud_alloc_cstr account
+        s_name = cloud_alloc_cstr "org.canopy.OAuthToken"
+        schema_ht = ffi.call2 fn_ht_new fn_str_hash fn_str_eq
+        _ = ffi.call3 fn_ht_ins schema_ht k_svc 0
+        _ = ffi.call3 fn_ht_ins schema_ht k_acc 0
+        ## SECRET_SCHEMA_DONT_MATCH_NAME = 2
+        schema = ffi.call3 fn_schema_newv s_name 2 schema_ht
+        attr_ht = ffi.call2 fn_ht_new fn_str_hash fn_str_eq
+        _ = ffi.call3 fn_ht_ins attr_ht k_svc v_svc
+        _ = ffi.call3 fn_ht_ins attr_ht k_acc v_acc
+        err_slot = ffi.alloc 8
+        ffi.write_i64 err_slot 0 0
+        pw_ptr = ffi.call4 fn_lookupv schema attr_ht 0 err_slot
+        if pw_ptr != 0
+          out = (cloud_read_cstr pw_ptr).trim
+          if fn_pw_free != 0
+            _ = ffi.call1 fn_pw_free pw_ptr
+        err_p = ffi.read_i64 err_slot 0
+        if err_p != 0 and fn_err_free != 0
+          _ = ffi.call1 fn_err_free err_p
+        ffi.free err_slot
+        _ = ffi.call1 fn_ht_des attr_ht
+        if schema != 0 and fn_schema_unref != 0
+          _ = ffi.call1 fn_schema_unref schema
+        _ = ffi.call1 fn_ht_des schema_ht
+        ffi.free k_svc
+        ffi.free v_svc
+        ffi.free k_acc
+        ffi.free v_acc
+        ffi.free s_name
   out
 
 def keyring_store account:String token_json:String -> bool
-  if (process.which "secret-tool").is_empty
+  if account.is_empty or token_json.is_empty
     return false
-  p = "${core_paths.canopy_runtime_dir}/kr_${account}.tmp"
-  _ = fs.mkdir_p core_paths.canopy_runtime_dir
-  _ = fs.write_text p token_json
-  r = proc_exec "/bin/sh" ["-c", "secret-tool store --label='Canopy' service canopy account \"$1\" < \"$2\"", "sh", account, p]
-  _ = fs.remove_file p
-  r.is_ok
+  mut ok = false
+  unsafe
+    h_sec = ffi.dlopen "libsecret-1.so.0"
+    h_glib = ffi.dlopen "libglib-2.0.so.0"
+    if h_sec != 0 and h_glib != 0
+      fn_ht_new = ffi.dlsym h_glib "g_hash_table_new"
+      fn_ht_ins = ffi.dlsym h_glib "g_hash_table_insert"
+      fn_ht_des = ffi.dlsym h_glib "g_hash_table_destroy"
+      fn_str_hash = ffi.dlsym h_glib "g_str_hash"
+      fn_str_eq = ffi.dlsym h_glib "g_str_equal"
+      fn_err_free = ffi.dlsym h_glib "g_error_free"
+      fn_schema_newv = ffi.dlsym h_sec "secret_schema_newv"
+      fn_schema_unref = ffi.dlsym h_sec "secret_schema_unref"
+      fn_storev = ffi.dlsym h_sec "secret_password_storev_sync"
+      if fn_ht_new != 0 and fn_ht_ins != 0 and fn_ht_des != 0 and fn_str_hash != 0 and fn_str_eq != 0 and fn_schema_newv != 0 and fn_storev != 0
+        k_svc = cloud_alloc_cstr "service"
+        v_svc = cloud_alloc_cstr "canopy"
+        k_acc = cloud_alloc_cstr "account"
+        v_acc = cloud_alloc_cstr account
+        s_name = cloud_alloc_cstr "org.canopy.OAuthToken"
+        c_coll = cloud_alloc_cstr "default"
+        c_lbl = cloud_alloc_cstr "Canopy"
+        c_tok = cloud_alloc_cstr token_json
+        schema_ht = ffi.call2 fn_ht_new fn_str_hash fn_str_eq
+        _ = ffi.call3 fn_ht_ins schema_ht k_svc 0
+        _ = ffi.call3 fn_ht_ins schema_ht k_acc 0
+        schema = ffi.call3 fn_schema_newv s_name 2 schema_ht
+        attr_ht = ffi.call2 fn_ht_new fn_str_hash fn_str_eq
+        _ = ffi.call3 fn_ht_ins attr_ht k_svc v_svc
+        _ = ffi.call3 fn_ht_ins attr_ht k_acc v_acc
+        err_slot = ffi.alloc 8
+        ffi.write_i64 err_slot 0 0
+        res = cloud_sext (ffi.call7 fn_storev schema attr_ht c_coll c_lbl c_tok 0 err_slot)
+        if res != 0
+          ok = true
+        err_p = ffi.read_i64 err_slot 0
+        if err_p != 0 and fn_err_free != 0
+          _ = ffi.call1 fn_err_free err_p
+        ffi.free err_slot
+        _ = ffi.call1 fn_ht_des attr_ht
+        if schema != 0 and fn_schema_unref != 0
+          _ = ffi.call1 fn_schema_unref schema
+        _ = ffi.call1 fn_ht_des schema_ht
+        ffi.free k_svc
+        ffi.free v_svc
+        ffi.free k_acc
+        ffi.free v_acc
+        ffi.free s_name
+        ffi.free c_coll
+        ffi.free c_lbl
+        ffi.free c_tok
+  ok
 
 def oauth_loopback_listen -> Array[i64]
   ## Binds AF_INET 127.0.0.1:0 and returns [listen_fd, port]
@@ -160,16 +367,6 @@ def oauth_loopback_listen -> Array[i64]
         ffi.free addr
   [fd, port]
 
-def oauth_pkce_challenge verifier:String -> Array[String]
-  ## Returns [challenge, method] using S256 via openssl if available, else plain
-  if not ((process.which "openssl").is_empty)
-    res = proc_exec "/bin/sh" ["-c", "printf '%s' \"$1\" | openssl dgst -sha256 -binary | base64 | tr '+/' '-_' | tr -d '=\\n'", "sh", verifier]
-    if res.is_ok
-      ch = (res.ok ?? "").trim
-      if not ch.is_empty
-        return [ch, "S256"]
-  [verifier, "plain"]
-
 def oauth_hex_val b:i64 -> i64
   if b >= 48 and b <= 57
     return b - 48
@@ -179,6 +376,31 @@ def oauth_hex_val b:i64 -> i64
     return b - 87
   else
     return -1
+
+## Pure-BenLang RFC 7636 PKCE S256 challenge using stdlib encoding.sha256_hex + encoding.base64_encode (zero shell-out).
+def oauth_pkce_challenge verifier:String -> Array[String]
+  hex_digest = encoding.sha256_hex verifier
+  mut raw_bytes = ""
+  mut i: i64 = 0
+  while i + 1 < hex_digest.length
+    hi = oauth_hex_val (str_byte_at hex_digest i)
+    lo = oauth_hex_val (str_byte_at hex_digest (i + 1))
+    if hi >= 0 and lo >= 0
+      raw_bytes += str_from_byte ((hi * 16) + lo)
+    i += 2
+  b64 = encoding.base64_encode raw_bytes
+  mut url_safe = ""
+  mut j: i64 = 0
+  while j < b64.length
+    c = str_byte_at b64 j
+    if c == 43
+      url_safe += "-"
+    elif c == 47
+      url_safe += "_"
+    elif c != 61
+      url_safe += str_from_byte c
+    j += 1
+  [url_safe, "S256"]
 
 def oauth_percent_decode s:String -> String
   mut out = ""
@@ -341,24 +563,11 @@ def oauth_exchange_code cfg:CanopySettings login:OAuthLogin code:String -> OAuth
   if code.is_empty
     return OAuthTokenResult { success: false, email: "", name: "", access_token: "", refresh_token: "", error: "Missing authorization code" }
   cid = oauth_effective_client_id cfg
-  mut args = cloud_curl_proxy_args cfg
-  args.push "-X"
-  args.push "POST"
-  args.push "-d"
-  args.push "grant_type=authorization_code"
-  args.push "--data-urlencode"
-  args.push "code=${code}"
-  args.push "--data-urlencode"
-  args.push "client_id=${cid}"
+  mut form = "grant_type=authorization_code&code=${oauth_percent_encode code}&client_id=${oauth_percent_encode cid}&redirect_uri=${oauth_percent_encode login.redirect_uri}&code_verifier=${oauth_percent_encode login.verifier}"
   if not cfg.client_secret.is_empty
-    args.push "--data-urlencode"
-    args.push "client_secret=${cfg.client_secret}"
-  args.push "--data-urlencode"
-  args.push "redirect_uri=${login.redirect_uri}"
-  args.push "--data-urlencode"
-  args.push "code_verifier=${login.verifier}"
-  args.push google_token_endpoint
-  raw = (proc_exec "curl" args).ok ?? ""
+    form = "${form}&client_secret=${oauth_percent_encode cfg.client_secret}"
+  resp = cloud_http_text cfg "POST" google_token_endpoint "" "application/x-www-form-urlencoded" form
+  raw = resp.body
   at = core_json_util.j_str_field raw "access_token" ""
   rt = core_json_util.j_str_field raw "refresh_token" ""
   if at.is_empty
@@ -379,54 +588,97 @@ def oauth_refresh_access_token cfg:CanopySettings account:String -> String
   if rt.is_empty
     return core_json_util.j_str_field tok_json "access_token" ""
   cid = oauth_effective_client_id cfg
-  mut args = cloud_curl_proxy_args cfg
-  args.push "-X"
-  args.push "POST"
-  args.push "-d"
-  args.push "grant_type=refresh_token"
-  args.push "--data-urlencode"
-  args.push "refresh_token=${rt}"
-  args.push "--data-urlencode"
-  args.push "client_id=${cid}"
+  mut form = "grant_type=refresh_token&refresh_token=${oauth_percent_encode rt}&client_id=${oauth_percent_encode cid}"
   if not cfg.client_secret.is_empty
-    args.push "--data-urlencode"
-    args.push "client_secret=${cfg.client_secret}"
-  args.push google_token_endpoint
-  raw = (proc_exec "curl" args).ok ?? ""
+    form = "${form}&client_secret=${oauth_percent_encode cfg.client_secret}"
+  resp = cloud_http_text cfg "POST" google_token_endpoint "" "application/x-www-form-urlencoded" form
+  raw = resp.body
   at = core_json_util.j_str_field raw "access_token" ""
   if not at.is_empty
     return at
   core_json_util.j_str_field tok_json "access_token" ""
 
+## Reads raw binary file bytes into a newly allocated buffer; returns [ptr, size]. Caller must ffi.free ptr.
+def cloud_read_file_buf path:String -> Array[i64]
+  mut ptr: i64 = 0
+  mut total: i64 = 0
+  unsafe
+    h = ffi.dlopen ""
+    fn_open = ffi.dlsym h "open"
+    fn_lseek = ffi.dlsym h "lseek"
+    fn_read = ffi.dlsym h "read"
+    fn_close = ffi.dlsym h "close"
+    if fn_open != 0 and fn_lseek != 0 and fn_read != 0 and fn_close != 0
+      fd = cloud_sext (ffi.call3 fn_open (ffi.cstr path) 0 0)
+      if fd >= 0
+        ## SEEK_END = 2, SEEK_SET = 0
+        sz = ffi.call3 fn_lseek fd 0 2
+        _ = ffi.call3 fn_lseek fd 0 0
+        if sz >= 0 and sz < 268435456
+          ptr = ffi.alloc (sz + 1)
+          if ptr != 0
+            mut got: i64 = 0
+            while got < sz
+              n = cloud_sext (ffi.call3 fn_read fd (ptr + got) (sz - got))
+              if n <= 0
+                break
+              got += n
+            ffi.write_u8 ptr got 0
+            total = got
+        _ = ffi.call1 fn_close fd
+  [ptr, total]
+
 def drive_upload_file cfg:CanopySettings bearer:String local_path:String name:String -> String
   if bearer.is_empty or not (fs_exists local_path)
     return ""
-  mut args = cloud_curl_proxy_args cfg
-  args.push "-X"
-  args.push "POST"
-  args.push "-H"
-  args.push "Authorization: Bearer ${bearer}"
-  args.push "-F"
-  args.push "metadata={\"name\":${json.quote name}};type=application/json;charset=UTF-8"
-  args.push "-F"
-  args.push "file=@${local_path}"
-  args.push "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id"
-  raw = (proc_exec "curl" args).ok ?? ""
-  core_json_util.j_str_field raw "id" ""
+  fbuf = cloud_read_file_buf local_path
+  fptr = fbuf[0]
+  flen = fbuf[1]
+  if fptr == 0
+    return ""
+  boundary = "canopy_mp_${cloud_random_hex 12}"
+  head = "--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{\"name\":${json.quote name}}\r\n--${boundary}\r\nContent-Type: application/octet-stream\r\n\r\n"
+  tail = "\r\n--${boundary}--\r\n"
+  total_len = head.length + flen + tail.length
+  mut mp_ptr: i64 = 0
+  unsafe
+    mp_ptr = ffi.alloc (total_len + 1)
+    if mp_ptr != 0
+      mut i: i64 = 0
+      while i < head.length
+        ffi.write_u8 mp_ptr i (str_byte_at head i)
+        i += 1
+      mut j: i64 = 0
+      while j < flen
+        ffi.write_u8 mp_ptr (head.length + j) (ffi.read_u8 fptr j)
+        j += 1
+      mut k: i64 = 0
+      while k < tail.length
+        ffi.write_u8 mp_ptr (head.length + flen + k) (str_byte_at tail k)
+        k += 1
+      ffi.write_u8 mp_ptr total_len 0
+    ffi.free fptr
+  if mp_ptr == 0
+    return ""
+  url = "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id"
+  resp = cloud_curl_request cfg "POST" url bearer "multipart/related; boundary=${boundary}" mp_ptr total_len ""
+  unsafe
+    ffi.free mp_ptr
+  core_json_util.j_str_field resp.body "id" ""
 
 def drive_update_file cfg:CanopySettings bearer:String file_id:String local_path:String -> bool
   if bearer.is_empty or file_id.is_empty or not (fs_exists local_path)
     return false
-  mut args = cloud_curl_proxy_args cfg
-  args.push "-X"
-  args.push "PATCH"
-  args.push "-H"
-  args.push "Authorization: Bearer ${bearer}"
-  args.push "--data-binary"
-  args.push "@${local_path}"
-  args.push "https://www.googleapis.com/upload/drive/v3/files/${file_id}?uploadType=media&supportsAllDrives=true&fields=id"
-  raw = (proc_exec "curl" args).ok ?? ""
-  not (core_json_util.j_str_field raw "id" "").is_empty
+  fbuf = cloud_read_file_buf local_path
+  fptr = fbuf[0]
+  flen = fbuf[1]
+  if fptr == 0
+    return false
+  url = "https://www.googleapis.com/upload/drive/v3/files/${file_id}?uploadType=media&supportsAllDrives=true&fields=id"
+  resp = cloud_curl_request cfg "PATCH" url bearer "application/octet-stream" fptr flen ""
+  unsafe
+    ffi.free fptr
+  resp.success and not (core_json_util.j_str_field resp.body "id" "").is_empty
 
 def drive_list_files cfg:CanopySettings bearer:String page_token:String -> String
   if bearer.is_empty
@@ -466,81 +718,40 @@ def drive_share_add cfg:CanopySettings bearer:String file_id:String perm_type:St
   mut body = "{\"type\":${json.quote perm_type},\"role\":${json.quote role}}"
   if perm_type == "user" and not email.is_empty
     body = "{\"type\":\"user\",\"role\":${json.quote role},\"emailAddress\":${json.quote email}}"
-  mut args = cloud_curl_proxy_args cfg
-  args.push "-X"
-  args.push "POST"
-  args.push "-H"
-  args.push "Authorization: Bearer ${bearer}"
-  args.push "-H"
-  args.push "Content-Type: application/json"
-  args.push "-d"
-  args.push body
-  args.push url
-  (proc_exec "curl" args).ok ?? ""
+  resp = cloud_http_text cfg "POST" url bearer "application/json" body
+  resp.body
 
 def drive_permission_update cfg:CanopySettings bearer:String file_id:String perm_id:String role:String -> bool
   if bearer.is_empty or file_id.is_empty or perm_id.is_empty or role.is_empty
     return false
-  mut args = cloud_curl_proxy_args cfg
-  args.push "-f"
-  args.push "-X"
-  args.push "PATCH"
-  args.push "-H"
-  args.push "Authorization: Bearer ${bearer}"
-  args.push "-H"
-  args.push "Content-Type: application/json"
-  args.push "-d"
-  args.push "{\"role\":${json.quote role}}"
-  args.push "${google_drive_api}/files/${file_id}/permissions/${perm_id}?supportsAllDrives=true"
-  res = proc_exec "curl" args
-  if not res.is_ok
+  url = "${google_drive_api}/files/${file_id}/permissions/${perm_id}?supportsAllDrives=true"
+  resp = cloud_http_text cfg "PATCH" url bearer "application/json" "{\"role\":${json.quote role}}"
+  if not resp.success
     return false
-  body = res.ok ?? ""
-  if not ((core_json_util.j_raw_field body "error").is_empty)
+  if not ((core_json_util.j_raw_field resp.body "error").is_empty)
     return false
   true
 
 def drive_permission_remove cfg:CanopySettings bearer:String file_id:String perm_id:String -> bool
   if bearer.is_empty or file_id.is_empty or perm_id.is_empty
     return false
-  mut args = cloud_curl_proxy_args cfg
-  args.push "-f"
-  args.push "-X"
-  args.push "DELETE"
-  args.push "-H"
-  args.push "Authorization: Bearer ${bearer}"
-  args.push "${google_drive_api}/files/${file_id}/permissions/${perm_id}?supportsAllDrives=true"
-  res = proc_exec "curl" args
-  res.is_ok
+  url = "${google_drive_api}/files/${file_id}/permissions/${perm_id}?supportsAllDrives=true"
+  resp = cloud_curl_request cfg "DELETE" url bearer "" 0 0 ""
+  resp.success
 
 def drive_download_file cfg:CanopySettings bearer:String file_id:String dest_path:String -> bool
   if bearer.is_empty or file_id.is_empty
     return false
-  _ = fs.mkdir_p (fs.parent_dir dest_path)
-  mut args = cloud_curl_proxy_args cfg
-  args.push "-H"
-  args.push "Authorization: Bearer ${bearer}"
-  args.push "-o"
-  args.push dest_path
-  args.push "${google_drive_api}/files/${file_id}?alt=media"
-  res = proc_exec "curl" args
-  res.is_ok
+  url = "${google_drive_api}/files/${file_id}?alt=media"
+  resp = cloud_curl_request cfg "GET" url bearer "" 0 0 dest_path
+  resp.success
 
 def drive_trash_file cfg:CanopySettings bearer:String file_id:String -> bool
   if bearer.is_empty or file_id.is_empty
     return false
-  mut args = cloud_curl_proxy_args cfg
-  args.push "-X"
-  args.push "PATCH"
-  args.push "-H"
-  args.push "Authorization: Bearer ${bearer}"
-  args.push "-H"
-  args.push "Content-Type: application/json"
-  args.push "-d"
-  args.push "{\"trashed\":true}"
-  args.push "${google_drive_api}/files/${file_id}"
-  res = proc_exec "curl" args
-  res.is_ok
+  url = "${google_drive_api}/files/${file_id}"
+  resp = cloud_http_text cfg "PATCH" url bearer "application/json" "{\"trashed\":true}"
+  resp.success
 
 def rclone_available -> bool
   not ((process.which "rclone").is_empty)
@@ -611,5 +822,7 @@ def hearth_list_accounts cfg:CanopyConfig -> Array[HearthAccount]
 def cloud_open_uri uri:String -> bool
   if uri.is_empty
     return false
+  if not (((env.get "CANOPY_NO_BROWSER") ?? "").is_empty)
+    return true
   res = proc_exec "xdg-open" [uri]
   res.is_ok

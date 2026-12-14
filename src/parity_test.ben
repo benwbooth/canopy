@@ -217,6 +217,11 @@ def test_auditor_fixes inout r:TestRes -> ()
   chk_true r "oauth_random_verifier" (not l1.verifier.is_empty and l1.verifier != l2.verifier) "verifier must be random"
   chk_true r "oauth_ephemeral_port" (l1.port > 0 and l1.listen_fd >= 0) "expected ephemeral port > 0, got ${l1.port}"
   chk_true r "oauth_url_has_challenge" (l1.url.contains "code_challenge=") "URL must include code_challenge"
+  chk_true r "oauth_url_uses_s256" (l1.url.contains "code_challenge_method=S256") "PKCE must use S256"
+  ## RFC 7636 Appendix B exact PKCE S256 test vector (pure BenLang, zero openssl shell-out)
+  pkce_vec = core_cloud.oauth_pkce_challenge "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+  chk_eq r "pkce_rfc7636_challenge" pkce_vec[0] "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+  chk_eq r "pkce_rfc7636_method" pkce_vec[1] "S256"
   chk_eq r "oauth_effective_client_id_default" (core_cloud.oauth_effective_client_id cfg_empty.settings) "canopy-desktop-client"
   chk_true r "oauth_hex_val_digits" ((core_cloud.oauth_hex_val 48) == 0 and (core_cloud.oauth_hex_val 57) == 9) "0..9 hex values"
   chk_true r "oauth_hex_val_upper" ((core_cloud.oauth_hex_val 65) == 10 and (core_cloud.oauth_hex_val 70) == 15) "A..F hex values"
@@ -361,6 +366,7 @@ def run_all -> i64
   env.set_env "CANOPY_DATA_DIR" "${sb}/data"
   env.set_env "CANOPY_RUNTIME_DIR" "${sb}/runtime"
   env.set_env "XDG_CONFIG_HOME" "${sb}/xdg_cfg"
+  env.set_env "CANOPY_NO_BROWSER" "1"
 
   mut r = TestRes { passed: 0, failed: 0 }
   test_auditor_fixes r

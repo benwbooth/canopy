@@ -11,6 +11,7 @@ import core_cloud
 import core_ipc
 import core_json_util
 import core_paths
+import core_tray
 
 def bridge_apply_share_perms inout ctl:CanopyController perms_json:String -> ()
   ctl.share_people = []
@@ -987,10 +988,7 @@ def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
     mut url = ctl.share_url
     if url.is_empty
       url = "https://drive.google.com"
-    if not ((process.which "wl-copy").is_empty)
-      _ = proc_exec "/bin/sh" ["-c", "printf '%s' \"$1\" | wl-copy", "sh", url]
-    elif not ((process.which "xclip").is_empty)
-      _ = proc_exec "/bin/sh" ["-c", "printf '%s' \"$1\" | xclip -selection clipboard", "sh", url]
+    _ = core_tray.tray_set_clipboard url
     ctl.toast_msg = "Link copied."
     return ()
 
