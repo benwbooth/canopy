@@ -3,6 +3,8 @@ import core_config
 import core_db
 import core_engine
 import core_cloud
+import core_ipc
+import core_json_util
 
 struct CanopyController
   cfg: CanopyConfig
@@ -88,6 +90,67 @@ def canopy_controller_reload_preview inout ctl:CanopyController -> ()
           lines.push "  ${p.summary}"
   ctl.preview_lines = lines
 
+def canopy_controller_apply_status_json inout ctl:CanopyController resp_st:String -> bool
+  if resp_st.is_empty or not (core_json_util.j_bool_field resp_st "ok" false)
+    return false
+  res = core_json_util.j_raw_field resp_st "result"
+  if res.is_empty
+    return false
+  ctl.cfg.connected = true
+  st_str = core_json_util.j_str_field res "state" ""
+  if not st_str.is_empty
+    ctl.cfg.overall_state = st_str
+  ctl.cfg.paused = core_json_util.j_bool_field res "paused" ctl.cfg.paused
+  accts_raw = core_json_util.j_raw_field res "accounts"
+  if not accts_raw.is_empty
+    mut accts: Array[CanopyAccount] = []
+    mut total_roots: i64 = 0
+    for elem in core_json_util.j_array_elems accts_raw
+      mut acc = core_config.parse_account_obj elem
+      if not acc.id.is_empty or not acc.email.is_empty
+        st_obj = core_json_util.j_raw_field elem "state"
+        if not st_obj.is_empty
+          acc.phase = core_json_util.j_str_field st_obj "phase" acc.phase
+          acc.state_message = core_json_util.j_str_field st_obj "message" ""
+          acc.last_sync = core_db.parse_ts_i64 (core_json_util.j_raw_field st_obj "last_sync") 0
+        total_roots += acc.roots.length
+        accts.push acc
+    ctl.cfg.accounts = accts
+    ctl.cfg.synced_folders = total_roots
+    if accts.length > 0
+      ctl.cfg.email = accts[0].email
+      if ctl.active_account.is_empty
+        ctl.active_account = accts[0].id
+    else
+      ctl.cfg.email = ""
+  true
+
+def canopy_controller_refresh_ipc inout ctl:CanopyController start_daemon:bool=false -> bool
+  mut resp_st = ""
+  if start_daemon
+    resp_st = core_ipc.ipc_call "status" "{}"
+  else
+    resp_st = core_ipc.ipc_call_existing "status" "{}"
+  if not (canopy_controller_apply_status_json ctl resp_st)
+    return false
+  resp_set = core_ipc.ipc_call_existing "settings" "{}"
+  if not resp_set.is_empty and (core_json_util.j_bool_field resp_set "ok" false)
+    s_raw = core_json_util.j_raw_field resp_set "result"
+    if not s_raw.is_empty
+      ctl.cfg.settings = core_config.canopy_settings_from_json s_raw
+      ctl.cfg.poll_seconds = ctl.cfg.settings.poll_seconds
+  resp_act = core_ipc.ipc_call_existing "activity" "{\"limit\":100}"
+  if not resp_act.is_empty and (core_json_util.j_bool_field resp_act "ok" false)
+    arr_act = core_json_util.j_raw_field resp_act "result"
+    if not arr_act.is_empty
+      ctl.events = core_db.canopy_events_from_json ctl.cfg arr_act
+  resp_iss = core_ipc.ipc_call_existing "issues" "{}"
+  if not resp_iss.is_empty and (core_json_util.j_bool_field resp_iss "ok" false)
+    arr_iss = core_json_util.j_raw_field resp_iss "result"
+    if not arr_iss.is_empty
+      ctl.issues = core_db.canopy_issues_from_json ctl.cfg arr_iss
+  true
+
 def canopy_controller_new -> CanopyController
   cfg = core_config.canopy_load_config
   evs = core_db.canopy_load_events_for cfg 100
@@ -95,7 +158,7 @@ def canopy_controller_new -> CanopyController
   mut acc_id = cfg.email
   if cfg.accounts.length > 0
     acc_id = cfg.accounts[0].id
-  CanopyController {
+  mut ctl = CanopyController {
     cfg,
     events: evs,
     issues: iss,
@@ -146,3 +209,5 @@ def canopy_controller_new -> CanopyController
     signin_error: "",
     ignore_rule_input: ""
   }
+  _ = canopy_controller_refresh_ipc ctl false
+  ctl

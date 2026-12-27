@@ -1,0 +1,48 @@
+{
+  "name": "canopy",
+  "qt": {
+    "cmd": ["/run/current-system/sw/bin/canopy"],
+    "env": {"QT_QUICK_BACKEND": "software"}
+  },
+  "ben": {
+    "cmd": ["~/.local/bin/canopy"],
+    "env": {}
+  },
+  "env": {
+    "XDG_CONFIG_HOME": "{fresh}/cfg",
+    "XDG_DATA_HOME": "{fresh}/data",
+    "XDG_STATE_HOME": "{fresh}/state",
+    "XDG_RUNTIME_DIR": "{fresh}/run"
+  },
+  "fresh": {"mkdir": ["cfg", "data", "state", "run"]},
+  "start_ms": 2000,
+  "settle_ms": 500,
+  "timeout_s": 90,
+  "seeds": [
+    ["key Escape"],
+    ["key Escape", "key Ctrl+2"],
+    ["key Escape", "key Ctrl+3"],
+    ["key Escape", "key Ctrl+,"],
+    ["key Escape", "key F1"],
+    ["key Escape", "key Ctrl+/"],
+    ["key Escape", "key Ctrl+Alt+s"]
+  ],
+  "skip_labels": [
+    "Sign In with Google",
+    "Sign In with Google…",
+    "Sign In with Google...",
+    "Sign In Again…",
+    "Sign In Again...",
+    "Add a Cloud Drive",
+    "Open Google Cloud Console",
+    "Open",
+    "Browse…",
+    "Browse...",
+    "Open Synced Folder",
+    "Remove Account",
+    "Close Window",
+    "Quit Canopy"
+  ],
+  "max_pixel_pct": 10.0,
+  "out": ".uioracle"
+}

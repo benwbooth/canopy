@@ -267,10 +267,18 @@ def daemon_status_json state:DaemonState -> String
     mut ph = "idle"
     if state.cfg.paused or a.paused
       ph = "paused"
+    elif not a.phase.is_empty
+      ph = a.phase
+    mut kind_v = a.kind
+    if kind_v.is_empty
+      if not a.rclone.is_empty
+        kind_v = "rclone"
+      else
+        kind_v = "google"
     mut r_parts: Array[String] = []
     for r in a.roots
       r_parts.push (core_config.canopy_root_to_json r)
-    acc_parts.push "{\"id\":${json.quote a.id},\"email\":${json.quote a.email},\"name\":${json.quote a.name},\"base\":${json.quote a.base},\"paused\":${a.paused},\"export\":${json.quote a.export_opt},\"roots\":[${r_parts.join ","}],\"state\":{\"phase\":${json.quote ph},\"last_sync\":${a.last_sync}}}"
+    acc_parts.push "{\"id\":${json.quote a.id},\"email\":${json.quote a.email},\"name\":${json.quote a.name},\"kind\":${json.quote kind_v},\"base\":${json.quote a.base},\"paused\":${a.paused},\"export\":${json.quote a.export_opt},\"roots\":[${r_parts.join ","}],\"state\":{\"phase\":${json.quote ph},\"message\":${json.quote a.state_message},\"last_sync\":${a.last_sync}}}"
   "{\"state\":${json.quote overall},\"paused\":${state.cfg.paused},\"version\":\"0.1.0\",\"accounts\":[${acc_parts.join ","}]}"
 
 def daemon_activity_json state:DaemonState limit:i64 -> String

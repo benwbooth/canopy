@@ -98,3 +98,11 @@ def ignore_is_ignored rules:Array[String] rel:String is_dir:bool -> bool
       if match_single_rule t rel is_dir
         ignored = true
   ignored
+
+test "ignore rules and builtins"
+  assert (ignore_is_ignored [] "foo.tmp" false)
+  assert (ignore_is_ignored [] ".~lock.doc#" false)
+  assert (ignore_is_ignored ["*.log", "!keep.log"] "app.log" false)
+  assert (not (ignore_is_ignored ["*.log", "!keep.log"] "keep.log" false))
+  assert (ignore_is_ignored ["build/"] "build/out.o" false)
+  assert (not (ignore_is_ignored ["build/"] "build" false))

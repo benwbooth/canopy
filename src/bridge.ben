@@ -1,1104 +1,303 @@
-## Direct 1-to-1 port of canopy/src/bridge.rs
-import fs
+## Retained BenUI QObject bridge for `Canopy` (replaces cxx-qt `src/bridge.rs` + `src/controller.rs`).
+import env
+import ffi
 import json
-import process
+import math
+import net
 import string
-import ui
-import controller
-import core_config
-import core_db
-import core_cloud
+import ui_canvas
+import ui_core
+import ui_items
+import ui_js
+import ui_scene
+import wayland
+import core_api
 import core_ipc
-import core_json_util
-import core_paths
-import core_tray
+import desktop
 
-def bridge_apply_share_perms inout ctl:CanopyController perms_json:String -> ()
-  ctl.share_people = []
-  ctl.share_perm_ids = []
-  ctl.share_anyone = false
-  if perms_json.is_empty
+static mut G_OBJS: Array[i64] = []
+static mut G_LAST_STATUS: Array[String] = []
+static mut G_LAST_CONN: Array[bool] = []
+static mut G_STARTED: Array[bool] = []
+static mut G_OBJ_TO_IDX: Dict[i64, i64] = Dict.new ()
+static mut G_REPLY_CHS: Array[Option[Channel[String]]] = []
+static mut G_EVENT_CHS: Array[Option[Channel[String]]] = []
+static mut G_STATUS_CHS: Array[Option[Channel[String]]] = []
+static mut G_REGISTERED: bool = false
+
+def _is_shot_or_test -> bool
+  if not (((env.get "CANOPY_SCREENSHOT") ?? "").is_empty)
+    return true
+  if not (((env.get "BENUI_SCREENSHOT") ?? "").is_empty)
+    return true
+  if not (((env.get "CANOPY_TEST") ?? "").is_empty)
+    return true
+  not (((env.get "UIPROBE_SCRIPT") ?? "").is_empty)
+
+def _ensure_obj obj:i64 -> i64
+  if G_OBJ_TO_IDX.contains obj
+    return G_OBJ_TO_IDX[obj]
+  idx = G_OBJS.length
+  G_OBJS.push obj
+  G_LAST_STATUS.push "{}"
+  G_LAST_CONN.push false
+  G_STARTED.push false
+  mut no_r: Option[Channel[String]] = None
+  mut no_e: Option[Channel[String]] = None
+  mut no_s: Option[Channel[String]] = None
+  G_REPLY_CHS.push no_r
+  G_EVENT_CHS.push no_e
+  G_STATUS_CHS.push no_s
+  G_OBJ_TO_IDX[obj] = idx
+  idx
+
+def _apply_status idx:i64 status_json:String conn:bool -> ()
+  obj = G_OBJS[idx]
+  if not (ui_core.alive obj)
     return ()
-  for pe in core_json_util.j_array_elems perms_json
-    ptype = core_json_util.j_str_field pe "type" ""
-    pid = core_json_util.j_str_field pe "id" ""
-    prole = core_json_util.j_str_field pe "role" "reader"
-    if ptype == "anyone"
-      ctl.share_anyone = true
-    else
-      em = core_json_util.j_str_field pe "emailAddress" (core_json_util.j_str_field pe "displayName" pid)
-      if not em.is_empty
-        ctl.share_people.push "${em} (${prole})"
-        ctl.share_perm_ids.push pid
+  if not status_json.is_empty and status_json != G_LAST_STATUS[idx]
+    G_LAST_STATUS[idx] = status_json
+    ui_core.write_raw obj "statusJson" (ui_js.str status_json)
+  if conn != G_LAST_CONN[idx]
+    G_LAST_CONN[idx] = conn
+    ui_core.write_raw obj "connected" (ui_js.bool conn)
 
-def bridge_find_acc_idx ctl:CanopyController -> i64
-  mut i: i64 = 0
-  while i < ctl.cfg.accounts.length
-    if ctl.cfg.accounts[i].id == ctl.active_account
-      return i
-    i += 1
-  if ctl.cfg.accounts.length > 0
-    return 0
-  return -1
+def _fetch_status_once -> (bool, String)
+  resp = core_ipc.ipc_call "status" "{}"
+  if resp.trim.is_empty
+    return (false, "")
+  doc = json.parse resp
+  if doc.is_object and (doc.get "ok").is_truthy
+    res = doc.get "result"
+    if res.is_object
+      return (true, res.stringify)
+  (false, "")
 
-def bridge_sync_settings ctl:CanopyController -> ()
-  resp = core_ipc.ipc_call "set_settings" "{\"settings\":${core_config.canopy_settings_to_json ctl.cfg.settings}}"
-  if resp.is_empty or not (core_json_util.j_bool_field resp "ok" false)
-    core_config.canopy_save_settings ctl.cfg.settings
+def _refresh_sync idx:i64 -> ()
+  st = _fetch_status_once ()
+  if st.0
+    _apply_status idx st.1 true
+  else
+    _apply_status idx "" false
 
-def bridge_sync_account ctl:CanopyController acc:CanopyAccount -> ()
-  mut ig_parts: Array[String] = []
-  for ig in acc.ignore_rules
-    ig_parts.push (json.quote ig)
-  conf_json = "{\"edit_edit\":${json.quote acc.conflicts.edit_edit},\"local_edit_cloud_delete\":${json.quote acc.conflicts.local_edit_cloud_delete},\"local_delete_cloud_edit\":${json.quote acc.conflicts.local_delete_cloud_edit}}"
-  payload = "{\"account\":${json.quote acc.id},\"paused\":${acc.paused},\"export\":${json.quote acc.export_opt},\"sync_shared_with_me\":${acc.sync_shared_with_me},\"sync_shared_drives\":${acc.sync_shared_drives},\"ignore_rules\":[${ig_parts.join ","}],\"conflicts\":${conf_json}}"
-  resp = core_ipc.ipc_call "set_account" payload
-  if resp.is_empty or not (core_json_util.j_bool_field resp "ok" false)
-    core_config.canopy_save_accounts ctl.cfg.accounts
-
-def canopy_bridge_key inout ctl:CanopyController kc:i64 ch:String mods:i64=0 -> ()
-  shift = (mods % 2) == 1
-  ctrl = ((mods / 4) % 2) == 1
-  alt = ((mods / 8) % 2) == 1
-
-  ## Escape always dismisses open popups/sheets/focus
-  if kc == 1
-    if ctl.active_sheet == "signin" and ctl.signin_waiting
-      _ = core_ipc.ipc_call "login_cancel" "{\"id\":${json.quote ctl.signin_login_id}}"
-      ctl.signin_waiting = false
-      ctl.signin_login_id = ""
-      ctl.signin_url = ""
-    ctl.focused_field = ""
-    ctl.menu_open = false
-    ctl.new_menu_open = false
-    ctl.progress_open = false
-    ctl.active_sheet = ""
+def _sleep_ms ms:i64 -> ()
+  if ms <= 0
     return ()
+  unsafe
+    h = ffi.dlopen ""
+    fn_us = ffi.dlsym h "usleep"
+    if fn_us != 0
+      _ = ffi.call1 fn_us (ms * 1000)
 
-  ## Global keyboard shortcuts (matching Help.qml)
-  if ctrl
-    if kc == 2
-      canopy_bridge_dispatch ctl "nav:activity"
-      return ()
-    elif kc == 3
-      canopy_bridge_dispatch ctl "nav:attention"
-      return ()
-    elif kc == 4
-      canopy_bridge_dispatch ctl "nav:conflicts"
-      return ()
-    elif kc == 5
-      canopy_bridge_dispatch ctl "nav:mydrive"
-      return ()
-    elif kc == 6
-      canopy_bridge_dispatch ctl "nav:folders"
-      return ()
-    elif kc == 33
-      canopy_bridge_dispatch ctl "action:search"
-      return ()
-    elif kc == 25
-      canopy_bridge_dispatch ctl "action:toggle_pause"
-      return ()
-    elif kc == 19
-      canopy_bridge_dispatch ctl "action:sync_now"
-      return ()
-    elif kc == 20
-      canopy_bridge_dispatch ctl "action:progress"
-      return ()
-    elif kc == 24
-      canopy_bridge_dispatch ctl "account:open_base"
-      return ()
-    elif kc == 49 and shift
-      canopy_bridge_dispatch ctl "action:sync_folder"
-      return ()
-    elif kc == 51 and shift
-      canopy_bridge_dispatch ctl "sheet:account"
-      return ()
-    elif kc == 51
-      canopy_bridge_dispatch ctl "sheet:settings"
-      return ()
-    elif kc == 43 or (alt and kc == 31)
-      canopy_bridge_dispatch ctl "sidebar:toggle"
-      return ()
-    elif kc == 53
-      canopy_bridge_dispatch ctl "action:shortcuts"
-      return ()
-    elif kc == 17
-      canopy_bridge_dispatch ctl "window:close"
-      return ()
-    elif kc == 16
-      canopy_bridge_dispatch ctl "action:quit"
-      return ()
-  elif kc == 59
-    ## F1 -> Help
-    canopy_bridge_dispatch ctl "action:help"
-    return ()
-  elif kc == 63
-    ## F5 -> Sync now
-    canopy_bridge_dispatch ctl "action:sync_now"
-    return ()
-  elif alt and kc == 103
-    ## Alt+Up -> Up one folder in browser
-    canopy_bridge_dispatch ctl "browse:up"
-    return ()
+def _start_bg_subscriber ev_ch:Channel[String] st_ch:Channel[String] -> ()
+  _ = spawn fn () -> ()
+    while true
+      fd = core_ipc.ipc_connect
+      if fd < 0
+        _ = core_ipc.ipc_start_daemon
+        fd2 = core_ipc.ipc_connect
+        if fd2 < 0
+          st_ch.send "0|"
+          _sleep_ms 2000
+          continue
+        net.unix_close fd2
+        continue
+      ## Connected: push fresh status immediately
+      st0 = _fetch_status_once ()
+      if st0.0
+        st_ch.send "1|${st0.1}"
+      ## Subscribe to live daemon events on this socket
+      req = core_api.api_request_json 1 "subscribe" ""
+      _ = net.unix_write fd req
+      while true
+        line = core_ipc.ipc_read_line fd
+        if line.is_empty
+          break
+        doc = json.parse line
+        if doc.is_object and (doc.has "event")
+          ev_ch.send line
+          ev_kind = (doc.get "event").str_or ""
+          if ev_kind != "transfer"
+            st1 = _fetch_status_once ()
+            if st1.0
+              st_ch.send "1|${st1.1}"
+      net.unix_close fd
+      st_ch.send "0|"
+      _sleep_ms 2000
 
-  if ctl.focused_field.is_empty
-    if kc == 14 and ctl.active_sheet.is_empty and (ctl.active_page == "mydrive" or ctl.active_page == "shared" or ctl.active_page == "drives" or ctl.active_page == "starred")
-      canopy_bridge_dispatch ctl "browse:up"
-    return ()
+def init_canopy obj:i64 -> ()
+  _ = _ensure_obj obj
+  ui_core.write_raw obj "statusJson" (ui_js.str "{}")
+  ui_core.write_raw obj "connected" (ui_js.bool false)
 
-  if kc == 28
-    ## Enter
-    if ctl.focused_field == "search" and not ctl.search_text.trim.is_empty
-      ctl.active_page = "search"
-      ctl.scroll_reset = true
-      controller.canopy_controller_reload_browse ctl
-    elif ctl.focused_field == "ignore_rule"
-      canopy_bridge_dispatch ctl "ignore:add"
-    elif ctl.focused_field == "add_folder"
-      canopy_bridge_dispatch ctl "add_folder:confirm"
-    elif ctl.focused_field == "share_email"
-      canopy_bridge_dispatch ctl "share:add_person"
-    elif ctl.focused_field == "signin_paste"
-      canopy_bridge_dispatch ctl "signin:paste"
-    return ()
+def c_start r:ui_js.HostReq -> ui_js.Val
+  idx = _ensure_obj r.h
+  if G_STARTED[idx]
+    return ui_js.Val.Undef
+  G_STARTED[idx] = true
+  ## Synchronously fetch initial status so frame 0 is already populated (matches Qt's loaded gate)
+  _refresh_sync idx
+  if not (_is_shot_or_test ())
+    rep_ch: Channel[String] = channel ()
+    ev_ch: Channel[String] = channel ()
+    st_ch: Channel[String] = channel ()
+    G_REPLY_CHS[idx] = Some rep_ch
+    G_EVENT_CHS[idx] = Some ev_ch
+    G_STATUS_CHS[idx] = Some st_ch
+    _start_bg_subscriber ev_ch st_ch
+  ui_js.Val.Undef
 
-  if ctl.focused_field == "search"
-    ctl.search_text = ui.ui_key_edit ctl.search_text kc ch
-    if ctl.search_text.trim.is_empty
-      if ctl.active_page == "search"
-        ctl.active_page = "activity"
-        ctl.scroll_reset = true
-    else
-      ctl.active_page = "search"
-      ctl.scroll_reset = true
-      controller.canopy_controller_reload_browse ctl
-  elif ctl.focused_field == "add_folder"
-    ctl.add_folder_path = ui.ui_key_edit ctl.add_folder_path kc ch
-  elif ctl.focused_field == "share_email"
-    ctl.share_email = ui.ui_key_edit ctl.share_email kc ch
-  elif ctl.focused_field == "client_id"
-    ctl.cfg.settings.client_id = ui.ui_key_edit ctl.cfg.settings.client_id kc ch
-    bridge_sync_settings ctl
-  elif ctl.focused_field == "client_secret"
-    ctl.cfg.settings.client_secret = ui.ui_key_edit ctl.cfg.settings.client_secret kc ch
-    bridge_sync_settings ctl
-  elif ctl.focused_field == "proxy_url"
-    ctl.cfg.settings.proxy.url = ui.ui_key_edit ctl.cfg.settings.proxy.url kc ch
-    bridge_sync_settings ctl
-  elif ctl.focused_field == "ignore_rule"
-    ctl.ignore_rule_input = ui.ui_key_edit ctl.ignore_rule_input kc ch
-  elif ctl.focused_field == "signin_paste"
-    ctl.signin_paste_input = ui.ui_key_edit ctl.signin_paste_input kc ch
+def _is_slow_cmd cmd:String -> bool
+  cmd == "browse" or cmd == "search" or cmd == "preview" or cmd == "login_wait" or cmd == "share_info" or cmd == "share" or cmd == "create" or cmd == "rclone_remotes" or cmd == "hearth_accounts"
 
-def canopy_bridge_dispatch inout ctl:CanopyController act:String -> ()
-  if act.is_empty or act == "noop"
-    return ()
+def c_call r:ui_js.HostReq -> ui_js.Val
+  idx = _ensure_obj r.h
+  key = ui_js.to_str (ui_js.arg r.args 0)
+  cmd = ui_js.to_str (ui_js.arg r.args 1)
+  args_json = ui_js.to_str (ui_js.arg r.args 2)
 
-  ## Dismiss floating menus on backdrop click or unrelated action
-  if act == "menu:close"
-    ctl.menu_open = false
-    ctl.new_menu_open = false
-    ctl.progress_open = false
-    return ()
+  if (not (_is_shot_or_test ())) and (_is_slow_cmd cmd)
+    if let Some(rep_ch) = G_REPLY_CHS[idx]
+      _ = spawn fn () -> ()
+        resp = core_ipc.ipc_call cmd args_json
+        payload = if resp.trim.is_empty then "{\"ok\":false,\"error\":\"canopy isn't answering\"}" else resp
+        rep_ch.send "${key}\n${payload}"
+      return ui_js.Val.Undef
 
-  if act == "window:close"
-    ctl.should_quit = true
-    return ()
-  if act == "window:minimize"
-    ui.ui_window_minimize
-    return ()
-  if act == "window:maximize"
-    ui.ui_window_toggle_maximize
-    return ()
-  if act == "window:drag"
-    ui.ui_window_start_move
-    return ()
+  resp = core_ipc.ipc_call cmd args_json
+  payload = if resp.trim.is_empty then "{\"ok\":false,\"error\":\"canopy isn't answering\"}" else resp
+  ui_core.emit r.h "asyncReply" [(ui_js.str key), (ui_js.str payload)]
+  ui_js.Val.Undef
 
-  if act == "sidebar:toggle"
-    ctl.sidebar_open = not ctl.sidebar_open
-    return ()
+def c_refresh r:ui_js.HostReq -> ui_js.Val
+  idx = _ensure_obj r.h
+  _refresh_sync idx
+  ui_js.Val.Undef
 
-  if act == "action:toggle_pause"
-    ctl.cfg.paused = not ctl.cfg.paused
-    ctl.cfg.settings.paused = ctl.cfg.paused
-    mut cmd = "resume"
-    if ctl.cfg.paused
-      cmd = "pause"
-    resp = core_ipc.ipc_call cmd "{}"
-    if resp.is_empty
-      core_config.canopy_save_settings ctl.cfg.settings
-    if ctl.cfg.paused
-      ctl.toast_msg = "Syncing paused."
-    else
-      ctl.toast_msg = "Syncing resumed."
-    return ()
+def c_open_grove _r:ui_js.HostReq -> ui_js.Val
+  _ = desktop.desktop_open_grove
+  ui_js.Val.Undef
 
-  if act == "action:sync_now"
-    ctl.menu_open = false
-    _ = core_ipc.ipc_call "sync_now" "{}"
-    ctl.events = core_db.canopy_load_events_for ctl.cfg 100
-    ctl.toast_msg = "Looking for changes…"
-    return ()
+def c_open_url r:ui_js.HostReq -> ui_js.Val
+  u = ui_js.to_str (ui_js.arg r.args 0)
+  if not u.is_empty
+    _ = desktop.desktop_open_file u
+  ui_js.Val.Undef
 
-  if act == "action:menu"
-    ctl.menu_open = not ctl.menu_open
-    ctl.progress_open = false
-    ctl.new_menu_open = false
-    return ()
+def c_open_path r:ui_js.HostReq -> ui_js.Val
+  p = ui_js.to_str (ui_js.arg r.args 0)
+  if not p.is_empty
+    _ = desktop.desktop_open_file p
+  ui_js.Val.Undef
 
-  if act == "action:progress"
-    ctl.progress_open = not ctl.progress_open
-    ctl.menu_open = false
-    ctl.new_menu_open = false
-    return ()
+def c_show_in_files r:ui_js.HostReq -> ui_js.Val
+  p = ui_js.to_str (ui_js.arg r.args 0)
+  if not p.is_empty
+    _ = desktop.desktop_show_in_file_manager p
+  ui_js.Val.Undef
 
-  if act == "action:help"
-    ctl.menu_open = false
-    ctl.active_sheet = "help"
-    ctl.help_tab = 0
-    return ()
-
-  if act == "action:shortcuts"
-    ctl.menu_open = false
-    ctl.active_sheet = "help"
-    ctl.help_tab = 1
-    return ()
-
-  if act == "action:about"
-    ctl.menu_open = false
-    ctl.toast_msg = "Canopy 0.1.0: cloud sync for Linux (Google Drive & rclone). MIT."
-    return ()
-
-  if act == "action:quit"
-    _ = core_ipc.ipc_call "quit" "{}"
-    ctl.should_quit = true
-    return ()
-
-  if act == "action:search"
-    ctl.focused_field = "search"
-    if not ctl.search_text.trim.is_empty
-      ctl.active_page = "search"
-      controller.canopy_controller_reload_browse ctl
-    return ()
-
-  if act == "action:add_account" or act == "sheet:signin"
-    ctl.menu_open = false
-    ctl.active_sheet = "signin"
-    ctl.signin_tab = 0
-    ctl.signin_waiting = false
-    ctl.signin_login_id = ""
-    ctl.signin_url = ""
-    ctl.signin_paste_input = ""
-    ctl.signin_error = ""
-    ctl.rclone_remotes = core_cloud.rclone_list_remotes ctl.cfg
-    mut haccts: Array[HearthAccount] = []
-    hresp = core_ipc.ipc_call "hearth_accounts" "{}"
-    if not hresp.is_empty and (core_json_util.j_bool_field hresp "ok" false)
-      harr = core_json_util.j_raw_field hresp "result"
-      if not harr.is_empty
-        for elem in core_json_util.j_array_elems harr
-          hid = core_json_util.j_str_field elem "id" ""
-          hem = core_json_util.j_str_field elem "email" ""
-          hnm = core_json_util.j_str_field elem "name" hem
-          hpr = core_json_util.j_str_field elem "provider" "google"
-          hln = core_json_util.j_bool_field elem "linked" false
-          if not hid.is_empty or not hem.is_empty
-            haccts.push (HearthAccount { id: hid, email: hem, name: hnm, provider: hpr, linked: hln })
-    else
-      haccts = core_cloud.hearth_list_accounts ctl.cfg
-    ctl.hearth_accounts = haccts
-    return ()
-
-  if act == "action:sync_folder" or act == "sheet:add_folder"
-    ctl.menu_open = false
-    ctl.active_sheet = "add_folder"
-    return ()
-
-  if act == "sheet:settings"
-    ctl.menu_open = false
-    ctl.active_sheet = "settings"
-    ctl.settings_tab = 0
-    return ()
-
-  if act == "sheet:account"
-    ctl.menu_open = false
-    ctl.active_sheet = "account"
-    ctl.account_tab = "general"
-    return ()
-
-  if act.starts_with "sheet:account_for:"
-    ctl.menu_open = false
-    ctl.active_account = act[18:]
-    ctl.active_sheet = "account"
-    ctl.account_tab = "general"
-    return ()
-
-  if act == "sheet:preview"
-    ctl.menu_open = false
-    controller.canopy_controller_reload_preview ctl
-    ctl.active_sheet = "preview"
-    return ()
-
-  if act == "sheet:close"
-    if ctl.active_sheet == "signin" and ctl.signin_waiting
-      _ = core_ipc.ipc_call "login_cancel" "{\"id\":${json.quote ctl.signin_login_id}}"
-      ctl.signin_waiting = false
-      ctl.signin_login_id = ""
-      ctl.signin_url = ""
-    ctl.active_sheet = ""
-    ctl.focused_field = ""
-    return ()
-
-  if act == "toast:dismiss"
-    ctl.toast_msg = ""
-    return ()
-
-  if act.starts_with "nav_acc:"
-    rest = act[8:]
-    colon = rest.index_of ":"
-    if colon > 0
-      acc_id = rest[0:colon]
-      pg = rest[colon + 1:]
-      ctl.menu_open = false
-      ctl.new_menu_open = false
-      ctl.progress_open = false
-      ctl.active_account = acc_id
-      ctl.active_page = pg
-      ctl.scroll_reset = true
-      ctl.browse_stack_ids = []
-      ctl.browse_stack_names = []
-      if pg == "mydrive" or pg == "shared" or pg == "drives" or pg == "starred" or pg == "search"
-        controller.canopy_controller_reload_browse ctl
-      elif pg == "attention" or pg == "conflicts"
-        ctl.issues = core_db.canopy_load_issues_for ctl.cfg
-    return ()
-
-  if act.starts_with "nav:"
-    pg = act[4:]
-    ctl.menu_open = false
-    ctl.new_menu_open = false
-    ctl.progress_open = false
-    ctl.active_page = pg
-    ctl.scroll_reset = true
-    ctl.browse_stack_ids = []
-    ctl.browse_stack_names = []
-    if pg == "mydrive" or pg == "shared" or pg == "drives" or pg == "starred" or pg == "search"
-      controller.canopy_controller_reload_browse ctl
-    elif pg == "attention" or pg == "conflicts"
-      ctl.issues = core_db.canopy_load_issues_for ctl.cfg
-    return ()
-
-  if act.starts_with "filter:"
-    ctl.filter_kind = act[7:]
-    return ()
-
-  if act.starts_with "settings_tab:"
-    ctl.settings_tab = act[13:].parse_i64 0
-    return ()
-
-  if act.starts_with "settings_toggle:"
-    k = act[16:]
-    if k == "start_at_login"
-      ctl.cfg.settings.start_at_login = not ctl.cfg.settings.start_at_login
-    elif k == "notifications"
-      ctl.cfg.settings.notifications = not ctl.cfg.settings.notifications
-    elif k == "symlink_warnings"
-      ctl.cfg.settings.symlink_warnings = not ctl.cfg.settings.symlink_warnings
-    elif k == "sync_offline_deletions"
-      ctl.cfg.settings.sync_offline_deletions = not ctl.cfg.settings.sync_offline_deletions
-    bridge_sync_settings ctl
-    return ()
-
-  if act.starts_with "appearance:"
-    ctl.cfg.settings.appearance = act[11:]
-    bridge_sync_settings ctl
-    return ()
-
-  if act.starts_with "proxy_mode:"
-    ctl.cfg.settings.proxy.mode = act[11:]
-    bridge_sync_settings ctl
-    return ()
-
-  if act.starts_with "settings_adj:"
-    parts = act[13:].split ":"
-    if parts.length >= 2
-      field = parts[0]
-      dir = parts[1]
-      if field == "upload"
-        if dir == "up"
-          ctl.cfg.settings.upload_limit += 250
-        else
-          ctl.cfg.settings.upload_limit -= 250
-          if ctl.cfg.settings.upload_limit < 0
-            ctl.cfg.settings.upload_limit = 0
-      elif field == "download"
-        if dir == "up"
-          ctl.cfg.settings.download_limit += 250
-        else
-          ctl.cfg.settings.download_limit -= 250
-          if ctl.cfg.settings.download_limit < 0
-            ctl.cfg.settings.download_limit = 0
-      elif field == "transfers"
-        if dir == "up"
-          if ctl.cfg.settings.transfers < 16
-            ctl.cfg.settings.transfers += 1
-        else
-          if ctl.cfg.settings.transfers > 1
-            ctl.cfg.settings.transfers -= 1
-      elif field == "poll"
-        if dir == "up"
-          if ctl.cfg.settings.poll_seconds < 20
-            ctl.cfg.settings.poll_seconds = 20
-          elif ctl.cfg.settings.poll_seconds < 60
-            ctl.cfg.settings.poll_seconds = 60
-          else
-            ctl.cfg.settings.poll_seconds = 300
-        else
-          if ctl.cfg.settings.poll_seconds > 60
-            ctl.cfg.settings.poll_seconds = 60
-          elif ctl.cfg.settings.poll_seconds > 20
-            ctl.cfg.settings.poll_seconds = 20
-          else
-            ctl.cfg.settings.poll_seconds = 10
-      bridge_sync_settings ctl
-    return ()
-
-  if act == "settings:open_console"
-    _ = core_cloud.cloud_open_uri "https://console.cloud.google.com/apis/credentials"
-    return ()
-
-  if act.starts_with "account_tab:"
-    ctl.account_tab = act[12:]
-    return ()
-
-  if act.starts_with "signin_tab:"
-    ctl.signin_tab = act[11:].parse_i64 0
-    return ()
-
-  if act.starts_with "help_tab:"
-    ctl.help_tab = act[9:].parse_i64 0
-    return ()
-
-  if act.starts_with "help_topic:"
-    ctl.help_topic = act[11:].parse_i64 0
-    return ()
-
-  if act.starts_with "focus:"
-    ctl.focused_field = act[6:]
-    return ()
-
-  if act.starts_with "export:"
-    idx = bridge_find_acc_idx ctl
-    if idx >= 0
-      mut acc = ctl.cfg.accounts[idx]
-      acc.export_opt = act[7:]
-      ctl.cfg.accounts.set idx acc
-      bridge_sync_account ctl acc
-      ctl.toast_msg = "Updated Google Docs export option."
-    return ()
-
-  if act == "account:toggle_pause"
-    idx = bridge_find_acc_idx ctl
-    if idx >= 0
-      mut acc = ctl.cfg.accounts[idx]
-      acc.paused = not acc.paused
-      ctl.cfg.accounts.set idx acc
-      bridge_sync_account ctl acc
-    return ()
-
-  if act == "account:toggle_shared_drives"
-    idx = bridge_find_acc_idx ctl
-    if idx >= 0
-      mut acc = ctl.cfg.accounts[idx]
-      acc.sync_shared_drives = not acc.sync_shared_drives
-      ctl.cfg.accounts.set idx acc
-      bridge_sync_account ctl acc
-    return ()
-
-  if act == "browse:up"
-    if ctl.browse_stack_ids.length > 0
-      mut nids: Array[String] = []
-      mut nnms: Array[String] = []
-      mut i: i64 = 0
-      while i < ctl.browse_stack_ids.length - 1
-        nids.push ctl.browse_stack_ids[i]
-        nnms.push ctl.browse_stack_names[i]
-        i += 1
-      ctl.browse_stack_ids = nids
-      ctl.browse_stack_names = nnms
-      ctl.scroll_reset = true
-      controller.canopy_controller_reload_browse ctl
-    return ()
-
-  if act == "browse:refresh"
-    controller.canopy_controller_reload_browse ctl
-    return ()
-
-  if act == "browse:new_menu"
-    ctl.new_menu_open = not ctl.new_menu_open
-    return ()
-
-  if act.starts_with "browse_open:"
-    idx = act[12:].parse_i64 -1
-    if idx >= 0 and idx < ctl.browse_items.length
-      it = ctl.browse_items[idx]
-      if it.folder
-        ctl.browse_stack_ids.push it.id
-        ctl.browse_stack_names.push it.name
-        ctl.scroll_reset = true
-        controller.canopy_controller_reload_browse ctl
+def c_choose_folder r:ui_js.HostReq -> ui_js.Val
+  key = ui_js.to_str (ui_js.arg r.args 0)
+  cur = ui_js.to_str (ui_js.arg r.args 1)
+  match desktop.desktop_choose_folder cur
+    Ok(opt) ->
+      if let Some(f) = opt
+        ui_core.emit r.h "asyncReply" [(ui_js.str key), (ui_js.str "{\"folder\":${json.quote f}}")]
       else
-        _ = core_cloud.cloud_open_uri it.web
-    return ()
+        ui_core.emit r.h "asyncReply" [(ui_js.str key), (ui_js.str "{\"cancelled\":true}")]
+    Err(e) ->
+      ui_core.emit r.h "asyncReply" [(ui_js.str key), (ui_js.str "{\"error\":${json.quote e}}")]
+  ui_js.Val.Undef
 
-  if act.starts_with "browse_select:"
-    idx = act[14:].parse_i64 -1
-    aidx = bridge_find_acc_idx ctl
-    if idx >= 0 and idx < ctl.browse_items.length and aidx >= 0
-      it = ctl.browse_items[idx]
-      mut acc = ctl.cfg.accounts[aidx]
-      if acc.roots.length > 0
-        mut rt = acc.roots[0]
-        next_on = it.sync != "synced" and it.sync != "pending"
-        core_config.canopy_root_set_selection rt it.rel next_on
-        acc.roots.set 0 rt
-        ctl.cfg.accounts.set aidx acc
-        resp = core_ipc.ipc_call "select" "{\"account\":${json.quote acc.id},\"path\":${json.quote it.rel},\"synced\":${next_on}}"
-        if resp.is_empty
-          core_config.canopy_save_accounts ctl.cfg.accounts
-        controller.canopy_controller_reload_browse ctl
-        if next_on
-          ctl.toast_msg = "“${it.name}” will be downloaded."
-        else
-          ctl.toast_msg = "“${it.name}” is now only in Google Drive."
-    return ()
+def c_copy_text r:ui_js.HostReq -> ui_js.Val
+  txt = ui_js.to_str (ui_js.arg r.args 0)
+  _ = wayland.clipboard_set txt
+  ui_js.Val.Undef
 
-  if act.starts_with "browse_share:"
-    idx = act[13:].parse_i64 -1
-    if idx >= 0 and idx < ctl.browse_items.length
-      it = ctl.browse_items[idx]
-      ctl.share_item_id = it.id
-      ctl.share_path = it.name
-      ctl.share_url = it.web
-      ctl.share_people = []
-      ctl.share_perm_ids = []
-      ctl.share_anyone = false
-      ctl.share_email = ""
-      ctl.share_error = ""
-      ctl.active_sheet = "share"
-      resp = core_ipc.ipc_call "share_info" "{\"account\":${json.quote ctl.active_account},\"id\":${json.quote it.id},\"path\":${json.quote it.name}}"
-      if not resp.is_empty and (core_json_util.j_bool_field resp "ok" false)
-        res_obj = core_json_util.j_raw_field resp "result"
-        perms = core_json_util.j_raw_field res_obj "permissions"
-        bridge_apply_share_perms ctl perms
-      elif not resp.is_empty
-        ctl.share_error = core_json_util.j_str_field resp "error" ""
-    return ()
+def c_env r:ui_js.HostReq -> ui_js.Val
+  name = ui_js.to_str (ui_js.arg r.args 0)
+  ui_js.str ((env.get name) ?? "")
 
-  if act.starts_with "folder_mode:"
-    parts = act[12:].split ":"
-    aidx = bridge_find_acc_idx ctl
-    if parts.length >= 2 and aidx >= 0
-      ridx = parts[0].parse_i64 -1
-      new_mode = parts[1]
-      mut acc = ctl.cfg.accounts[aidx]
-      if ridx >= 0 and ridx < acc.roots.length
-        mut rt = acc.roots[ridx]
-        rt.mode = new_mode
-        acc.roots.set ridx rt
-        ctl.cfg.accounts.set aidx acc
-        resp = core_ipc.ipc_call "set_mode" "{\"account\":${json.quote acc.id},\"root\":${json.quote rt.id},\"mode\":${json.quote new_mode}}"
-        if resp.is_empty
-          core_config.canopy_save_accounts ctl.cfg.accounts
-        ctl.toast_msg = "Updated sync mode for “${rt.name}”."
-    return ()
+def c_set_icon_theme _r:ui_js.HostReq -> ui_js.Val
+  ui_js.Val.Undef
 
-  if act.starts_with "folder_open:"
-    ridx = act[12:].parse_i64 -1
-    aidx = bridge_find_acc_idx ctl
-    if aidx >= 0
-      acc = ctl.cfg.accounts[aidx]
-      if ridx >= 0 and ridx < acc.roots.length
-        _ = core_cloud.cloud_open_uri acc.roots[ridx].local
-    return ()
+def c_grab_windows r:ui_js.HostReq -> ui_js.Val
+  out_path = ui_js.to_str (ui_js.arg r.args 0)
+  if out_path.is_empty
+    return ui_js.Val.Undef
+  wins = ui_scene.visible_windows ()
+  mut w: i64 = -1
+  if wins.length > 0
+    w = wins[0]
+  elif ui_items.windows.length > 0
+    w = ui_items.windows[0]
+  if w < 0 or not (ui_core.alive w)
+    return ui_js.Val.Undef
+  ui_items.polish_all
+  sw = math.max_i64 1 ((ui_core.peek_num w "width" + 0.5) as i64)
+  sh = math.max_i64 1 ((ui_core.peek_num w "height" + 0.5) as i64)
+  cid = ui_canvas.canvas_new sw sh
+  ui_canvas.canvas_resize cid sw sh 1
+  ui_scene.paint_window w cid
+  _ = ui_canvas.canvas_save_png cid out_path
+  ui_canvas.canvas_free cid
+  ui_js.Val.Undef
 
-  if act.starts_with "add_mode:"
-    ctl.add_folder_mode = act[9:].parse_i64 0
-    return ()
+pub def pump -> ()
+  mut idx: i64 = 0
+  while idx < G_OBJS.length
+    obj = G_OBJS[idx]
+    if ui_core.alive obj
+      if let Some(st_ch) = G_STATUS_CHS[idx]
+        while true
+          msg_opt = st_ch.try_recv
+          if msg_opt.is_none
+            break
+          msg = msg_opt.unwrap
+          if msg.starts_with "1|"
+            _apply_status idx msg[2:] true
+          elif msg.starts_with "0|"
+            _apply_status idx "" false
+      if let Some(ev_ch) = G_EVENT_CHS[idx]
+        while true
+          ev_opt = ev_ch.try_recv
+          if ev_opt.is_none
+            break
+          ui_core.emit obj "event" [(ui_js.str ev_opt.unwrap)]
+      if let Some(rep_ch) = G_REPLY_CHS[idx]
+        while true
+          rep_opt = rep_ch.try_recv
+          if rep_opt.is_none
+            break
+          rep = rep_opt.unwrap
+          nl = rep.index_of "\n"
+          if nl >= 0
+            k = rep[0:nl]
+            p = rep[nl + 1:]
+            ui_core.emit obj "asyncReply" [(ui_js.str k), (ui_js.str p)]
+    idx += 1
 
-  if act == "add_folder:confirm"
-    aidx = bridge_find_acc_idx ctl
-    if aidx >= 0 and not ctl.add_folder_path.trim.is_empty
-      mut acc = ctl.cfg.accounts[aidx]
-      mut mode = "two_way"
-      if ctl.add_folder_mode == 1
-        mode = "local_to_cloud"
-      elif ctl.add_folder_mode == 2
-        mode = "cloud_to_local"
-      p = ctl.add_folder_path.trim
-      acc.roots.push (CanopyRoot {
-        id: "custom_${acc.roots.length + 1}",
-        kind: "custom",
-        local: p,
-        cloud_id: "",
-        drive_id: "",
-        name: fs.basename p,
-        mode,
-        selection: [],
-        paused: false
-      })
-      ctl.cfg.accounts.set aidx acc
-      ctl.cfg.synced_folders += 1
-      resp = core_ipc.ipc_call "add_folder" "{\"account\":${json.quote acc.id},\"local\":${json.quote p},\"mode\":${json.quote mode}}"
-      if resp.is_empty
-        core_config.canopy_save_accounts ctl.cfg.accounts
-      ctl.active_sheet = ""
-      ctl.active_page = "folders"
-      ctl.toast_msg = "Syncing ${p}."
+pub def register_canopy -> ()
+  if G_REGISTERED
     return ()
-
-  if act == "issues:retry_all"
-    _ = core_ipc.ipc_call "retry" "{}"
-    ctl.toast_msg = "Retrying all failed items…"
-    return ()
-
-  if act == "issues:dismiss_all"
-    _ = core_ipc.ipc_call "dismiss" "{}"
-    idx = bridge_find_acc_idx ctl
-    if idx >= 0
-      core_db.canopy_db_dismiss_all_issues ctl.cfg.accounts[idx].id
-    ctl.issues = core_db.canopy_load_issues_for ctl.cfg
-    ctl.toast_msg = "Dismissed all errors."
-    return ()
-
-  if act.starts_with "issue_retry:"
-    _ = core_ipc.ipc_call "retry" "{\"id\":${act[12:]}}"
-    ctl.toast_msg = "Retrying item…"
-    return ()
-
-  if act.starts_with "issue_dismiss:"
-    iid = act[14:].parse_i64 -1
-    idx = bridge_find_acc_idx ctl
-    if idx >= 0 and iid >= 0
-      core_db.canopy_db_dismiss_issue ctl.cfg.accounts[idx].id iid
-      ctl.issues = core_db.canopy_load_issues_for ctl.cfg
-    _ = core_ipc.ipc_call "dismiss" "{\"id\":${iid}}"
-    ctl.toast_msg = "Dismissed issue."
-    return ()
-
-  if act.starts_with "issue_show:"
-    iid = act[11:].parse_i64 -1
-    for iss in ctl.issues
-      if iss.id == iid and not iss.local.is_empty
-        _ = core_cloud.cloud_open_uri (fs.parent_dir iss.local)
-        break
-    return ()
-
-  if act == "conflict:toggle_always"
-    ctl.conflict_always = not ctl.conflict_always
-    return ()
-
-  if act.starts_with "conflict:keep_both:" or act.starts_with "conflict:keep_local:" or act.starts_with "conflict:keep_cloud:"
-    rest = act[9:]
-    colon = rest.index_of ":"
-    if colon > 0
-      choice = rest[0:colon]
-      iid = rest[colon + 1:].parse_i64 -1
-      idx = bridge_find_acc_idx ctl
-      if idx >= 0 and iid >= 0
-        core_db.canopy_db_resolve_conflict ctl.cfg.accounts[idx].id iid choice
-        ctl.issues = core_db.canopy_load_issues_for ctl.cfg
-        ctl.events = core_db.canopy_load_events_for ctl.cfg 100
-      _ = core_ipc.ipc_call "resolve" "{\"id\":${iid},\"choice\":${json.quote choice},\"always\":${ctl.conflict_always}}"
-      ctl.toast_msg = "Conflict resolved (${choice})."
-    return ()
-
-  if act == "account:open_base"
-    idx = bridge_find_acc_idx ctl
-    if idx >= 0
-      _ = core_cloud.cloud_open_uri ctl.cfg.accounts[idx].base
-    return ()
-
-  if act == "account:open_storage"
-    _ = core_cloud.cloud_open_uri "https://one.google.com/storage"
-    return ()
-
-  if act == "account:confirm_remove"
-    idx = bridge_find_acc_idx ctl
-    if idx >= 0
-      acc = ctl.cfg.accounts[idx]
-      ctl.confirm_title = "Remove ${acc.email}?"
-      ctl.confirm_msg = "Canopy stops syncing this account. Your files stay on this computer and in the cloud."
-      ctl.confirm_ok = "Remove Account"
-      ctl.confirm_action = "account:remove"
-      ctl.active_sheet = "confirm"
-    return ()
-
-  if act == "account:remove"
-    idx = bridge_find_acc_idx ctl
-    if idx >= 0
-      removed_id = ctl.cfg.accounts[idx].id
-      removed = ctl.cfg.accounts[idx].email
-      mut next_accts: Array[CanopyAccount] = []
-      mut i: i64 = 0
-      while i < ctl.cfg.accounts.length
-        if i != idx
-          next_accts.push ctl.cfg.accounts[i]
-        i += 1
-      ctl.cfg.accounts = next_accts
-      resp = core_ipc.ipc_call "account_remove" "{\"account\":${json.quote removed_id}}"
-      if resp.is_empty
-        core_config.canopy_save_accounts ctl.cfg.accounts
-      if next_accts.length > 0
-        ctl.active_account = next_accts[0].id
-      else
-        ctl.active_account = ""
-      ctl.active_sheet = ""
-      ctl.toast_msg = "Removed ${removed}."
-    return ()
-
-  if act.starts_with "conflict_policy:"
-    k = act[16:]
-    idx = bridge_find_acc_idx ctl
-    if idx >= 0
-      mut acc = ctl.cfg.accounts[idx]
-      mut cur = acc.conflicts.edit_edit
-      if k == "local_edit_cloud_delete"
-        cur = acc.conflicts.local_edit_cloud_delete
-      elif k == "local_delete_cloud_edit"
-        cur = acc.conflicts.local_delete_cloud_edit
-      mut nxt = "ask"
-      if cur == "ask"
-        nxt = "keep_local"
-      elif cur == "keep_local"
-        nxt = "keep_cloud"
-      elif cur == "keep_cloud"
-        nxt = "keep_both"
-      if k == "edit_edit"
-        acc.conflicts.edit_edit = nxt
-      elif k == "local_edit_cloud_delete"
-        acc.conflicts.local_edit_cloud_delete = nxt
-      elif k == "local_delete_cloud_edit"
-        acc.conflicts.local_delete_cloud_edit = nxt
-      ctl.cfg.accounts.set idx acc
-      bridge_sync_account ctl acc
-    return ()
-
-  if act == "ignore:add"
-    idx = bridge_find_acc_idx ctl
-    rule = ctl.ignore_rule_input.trim
-    if idx >= 0 and not rule.is_empty
-      mut acc = ctl.cfg.accounts[idx]
-      acc.ignore_rules.push rule
-      ctl.cfg.accounts.set idx acc
-      bridge_sync_account ctl acc
-      ctl.ignore_rule_input = ""
-      ctl.toast_msg = "Added ignore rule “${rule}”."
-    return ()
-
-  if act == "ignore:clear"
-    idx = bridge_find_acc_idx ctl
-    if idx >= 0
-      mut acc = ctl.cfg.accounts[idx]
-      acc.ignore_rules = []
-      ctl.cfg.accounts.set idx acc
-      bridge_sync_account ctl acc
-      ctl.toast_msg = "Cleared ignore rules."
-    return ()
-
-  if act.starts_with "folder_remove_confirm:"
-    ridx = act[22:].parse_i64 -1
-    idx = bridge_find_acc_idx ctl
-    if idx >= 0 and ridx >= 0 and ridx < ctl.cfg.accounts[idx].roots.length
-      rt = ctl.cfg.accounts[idx].roots[ridx]
-      ctl.confirm_title = "Stop syncing “${rt.name}”?"
-      ctl.confirm_msg = "The folder on this computer and its copy in the cloud both stay; they won't be kept in sync any more."
-      ctl.confirm_ok = "Stop Syncing"
-      ctl.confirm_action = "folder_remove:${ridx}"
-      ctl.active_sheet = "confirm"
-    return ()
-
-  if act.starts_with "folder_remove:"
-    ridx = act[14:].parse_i64 -1
-    idx = bridge_find_acc_idx ctl
-    if idx >= 0 and ridx >= 0 and ridx < ctl.cfg.accounts[idx].roots.length
-      mut acc = ctl.cfg.accounts[idx]
-      rname = acc.roots[ridx].name
-      rid = acc.roots[ridx].id
-      mut next_roots: Array[CanopyRoot] = []
-      mut i: i64 = 0
-      while i < acc.roots.length
-        if i != ridx
-          next_roots.push acc.roots[i]
-        i += 1
-      acc.roots = next_roots
-      ctl.cfg.accounts.set idx acc
-      if ctl.cfg.synced_folders > 0
-        ctl.cfg.synced_folders -= 1
-      resp = core_ipc.ipc_call "remove_root" "{\"account\":${json.quote acc.id},\"root\":${json.quote rid}}"
-      if resp.is_empty
-        core_config.canopy_save_accounts ctl.cfg.accounts
-      ctl.active_sheet = ""
-      ctl.toast_msg = "Stopped syncing “${rname}”."
-    return ()
-
-  if act.starts_with "browse_web:"
-    idx = act[11:].parse_i64 -1
-    if idx >= 0 and idx < ctl.browse_items.length
-      _ = core_cloud.cloud_open_uri ctl.browse_items[idx].web
-    return ()
-
-  if act.starts_with "browse_star:"
-    idx = act[12:].parse_i64 -1
-    aidx = bridge_find_acc_idx ctl
-    if idx >= 0 and idx < ctl.browse_items.length and aidx >= 0
-      it = ctl.browse_items[idx]
-      next_star = not it.starred
-      resp = core_ipc.ipc_call "star" "{\"account\":${json.quote ctl.cfg.accounts[aidx].id},\"id\":${json.quote it.id},\"starred\":${next_star}}"
-      if resp.is_empty
-        core_db.canopy_db_toggle_star ctl.cfg.accounts[aidx].id it.id next_star
-      controller.canopy_controller_reload_browse ctl
-      if next_star
-        ctl.toast_msg = "Starred “${it.name}”."
-      else
-        ctl.toast_msg = "Removed star from “${it.name}”."
-    return ()
-
-  if act.starts_with "rclone_add:"
-    rname = act[11:]
-    base = "${core_paths.canopy_default_base}/${rname}"
-    ctl.cfg.accounts.push (CanopyAccount {
-      id: "rclone:${rname}",
-      email: rname,
-      name: rname,
-      photo: "",
-      base,
-      roots: [CanopyRoot {
-        id: "root",
-        kind: "my_drive",
-        local: base,
-        cloud_id: "",
-        drive_id: "",
-        name: rname,
-        mode: "two_way",
-        selection: [],
-        paused: false
-      }],
-      export_opt: "link",
-      conflicts: core_config.canopy_default_conflict_policy,
-      ignore_rules: [],
-      paused: false,
-      sync_shared_with_me: false,
-      sync_shared_drives: false,
-      hearth_id: "",
-      rclone: "${rname}:",
-      phase: "idle",
-      last_sync: 0,
-      quota_used: 0,
-      quota_total: 0
-    })
-    resp = core_ipc.ipc_call "rclone_add" "{\"remote\":${json.quote "${rname}:"},\"local\":${json.quote base}}"
-    if resp.is_empty
-      core_config.canopy_save_accounts ctl.cfg.accounts
-    ctl.active_account = "rclone:${rname}"
-    ctl.active_sheet = ""
-    ctl.active_page = "folders"
-    ctl.toast_msg = "Added ${rname} -> ${base}."
-    return ()
-
-  if act.starts_with "share_role:"
-    ctl.share_role = act[11:]
-    return ()
-
-  if act == "share:add_person"
-    em = ctl.share_email.trim
-    if em.is_empty
-      ctl.toast_msg = "Enter an email address first."
-    else
-      resp = core_ipc.ipc_call "share" "{\"account\":${json.quote ctl.active_account},\"id\":${json.quote ctl.share_item_id},\"path\":${json.quote ctl.share_path},\"action\":\"add\",\"email\":${json.quote em},\"role\":${json.quote ctl.share_role}}"
-      if not resp.is_empty and (core_json_util.j_bool_field resp "ok" false)
-        ctl.share_error = ""
-        res_obj = core_json_util.j_raw_field resp "result"
-        perms = core_json_util.j_raw_field res_obj "permissions"
-        if not perms.is_empty and perms != "[]"
-          bridge_apply_share_perms ctl perms
-        else
-          ctl.share_people.push "${em} (${ctl.share_role})"
-          ctl.share_perm_ids.push ""
-        ctl.share_email = ""
-        ctl.toast_msg = "Shared with ${em} (${ctl.share_role})."
-      else
-        err = core_json_util.j_str_field resp "error" "Could not share file (not signed in)."
-        ctl.share_error = err
-        ctl.toast_msg = err
-    return ()
-
-  if act.starts_with "share_remove:"
-    pidx = act[13:].parse_i64 -1
-    if pidx >= 0 and pidx < ctl.share_people.length
-      mut perm_id = ""
-      if pidx < ctl.share_perm_ids.length
-        perm_id = ctl.share_perm_ids[pidx]
-      resp = core_ipc.ipc_call "share" "{\"account\":${json.quote ctl.active_account},\"id\":${json.quote ctl.share_item_id},\"path\":${json.quote ctl.share_path},\"action\":\"remove\",\"perm\":${json.quote perm_id}}"
-      if not resp.is_empty and (core_json_util.j_bool_field resp "ok" false)
-        ctl.share_error = ""
-        res_obj = core_json_util.j_raw_field resp "result"
-        perms = core_json_util.j_raw_field res_obj "permissions"
-        if not perms.is_empty
-          bridge_apply_share_perms ctl perms
-        else
-          mut next_p: Array[String] = []
-          mut next_ids: Array[String] = []
-          mut i: i64 = 0
-          while i < ctl.share_people.length
-            if i != pidx
-              next_p.push ctl.share_people[i]
-              if i < ctl.share_perm_ids.length
-                next_ids.push ctl.share_perm_ids[i]
-            i += 1
-          ctl.share_people = next_p
-          ctl.share_perm_ids = next_ids
-        ctl.toast_msg = "Removed access."
-      else
-        err = core_json_util.j_str_field resp "error" "Could not remove access."
-        ctl.share_error = err
-        ctl.toast_msg = err
-    return ()
-
-  if act == "share:toggle_anyone"
-    next_anyone = not ctl.share_anyone
-    mut any_role = ""
-    if next_anyone
-      any_role = ctl.share_role
-    resp = core_ipc.ipc_call "share" "{\"account\":${json.quote ctl.active_account},\"id\":${json.quote ctl.share_item_id},\"path\":${json.quote ctl.share_path},\"action\":\"anyone\",\"role\":${json.quote any_role}}"
-    if not resp.is_empty and (core_json_util.j_bool_field resp "ok" false)
-      ctl.share_error = ""
-      ctl.share_anyone = next_anyone
-      res_obj = core_json_util.j_raw_field resp "result"
-      perms = core_json_util.j_raw_field res_obj "permissions"
-      if not perms.is_empty
-        bridge_apply_share_perms ctl perms
-    else
-      err = core_json_util.j_str_field resp "error" "Could not update link sharing."
-      ctl.share_error = err
-      ctl.toast_msg = err
-    return ()
-
-  if act == "share:copy"
-    mut url = ctl.share_url
-    if url.is_empty
-      url = "https://drive.google.com"
-    _ = core_tray.tray_set_clipboard url
-    ctl.toast_msg = "Link copied."
-    return ()
-
-  if act == "signin:oauth"
-    ctl.signin_error = ""
-    resp = core_ipc.ipc_call "login_begin" "{}"
-    if resp.is_empty
-      ctl.signin_error = "Could not connect to canopyd to start sign-in."
-      return ()
-    if not (core_json_util.j_bool_field resp "ok" false)
-      ctl.signin_error = core_json_util.j_str_field resp "error" "Failed to start sign-in."
-      return ()
-    res_obj = core_json_util.j_raw_field resp "result"
-    ctl.signin_login_id = core_json_util.j_str_field res_obj "id" ""
-    ctl.signin_url = core_json_util.j_str_field res_obj "url" ""
-    ctl.signin_waiting = true
-    _ = core_cloud.cloud_open_uri ctl.signin_url
-    ctl.toast_msg = "Finish signing in in your browser, then click Complete Sign-In."
-    return ()
-
-  if act == "signin:wait"
-    if not ctl.signin_waiting
-      return ()
-    ctl.signin_error = ""
-    resp = core_ipc.ipc_call "login_wait" "{\"id\":${json.quote ctl.signin_login_id},\"timeout_ms\":15000}"
-    if not resp.is_empty and (core_json_util.j_bool_field resp "ok" false)
-      res_obj = core_json_util.j_raw_field resp "result"
-      em = core_json_util.j_str_field res_obj "email" ""
-      ctl.cfg = core_config.canopy_load_config
-      if not em.is_empty
-        ctl.active_account = em
-      ctl.signin_waiting = false
-      ctl.signin_login_id = ""
-      ctl.signin_url = ""
-      ctl.active_sheet = ""
-      ctl.toast_msg = "Added ${em}. Canopy is getting your files."
-    else
-      ctl.signin_waiting = false
-      ctl.signin_error = core_json_util.j_str_field resp "error" "Sign-in timed out or failed."
-    return ()
-
-  if act == "signin:paste"
-    raw_p = ctl.signin_paste_input.trim
-    if raw_p.is_empty
-      ctl.signin_error = "Paste the redirect URL or authorization code first."
-      return ()
-    ctl.signin_error = ""
-    resp = core_ipc.ipc_call "login_paste" "{\"id\":${json.quote ctl.signin_login_id},\"url\":${json.quote raw_p}}"
-    if not resp.is_empty and (core_json_util.j_bool_field resp "ok" false)
-      res_obj = core_json_util.j_raw_field resp "result"
-      em = core_json_util.j_str_field res_obj "email" ""
-      ctl.cfg = core_config.canopy_load_config
-      if not em.is_empty
-        ctl.active_account = em
-      ctl.signin_waiting = false
-      ctl.signin_login_id = ""
-      ctl.signin_url = ""
-      ctl.signin_paste_input = ""
-      ctl.active_sheet = ""
-      ctl.toast_msg = "Added ${em}. Canopy is getting your files."
-    else
-      ctl.signin_error = core_json_util.j_str_field resp "error" "Could not exchange authorization code."
-    return ()
-
-  if act == "signin:cancel"
-    if ctl.signin_waiting
-      _ = core_ipc.ipc_call "login_cancel" "{\"id\":${json.quote ctl.signin_login_id}}"
-    ctl.signin_waiting = false
-    ctl.signin_login_id = ""
-    ctl.signin_url = ""
-    ctl.signin_error = ""
-    return ()
-
-  if act.starts_with "hearth_link:"
-    hid = act[12:]
-    ctl.signin_error = ""
-    resp = core_ipc.ipc_call "hearth_link" "{\"id\":${json.quote hid}}"
-    if not resp.is_empty and (core_json_util.j_bool_field resp "ok" false)
-      res_obj = core_json_util.j_raw_field resp "result"
-      em = core_json_util.j_str_field res_obj "email" ""
-      ctl.cfg = core_config.canopy_load_config
-      if not em.is_empty
-        ctl.active_account = em
-      ctl.active_sheet = ""
-      ctl.toast_msg = "Syncing ${em}. Canopy is getting your files."
-    else
-      ctl.signin_error = core_json_util.j_str_field resp "error" "Could not link Internet Account."
-    return ()
-
-  if act.starts_with "new_doc:"
-    kind = act[8:]
-    ctl.new_menu_open = false
-    aidx = bridge_find_acc_idx ctl
-    if aidx >= 0
-      mut pid = "root"
-      if ctl.browse_stack_ids.length > 0
-        pid = ctl.browse_stack_ids[ctl.browse_stack_ids.length - 1]
-      mut nm = "Untitled"
-      if kind == "folder"
-        nm = "New Folder"
-      elif kind == "document"
-        nm = "Untitled Document"
-      elif kind == "spreadsheet"
-        nm = "Untitled Sheet"
-      elif kind == "presentation"
-        nm = "Untitled Slides"
-      resp = core_ipc.ipc_call "create" "{\"account\":${json.quote ctl.cfg.accounts[aidx].id},\"parent\":${json.quote pid},\"name\":${json.quote nm},\"kind\":${json.quote kind}}"
-      if resp.is_empty
-        core_db.canopy_db_create_item ctl.cfg.accounts[aidx].id pid nm kind
-      controller.canopy_controller_reload_browse ctl
-      ctl.events = core_db.canopy_load_events_for ctl.cfg 100
-    ctl.toast_msg = "Created new ${kind} in Drive."
-    return ()
+  G_REGISTERED = true
+  ui_core.register_type "Canopy" "QtObject" false [
+    ui_core.prop "statusJson" "string" (ui_js.str "{}"),
+    ui_core.prop "connected" "bool" (ui_js.bool false)
+  ]
+  ui_core.type_init "Canopy" init_canopy
+  ui_core.type_signal "Canopy" "asyncReply" ["key", "json"]
+  ui_core.type_signal "Canopy" "event" ["json"]
+  ui_core.type_signal "Canopy" "activateRequested" ["json"]
+  ui_core.native_method "Canopy" "start" c_start
+  ui_core.native_method "Canopy" "call" c_call
+  ui_core.native_method "Canopy" "refresh" c_refresh
+  ui_core.native_method "Canopy" "openGrove" c_open_grove
+  ui_core.native_method "Canopy" "openUrl" c_open_url
+  ui_core.native_method "Canopy" "openPath" c_open_path
+  ui_core.native_method "Canopy" "showInFiles" c_show_in_files
+  ui_core.native_method "Canopy" "chooseFolder" c_choose_folder
+  ui_core.native_method "Canopy" "copyText" c_copy_text
+  ui_core.native_method "Canopy" "env" c_env
+  ui_core.native_method "Canopy" "setIconTheme" c_set_icon_theme
+  ui_core.native_method "Canopy" "grabWindows" c_grab_windows

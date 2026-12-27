@@ -16,6 +16,7 @@ struct CanopyEvent
   filename: String
   action_label: String
   kind: String
+  raw_kind: String = ""
   path: String
   detail: String
   time_str: String
@@ -150,27 +151,64 @@ def map_event_kind raw_kind:String -> String
     return "deletions"
   "other"
 
-def verb_for_kind raw_kind:String -> String
+def verb_for_kind raw_kind:String cloud_name:String="Google Drive" -> String
   k = raw_kind.to_ascii_lower
   if k == "download"
     return "Downloaded"
-  if k == "upload" or k == "add"
+  if k == "upload"
     return "Uploaded"
   if k == "edit"
-    return "Updated"
+    return "Uploaded changes"
+  if k == "add"
+    return "Added"
   if k == "move"
     return "Moved"
   if k == "rename"
     return "Renamed"
-  if k == "delete" or k == "local_delete"
-    return "Deleted"
+  if k == "delete"
+    return "Deleted in ${cloud_name}"
+  if k == "local_delete"
+    return "Moved to the Trash here"
   if k == "unsync"
-    return "Unsynced"
+    return "Removed from this computer"
   if k == "conflict"
     return "Conflict"
   if k == "share"
-    return "Shared"
-  "Synced"
+    return "Sharing changed"
+  if k == "ignore"
+    return "Ignored"
+  raw_kind
+
+def account_cloud_name cfg:CanopyConfig acc_id:String -> String
+  for a in cfg.accounts
+    if a.id == acc_id or acc_id.is_empty
+      if a.kind == "rclone" and not a.name.is_empty
+        return a.name
+      return "Google Drive"
+  "Google Drive"
+
+def build_event_action_label cfg:CanopyConfig acc_id:String root_id:String raw_kind:String path:String detail:String -> String
+  verb = verb_for_kind raw_kind (account_cloud_name cfg acc_id)
+  mut loc = root_display_name cfg root_id
+  if path.contains "/"
+    loc = fs.parent_dir path
+  elif cfg.accounts.length >= 2
+    for a in cfg.accounts
+      if a.id == acc_id and a.kind != "rclone"
+        loc = "${loc} (${a.email})"
+        break
+  if not detail.is_empty
+    return "${verb} · ${detail} · ${loc}"
+  "${verb} · ${loc}"
+
+def parse_ts_i64 raw:String fallback:i64 -> i64
+  s = raw.trim
+  if s.is_empty
+    return fallback
+  dot = s.index_of "."
+  if dot >= 0
+    return s[0:dot].parse_i64 fallback
+  s.parse_i64 fallback
 
 def root_display_name cfg:CanopyConfig root_id:String -> String
   for a in cfg.accounts
@@ -227,15 +265,10 @@ def canopy_load_events_for cfg:CanopyConfig limit:i64=100 -> Array[CanopyEvent]
         mut detail = ""
         if r.length >= 6
           detail = r[5]
-        fname = fs.basename path
-        mut shown_name = fname
+        mut shown_name = fs.basename path
         if shown_name.is_empty
           shown_name = path
-        rname = root_display_name cfg root_id
-        verb = verb_for_kind raw_kind
-        mut act_lbl = "${verb} · ${rname}"
-        if not detail.is_empty
-          act_lbl = "${verb} · ${rname} (${detail})"
+        act_lbl = build_event_action_label cfg acc_id root_id raw_kind path detail
         evs.push (CanopyEvent {
           id: ev_id,
           at: at_s,
@@ -243,12 +276,74 @@ def canopy_load_events_for cfg:CanopyConfig limit:i64=100 -> Array[CanopyEvent]
           filename: shown_name,
           action_label: act_lbl,
           kind: map_event_kind raw_kind,
+          raw_kind: raw_kind.to_ascii_lower,
           path,
           detail,
           time_str: format_hm at_s
         })
     sqlite.close db
   evs
+
+def canopy_events_from_json cfg:CanopyConfig arr_json:String -> Array[CanopyEvent]
+  mut evs: Array[CanopyEvent] = []
+  now_s = time_unix_secs
+  for elem in core_json_util.j_array_elems arr_json
+    ev_id = core_json_util.j_i64_field elem "id" 0
+    at_raw = core_json_util.j_raw_field elem "at"
+    at_s = parse_ts_i64 at_raw now_s
+    acc_id = core_json_util.j_str_field elem "account" ""
+    root_id = core_json_util.j_str_field elem "root" "mydrive"
+    raw_kind = core_json_util.j_str_field elem "kind" "other"
+    path = core_json_util.j_str_field elem "path" ""
+    detail = core_json_util.j_str_field elem "detail" ""
+    mut shown_name = fs.basename path
+    if shown_name.is_empty
+      shown_name = path
+    act_lbl = build_event_action_label cfg acc_id root_id raw_kind path detail
+    evs.push (CanopyEvent {
+      id: ev_id,
+      at: at_s,
+      date_group: format_date_group at_s now_s,
+      filename: shown_name,
+      action_label: act_lbl,
+      kind: map_event_kind raw_kind,
+      raw_kind: raw_kind.to_ascii_lower,
+      path,
+      detail,
+      time_str: format_hm at_s
+    })
+  evs
+
+def canopy_issues_from_json cfg:CanopyConfig arr_json:String -> Array[CanopyIssue]
+  mut out: Array[CanopyIssue] = []
+  for elem in core_json_util.j_array_elems arr_json
+    acc_id = core_json_util.j_str_field elem "account" ""
+    root_id = core_json_util.j_str_field elem "root" "mydrive"
+    path = core_json_util.j_str_field elem "path" ""
+    mut local_p = core_json_util.j_str_field elem "local" ""
+    if local_p.is_empty
+      for a in cfg.accounts
+        if a.id == acc_id or acc_id.is_empty
+          for rt in a.roots
+            if rt.id == root_id
+              local_p = "${rt.local}/${path}"
+              break
+    mut rname = core_json_util.j_str_field elem "root_name" ""
+    if rname.is_empty
+      rname = root_display_name cfg root_id
+    out.push (CanopyIssue {
+      id: core_json_util.j_i64_field elem "id" 0,
+      at: parse_ts_i64 (core_json_util.j_raw_field elem "at") 0,
+      account: acc_id,
+      root: root_id,
+      root_name: rname,
+      path,
+      local: local_p,
+      kind: core_json_util.j_str_field elem "kind" "error",
+      sub: core_json_util.j_str_field elem "sub" "",
+      message: core_json_util.j_str_field elem "message" ""
+    })
+  out
 
 def canopy_load_events -> Array[CanopyEvent]
   cfg = core_config.canopy_load_config

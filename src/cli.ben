@@ -106,11 +106,38 @@ def cli_run cmd:String args:Array[String] -> i64
               return 0
       print "untracked"
       return 0
-    _ = core_ipc.ipc_call "status" "{}"
+    resp = core_ipc.ipc_call "status" "{}"
+    if not resp.is_empty and (core_json_util.j_bool_field resp "ok" false)
+      res = core_json_util.j_raw_field resp "result"
+      overall = core_json_util.j_str_field res "state" "?"
+      print overall
+      accts_raw = core_json_util.j_raw_field res "accounts"
+      for elem in core_json_util.j_array_elems accts_raw
+        em = core_json_util.j_str_field elem "email" ""
+        st_obj = core_json_util.j_raw_field elem "state"
+        ph = core_json_util.j_str_field st_obj "phase" ""
+        msg = core_json_util.j_str_field st_obj "message" ""
+        mut msg_sfx = ""
+        if not msg.is_empty
+          msg_sfx = ": ${msg}"
+        print "  ${em} — ${ph}${msg_sfx}"
+        roots_raw = core_json_util.j_raw_field elem "roots"
+        for re in core_json_util.j_array_elems roots_raw
+          rname = core_json_util.j_str_field re "name" ""
+          rloc = core_json_util.j_str_field re "local" ""
+          rmode = core_json_util.j_str_field re "mode" ""
+          print "    ${rname} → ${rloc} (${rmode})"
+        err_cnt = core_json_util.j_i64_field elem "errors" 0
+        conf_cnt = core_json_util.j_i64_field elem "conflicts_count" 0
+        if err_cnt > 0 or conf_cnt > 0
+          print "    ${err_cnt} error(s), ${conf_cnt} conflict(s)"
+      return 0
     if cfg.paused
-      print "Paused"
+      print "paused"
+    elif cfg.accounts.length == 0
+      print "empty"
     else
-      print "Up to date"
+      print "idle"
     for a in cfg.accounts
       mut ph = "idle"
       if cfg.paused or a.paused

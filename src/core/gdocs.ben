@@ -91,3 +91,11 @@ def gdoc_read_link path:String -> Option[GdocLinkFile]
   if url.is_empty and fid.is_empty
     return None
   Some (GdocLinkFile { url, file_id: fid, account_email: email })
+
+test "gdocs extensions and urls"
+  assert (gdoc_is_link_name "Notes.gddoc")
+  assert (not (gdoc_is_link_name "Notes.txt"))
+  assert_eq (gdoc_local_name "Plan" "application/vnd.google-apps.document" "link") "Plan.gddoc"
+  assert_eq (gdoc_local_name "Plan" "application/vnd.google-apps.document" "ms_office") "Plan.docx"
+  assert_eq (gdoc_local_name "Sheet" "application/vnd.google-apps.spreadsheet" "open_document") "Sheet.ods"
+  assert_eq (gdoc_web_url "abc" "application/vnd.google-apps.document" "") "https://docs.google.com/document/d/abc/edit"

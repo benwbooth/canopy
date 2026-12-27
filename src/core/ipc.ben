@@ -2,6 +2,7 @@
 import ffi
 import fs
 import json
+import libc
 import net
 import process
 import string
@@ -55,20 +56,41 @@ def ipc_unix_listen sock_path:String -> i64
     fd
 
 def ipc_read_line fd:i64 -> String
-  mut out = ""
+  mut bytes: Array[u8] = []
   unsafe
     fn_read = ipc_libc "read"
     buf = ffi.alloc 1
-    while out.length < 65536
+    while bytes.length < 4194304
       n = ipc_sext (ffi.call3 fn_read fd buf 1)
       if n <= 0
         break
       b = ffi.read_u8 buf 0
       if b == 10
         break
-      out += str_from_byte b
+      bytes.push (trunc_u8 b)
     ffi.free buf
-  out
+  libc.bytes_to_string bytes
+
+def ipc_read_response fd:i64 -> String
+  mut bytes: Array[u8] = []
+  unsafe
+    fn_read = ipc_libc "read"
+    buf = ffi.alloc 8192
+    mut done = false
+    while (not done) and bytes.length < 4194304
+      n = ipc_sext (ffi.call3 fn_read fd buf 8192)
+      if n <= 0
+        break
+      mut i: i64 = 0
+      while i < n
+        b = ffi.read_u8 buf i
+        if b == 10
+          done = true
+          break
+        bytes.push (trunc_u8 b)
+        i += 1
+    ffi.free buf
+  libc.bytes_to_string bytes
 
 def ipc_connect -> i64
   net.unix_connect core_paths.canopy_socket_path 2500
@@ -160,13 +182,7 @@ def ipc_start_daemon -> bool
       i += 1
   false
 
-def ipc_call cmd:String args_json:String -> String
-  mut fd = ipc_connect
-  if fd < 0
-    _ = ipc_start_daemon
-    fd = ipc_connect
-  if fd < 0
-    return ""
+def ipc_send_on_fd fd:i64 cmd:String args_json:String -> String
   mut payload = args_json.trim
   if payload.is_empty or payload == "{}"
     payload = core_api.api_request_json 1 cmd ""
@@ -176,6 +192,22 @@ def ipc_call cmd:String args_json:String -> String
   else
     payload = "${payload}\n"
   _ = net.unix_write fd payload
-  resp = ipc_read_line fd
+  resp = ipc_read_response fd
   net.unix_close fd
   resp
+
+## Calls an already-running canopyd without spawning one (safe for tests & offline inspection).
+def ipc_call_existing cmd:String args_json:String -> String
+  fd = ipc_connect
+  if fd < 0
+    return ""
+  ipc_send_on_fd fd cmd args_json
+
+def ipc_call cmd:String args_json:String -> String
+  mut fd = ipc_connect
+  if fd < 0
+    _ = ipc_start_daemon
+    fd = ipc_connect
+  if fd < 0
+    return ""
+  ipc_send_on_fd fd cmd args_json

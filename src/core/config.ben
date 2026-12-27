@@ -40,7 +40,9 @@ struct CanopyAccount
   sync_shared_drives: bool
   hearth_id: String
   rclone: String
+  kind: String = "google"
   phase: String
+  state_message: String = ""
   last_sync: i64
   quota_used: i64
   quota_total: i64
@@ -67,6 +69,8 @@ struct CanopySettings
 struct CanopyConfig
   email: String
   paused: bool
+  overall_state: String = "idle"
+  connected: bool = false
   synced_folders: i64
   poll_seconds: i64
   settings: CanopySettings
@@ -200,6 +204,13 @@ def parse_account_obj raw:String -> CanopyAccount
   mut name = core_json_util.j_str_field raw "name" ""
   if name.is_empty
     name = email
+  rclone_val = core_json_util.j_str_field raw "rclone" ""
+  mut kind_val = core_json_util.j_str_field raw "kind" ""
+  if kind_val.is_empty
+    if not rclone_val.is_empty
+      kind_val = "rclone"
+    else
+      kind_val = "google"
   CanopyAccount {
     id: acc_id,
     email,
@@ -214,8 +225,10 @@ def parse_account_obj raw:String -> CanopyAccount
     sync_shared_with_me: core_json_util.j_bool_field raw "sync_shared_with_me" false,
     sync_shared_drives: core_json_util.j_bool_field raw "sync_shared_drives" true,
     hearth_id: core_json_util.j_str_field raw "hearth_id" "",
-    rclone: core_json_util.j_str_field raw "rclone" "",
+    rclone: rclone_val,
+    kind: kind_val,
     phase: "idle",
+    state_message: "",
     last_sync: 0,
     quota_used: 0,
     quota_total: 0
@@ -224,8 +237,8 @@ def parse_account_obj raw:String -> CanopyAccount
 def read_cfg_file live_path:String _unused_shadow:String -> String
   (fs.read_text live_path) ?? ""
 
-def canopy_load_settings -> CanopySettings
-  raw = (read_cfg_file core_paths.canopy_settings_path core_paths.canopy_shadow_settings_path).trim
+def canopy_settings_from_json raw_in:String -> CanopySettings
+  raw = raw_in.trim
   mut s = canopy_default_settings
   if raw.is_empty
     return s
@@ -252,6 +265,10 @@ def canopy_load_settings -> CanopySettings
   s.appearance = core_json_util.j_str_field raw "appearance" "auto"
   s.start_at_login = core_json_util.j_bool_field raw "start_at_login" true
   s
+
+def canopy_load_settings -> CanopySettings
+  raw = (read_cfg_file core_paths.canopy_settings_path core_paths.canopy_shadow_settings_path).trim
+  canopy_settings_from_json raw
 
 def canopy_load_accounts -> Array[CanopyAccount]
   raw = (read_cfg_file core_paths.canopy_accounts_path "").trim
@@ -358,9 +375,16 @@ def canopy_load_config -> CanopyConfig
     email = accts[0].email
     for a in accts
       total_roots += a.roots.length
+  mut overall_state = "idle"
+  if accts.length == 0
+    overall_state = "empty"
+  elif s.paused
+    overall_state = "paused"
   CanopyConfig {
     email,
     paused: s.paused,
+    overall_state,
+    connected: false,
     synced_folders: total_roots,
     poll_seconds: s.poll_seconds,
     settings: s,

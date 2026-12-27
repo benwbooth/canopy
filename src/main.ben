@@ -1,162 +1,35 @@
-## Transpiled from canopy/src/main.rs via ben-port v2, wired to single, desktop, cli, controller, bridge, ui_main_window.
-import env
-import json
-import string
-import ui
-import ui_anim
-import wayland
-import cli
-import controller
+## Canopy entry point: CLI dispatch, single-instance lock, Hearth theme sync,
+## --screenshot / CANOPY_TEST support, and retained BenUI QML window.
 import bridge
-import desktop
+import cli
+import core_ipc
+import core_paths
+import env
+import fs
+import json
+import libc
+import process
+import qml.qml_registry
 import single
-import ui_main_window
-import ui_icons
+import string
+import ui_controls_basic
+import ui_core
+import ui_items
+import ui_js
+import ui_scene
 
-def apply_test_steps inout ctl:CanopyController spec:String -> ()
-  if spec.is_empty
-    return ()
-  for raw_step in spec.split ";"
-    s = raw_step.trim
-    if s.is_empty
-      continue
-    eq = s.index_of "="
-    mut cmd = s
-    mut arg = ""
-    if eq >= 0
-      cmd = s[0:eq]
-      arg = s[eq + 1:]
-    if cmd == "page"
-      if arg == "browse:my_drive" or arg == "mydrive"
-        bridge.canopy_bridge_dispatch ctl "nav:mydrive"
-      elif arg == "browse:shared" or arg == "shared"
-        bridge.canopy_bridge_dispatch ctl "nav:shared"
-      elif arg == "browse:shared_drives" or arg == "drives"
-        bridge.canopy_bridge_dispatch ctl "nav:drives"
-      elif arg == "browse:starred" or arg == "starred"
-        bridge.canopy_bridge_dispatch ctl "nav:starred"
-      else
-        bridge.canopy_bridge_dispatch ctl "nav:${arg}"
-    elif cmd == "folder"
-      mut fi: i64 = 0
-      while fi < ctl.browse_items.length
-        if ctl.browse_items[fi].name == arg
-          bridge.canopy_bridge_dispatch ctl "browse_open:${fi}"
-          break
-        fi += 1
-    elif cmd == "search"
-      ctl.search_text = arg
-      ctl.active_page = "search"
-      controller.canopy_controller_reload_browse ctl
-    elif cmd == "light"
-      ctl.cfg.settings.appearance = "light"
-    elif cmd == "dark"
-      ctl.cfg.settings.appearance = "dark"
-    elif cmd == "sheet"
-      if arg == "add"
-        bridge.canopy_bridge_dispatch ctl "sheet:add_folder"
-      elif arg == "progress"
-        bridge.canopy_bridge_dispatch ctl "action:progress"
-      elif arg == "help"
-        bridge.canopy_bridge_dispatch ctl "action:help"
-      elif arg == "share"
-        if ctl.browse_items.length > 0
-          bridge.canopy_bridge_dispatch ctl "browse_share:0"
-        else
-          ctl.share_path = "Document.gddoc"
-          ctl.share_url = "https://docs.google.com/document/d/demo/edit"
-          ctl.active_sheet = "share"
-      else
-        bridge.canopy_bridge_dispatch ctl "sheet:${arg}"
-    elif cmd == "appmenu"
-      bridge.canopy_bridge_dispatch ctl "action:menu"
-    elif cmd == "newmenu"
-      bridge.canopy_bridge_dispatch ctl "browse:new_menu"
-    elif cmd == "helptopic"
-      bridge.canopy_bridge_dispatch ctl "help_topic:${arg}"
-    elif cmd == "helppage"
-      bridge.canopy_bridge_dispatch ctl "help_tab:${arg}"
-    elif cmd == "review"
-      bridge.canopy_bridge_dispatch ctl "sheet:preview"
-    elif cmd == "close"
-      bridge.canopy_bridge_dispatch ctl "sheet:close"
-      bridge.canopy_bridge_dispatch ctl "menu:close"
-    elif cmd == "action"
-      bridge.canopy_bridge_dispatch ctl arg
+def _eprintln msg:String -> ()
+  _ = libc.write_str 2 "$msg\n"
 
-def _session_key ctl:CanopyController -> String
-  "${ctl.active_page}|${ctl.active_account}|${ctl.filter_kind}|${ctl.sidebar_open}|${ctl.search_text}|${ctl.browse_stack_ids.join "/"}|${ctl.settings_tab}|${ctl.account_tab}"
+def main -> ()
+  raw_args = cli_args
+  mut args: Array[String] = []
+  mut ai: i64 = 1
+  while ai < raw_args.length
+    args.push raw_args[ai]
+    ai += 1
 
-def _save_session ctl:CanopyController scroll_y:i64 -> ()
-  mut o = json.empty_obj
-  o.set "active_page" (json.from_str ctl.active_page)
-  o.set "active_account" (json.from_str ctl.active_account)
-  o.set "filter_kind" (json.from_str ctl.filter_kind)
-  o.set "sidebar_open" (json.from_bool ctl.sidebar_open)
-  o.set "search_text" (json.from_str ctl.search_text)
-  mut ids_arr: Array[json.Json] = []
-  for id_s in ctl.browse_stack_ids
-    ids_arr.push (json.from_str id_s)
-  o.set "browse_stack_ids" (json.from_array ids_arr)
-  mut names_arr: Array[json.Json] = []
-  for nm_s in ctl.browse_stack_names
-    names_arr.push (json.from_str nm_s)
-  o.set "browse_stack_names" (json.from_array names_arr)
-  o.set "settings_tab" (json.from_i64 ctl.settings_tab)
-  o.set "account_tab" (json.from_str ctl.account_tab)
-  o.set "scroll_y" (json.from_i64 scroll_y)
-  _ = ui.session_save "canopy" (json.stringify o)
-
-def _restore_session inout ctl:CanopyController inout scroll_y:i64 -> ()
-  raw = ui.session_load "canopy"
-  if raw.is_empty
-    return ()
-  j = (json.try_parse raw) ?? json.null_val
-  if not j.is_object
-    return ()
-  if j.has "active_page" and (j.get "active_page").is_string
-    pg = (j.get "active_page").to_str
-    if pg == "activity" or pg == "folders" or pg == "issues" or pg == "mydrive" or pg == "shared" or pg == "drives" or pg == "starred" or pg == "search"
-      ctl.active_page = pg
-  if j.has "active_account" and (j.get "active_account").is_string
-    acc = (j.get "active_account").to_str
-    if not acc.is_empty
-      ctl.active_account = acc
-  if j.has "filter_kind" and (j.get "filter_kind").is_string
-    ctl.filter_kind = (j.get "filter_kind").to_str
-  if j.has "sidebar_open" and (j.get "sidebar_open").is_bool
-    ctl.sidebar_open = (j.get "sidebar_open").is_truthy
-  if j.has "search_text" and (j.get "search_text").is_string
-    ctl.search_text = (j.get "search_text").to_str
-  if j.has "browse_stack_ids" and (j.get "browse_stack_ids").is_array and j.has "browse_stack_names" and (j.get "browse_stack_names").is_array
-    mut ids: Array[String] = []
-    for it in (j.get "browse_stack_ids").items
-      if it.is_string
-        ids.push it.to_str
-    mut nms: Array[String] = []
-    for it in (j.get "browse_stack_names").items
-      if it.is_string
-        nms.push it.to_str
-    if ids.length == nms.length
-      ctl.browse_stack_ids = ids
-      ctl.browse_stack_names = nms
-  if j.has "settings_tab" and (j.get "settings_tab").is_number
-    st_tab = (j.get "settings_tab").to_i64
-    if st_tab >= 0 and st_tab <= 10
-      ctl.settings_tab = st_tab
-  if j.has "account_tab" and (j.get "account_tab").is_string
-    at = (j.get "account_tab").to_str
-    if not at.is_empty
-      ctl.account_tab = at
-  if j.has "scroll_y" and (j.get "scroll_y").is_number
-    sy = (j.get "scroll_y").to_i64
-    if sy >= 0
-      scroll_y = sy
-  if ctl.active_page == "mydrive" or ctl.active_page == "shared" or ctl.active_page == "drives" or ctl.active_page == "starred" or ctl.active_page == "search"
-    controller.canopy_controller_reload_browse ctl
-
-def main_entry args:Array[String] -> i64
-  if args.length > 0
+  if not args.is_empty
     first = args[0]
     if cli.cli_is_command first
       mut rest: Array[String] = []
@@ -164,170 +37,103 @@ def main_entry args:Array[String] -> i64
       while k < args.length
         rest.push args[k]
         k += 1
-      return cli.cli_run first rest
+      rc = cli.cli_run first rest
+      if rc != 0
+        process.exit rc
+      return ()
 
-  mut background = false
+  mut shot_path = ""
   mut open_share = ""
   mut open_add = ""
-  mut shot_path = ""
+  mut background = false
   mut i: i64 = 0
   while i < args.length
     a = args[i]
     mut next = ""
-    if i + 1 < args.length
+    if (i + 1) < args.length
       next = args[i + 1]
     if a == "--help" or a == "-h" or a == "help"
       print cli.cli_usage
-      return 0
-    elif a == "--version" or a == "version"
+      return ()
+    elif a == "--version" or a == "-V" or a == "version"
       print "canopy 0.1.0"
-      return 0
+      return ()
     elif a == "--background"
       background = true
+      env.set_env "CANOPY_BACKGROUND" "1"
     elif a == "--share"
       open_share = cli.cli_abs_path next
+      env.set_env "CANOPY_OPEN_SHARE" open_share
       i += 1
     elif a == "--add-folder"
       open_add = cli.cli_abs_path next
+      env.set_env "CANOPY_OPEN_ADD" open_add
       i += 1
     elif a == "--screenshot"
       shot_path = cli.cli_abs_path next
-      env.set_env "BENUI_SCREENSHOT" shot_path
+      env.set_env "CANOPY_SCREENSHOT" shot_path
       i += 1
     else
-      print "canopy: unknown option ${a}\n\n${cli.cli_usage}"
-      return 2
+      _eprintln "canopy: unknown option $a\n\n${cli.cli_usage}"
+      process.exit 2
     i += 1
 
   if shot_path.is_empty
+    shot_path = (env.get "CANOPY_SCREENSHOT") ?? ""
+  if shot_path.is_empty
     shot_path = (env.get "BENUI_SCREENSHOT") ?? ""
 
-  mut ctl = controller.canopy_controller_new
-  mut scroll_y: i64 = 0
   test_spec = (env.get "CANOPY_TEST") ?? ""
-  if shot_path.is_empty and test_spec.is_empty
-    _restore_session ctl scroll_y
-  if not open_share.is_empty
-    ctl.share_path = open_share
-    ctl.active_sheet = "share"
-  elif not open_add.is_empty
-    ctl.add_folder_path = open_add
-    ctl.active_sheet = "add_folder"
+  uiprobe = (env.get "UIPROBE_SCRIPT") ?? ""
+  has_shot = not shot_path.is_empty
+  has_test = (not test_spec.is_empty) or (not uiprobe.is_empty)
 
-  if not test_spec.is_empty
-    apply_test_steps ctl test_spec
+  ## For single-shot --screenshot (no CANOPY_TEST steps), let ui_scene.run capture directly.
+  if has_shot and test_spec.is_empty
+    env.set_env "BENUI_SCREENSHOT" shot_path
 
   if background
-    print "canopy-ben: background daemon ready (${ctl.cfg.email})"
-    return 0
+    _ = spawn fn () -> ()
+      _ = core_ipc.ipc_call "status" "{}"
 
-  if shot_path.is_empty and test_spec.is_empty
-    if not (single.single_claim_or_forward "{}")
-      return 0
+  ## Single GUI instance at a time; tests and screenshots run isolated.
+  if (not has_shot) and (not has_test)
+    token = (env.get "XDG_ACTIVATION_TOKEN") ?? ""
+    req = json.obj [
+      json.kv "share" open_share,
+      json.kv "add" open_add,
+      json.kv "token" token,
+      json.kv_bool "background" background
+    ]
+    if not (single.single_claim_or_forward req)
+      return ()
 
-  mut win_w: i64 = 1100
-  mut win_h: i64 = 740
-  mut hovered_act = ""
-  mut sb_drag = false
-  mut sb_grab_off: i64 = 0
+  ## Match Hearth's appearance (light/dark/accent/reduceMotion) live.
+  hearth_file = "${core_paths.canopy_config_home}/hearth/settings.json"
+  if let Ok(t) = fs.read_text hearth_file
+    v = json.parse t
+    app = v.get "appearance"
+    if app.is_object
+      env.set_env "CANOPY_HEARTH" app.stringify
 
-  if not shot_path.is_empty
-    canvas = ui.ui_canvas_new win_w win_h
-    ids = ui_main_window.qml_canopy_window ctl win_w win_h scroll_y
-    ui.ui_render_tree_hovered canvas ids.tree ""
-    ui_icons.draw_icon_overlays canvas ids.tree ids.overlays ids.modal_id
-    mut ok = false
-    if shot_path.ends_with ".png"
-      ok = ui.canvas_save_png canvas shot_path
-    else
-      ok = ui.ui_save_ppm canvas shot_path
-    if ok
-      print "canopy-ben: saved screenshot ${shot_path}"
-      return 0
-    print "canopy-ben: failed to save screenshot ${shot_path}"
-    return 1
+  ui_controls_basic.init ()
+  bridge.register_canopy ()
+  qml.qml_registry.register_all ()
 
-  if ui.ui_window_open_app "Canopy" "io.github.benwbooth.Canopy" true
-    init_w = ui.ui_window_width
-    init_h = ui.ui_window_height
-    if init_w >= 640 and init_h >= 480
-      win_w = init_w
-      win_h = init_h
-    canvas = ui.ui_canvas_new win_w win_h
-    mut ui_tree = ui.ui_tree_new_pooled ui.hearth_dark
-    mut ids = ui_main_window.canopy_ids_init ui_tree
-    mut last_saved_key = _session_key ctl
-    while not ctl.should_quit
-      ui.repaint_begin_frame
-      if ctl.scroll_reset
-        scroll_y = 0
-        ctl.scroll_reset = false
-      ui_main_window.qml_canopy_window_into ui_tree ctl win_w win_h scroll_y ids
-      if ids.scroll_id >= 0 and ids.scroll_id < ids.tree.nodes.length
-        scroll_y = ids.tree.nodes[ids.scroll_id].value
-      ui.ui_render_tree_hovered canvas ids.tree hovered_act
-      ui_icons.draw_icon_overlays canvas ids.tree ids.overlays ids.modal_id
-      _ = ui.ui_window_present canvas
-      anim_ms = ui_anim.next_repaint_timeout_ms
-      ev = if (anim_ms >= 0) then (ui.ui_window_wait_event_timeout anim_ms) else ui.ui_window_wait_event
-      if ev < 0
-        ctl.should_quit = true
-      elif ev == 1
-        mx = ui.ui_mouse_x
-        my = ui.ui_mouse_y
-        if ids.scroll_id >= 0 and (ui.ui_scrollbar_hit ids.tree ids.scroll_id mx my)
-          sb_drag = true
-          ui.ui_set_scrollbar_dragging true
-          sb_grab_off = ui.ui_scrollbar_thumb_offset ids.tree ids.scroll_id my
-          scroll_y = ui.ui_scrollbar_y_for_mouse ids.tree ids.scroll_id my sb_grab_off
-        else
-          act = ui.ui_hit_test ids.tree mx my
-          bridge.canopy_bridge_dispatch ctl act
-          cur_key = _session_key ctl
-          if cur_key != last_saved_key
-            last_saved_key = cur_key
-            _save_session ctl scroll_y
-      elif ev == 2
-        nw = ui.ui_window_width
-        nh = ui.ui_window_height
-        if nw >= 640 and nh >= 480
-          win_w = nw
-          win_h = nh
-          ui.ui_canvas_resize canvas win_w win_h
-      elif ev == 3
-        scroll_y = scroll_y + ui.ui_scroll_dy
-        if scroll_y < 0
-          scroll_y = 0
-      elif ev == 4
-        mods = wayland.sget wayland.wl_state 36
-        bridge.canopy_bridge_key ctl ui.ui_key_code ui.ui_key_char mods
-        cur_key = _session_key ctl
-        if cur_key != last_saved_key
-          last_saved_key = cur_key
-          _save_session ctl scroll_y
-      elif ev == 5
-        mx = ui.ui_mouse_x
-        my = ui.ui_mouse_y
-        if sb_drag
-          if ui.ui_mouse_down and ids.scroll_id >= 0
-            scroll_y = ui.ui_scrollbar_y_for_mouse ids.tree ids.scroll_id my sb_grab_off
-          else
-            sb_drag = false
-            ui.ui_set_scrollbar_dragging false
-        else
-          hovered_act = ui.ui_hit_test ids.tree mx my
-    _save_session ctl scroll_y
-    return 0
+  win = ui_core.create "Main" (ui_core.root_ctx ()) -1
+  ui_items.polish_all
+  bridge.pump ()
+  ui_items.polish_all
 
-  print "canopy-ben: ${ctl.cfg.email} (${ctl.events.length} activity events)"
-  0
+  pump_timer = ui_core.create "Timer" (ui_core.root_ctx ()) win
+  ui_core.write_raw pump_timer "interval" (ui_js.num 150.0)
+  ui_core.write_raw pump_timer "repeat" (ui_js.bool true)
+  ui_core.write_raw pump_timer "running" (ui_js.bool true)
+  _ = ui_core.connect pump_timer "triggered" (fn (_a:Array[ui_js.Val]) -> ui_js.Val
+    bridge.pump ()
+    ui_js.Val.Undef
+  ) false
 
-def run_main raw_args:Array[String] -> i64
-  mut args: Array[String] = []
-  mut ai: i64 = 1
-  while ai < raw_args.length
-    args.push raw_args[ai]
-    ai += 1
-  main_entry args
-
-exit (run_main cli_args)
+  code = ui_scene.run win
+  if code != 0
+    process.exit code

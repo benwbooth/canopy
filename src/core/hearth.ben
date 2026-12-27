@@ -69,19 +69,26 @@ def hearth_settings_raw -> String
     raw = ((fs.read_text core_paths.canopy_hearth_settings_path) ?? "").trim
   raw
 
+def hearth_appearance_obj raw:String -> String
+  app_raw = (core_json_util.j_raw_field raw "appearance").trim
+  if app_raw.starts_with "{"
+    return app_raw
+  raw
+
 ## Returns true when Hearth settings explicitly request light mode.
 def hearth_prefers_light -> bool
   raw = hearth_settings_raw
   if raw.is_empty
     return false
-  if not ((core_json_util.j_raw_field raw "dark").is_empty)
-    return not (core_json_util.j_bool_field raw "dark" true)
-  m = (core_json_util.j_str_field raw "mode" "").to_ascii_lower
+  obj = hearth_appearance_obj raw
+  if not ((core_json_util.j_raw_field obj "dark").is_empty)
+    return not (core_json_util.j_bool_field obj "dark" true)
+  m = (core_json_util.j_str_field obj "mode" "").to_ascii_lower
   if m == "light"
     return true
   if m == "dark"
     return false
-  t = (core_json_util.j_str_field raw "theme" "").to_ascii_lower
+  t = (core_json_util.j_str_field obj "theme" "").to_ascii_lower
   if t == "light" or (t.contains "light")
     return true
   if t == "dark" or (t.contains "dark")
@@ -89,17 +96,24 @@ def hearth_prefers_light -> bool
   a = (core_json_util.j_str_field raw "appearance" "").to_ascii_lower
   if a == "light"
     return true
-  cs = (core_json_util.j_str_field raw "colorScheme" "").to_ascii_lower
+  cs = (core_json_util.j_str_field obj "colorScheme" "").to_ascii_lower
   cs.contains "light"
 
 def hearth_reduce_motion -> bool
   raw = hearth_settings_raw
   if raw.is_empty
     return false
+  obj = hearth_appearance_obj raw
+  if not ((core_json_util.j_raw_field obj "reduceMotion").is_empty)
+    return core_json_util.j_bool_field obj "reduceMotion" false
   core_json_util.j_bool_field raw "reduceMotion" false
 
 def hearth_accent_hex -> String
   raw = hearth_settings_raw
   if raw.is_empty
     return ""
+  obj = hearth_appearance_obj raw
+  a = core_json_util.j_str_field obj "accent" ""
+  if not a.is_empty
+    return a
   core_json_util.j_str_field raw "accent" ""
