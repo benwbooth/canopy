@@ -803,13 +803,10 @@ def build_MacMenuItem _q_req:ui_core.BuildReq -> i64
   _q_o28 = ui_core.child "SequentialAnimation" _q_ctx _q_o0
   ui_core.set_id _q_ctx "blink" _q_o28
   _q_o29 = ui_core.child "PropertyAction" _q_ctx _q_o28
-  _ = ui_core.declare _q_o29 "blinkOff" "var" (ui_js.Val.Undef)
   _q_o30 = ui_core.child "PauseAnimation" _q_ctx _q_o28
   _q_o31 = ui_core.child "PropertyAction" _q_ctx _q_o28
-  _ = ui_core.declare _q_o31 "blinkOff" "var" (ui_js.Val.Undef)
   _q_o32 = ui_core.child "PauseAnimation" _q_ctx _q_o28
   _q_o33 = ui_core.child "PropertyAction" _q_ctx _q_o28
-  _ = ui_core.declare _q_o33 "chosen" "var" (ui_js.Val.Undef)
   ui_core.defer_bindings_begin ()
   ui_core.set_value _q_o0 "shortcutText" (ui_js.str "")
   ui_core.set_value _q_o0 "shortcut" (ui_js.Val.Undef)
@@ -927,12 +924,15 @@ def build_MacMenuItem _q_req:ui_core.BuildReq -> i64
   ui_core.bind _q_o25 "active" (fn () -> ui_js.Val = _q_bind_92 _q_ctx _q_o25)
   ui_core.set_value _q_o25 "sourceComponent" (ui_js.ref _q_o27)
   ui_core.bind _q_o29 "target" (fn () -> ui_js.Val = _q_bind_93 _q_ctx _q_o29)
+  ui_core.set_value _q_o29 "property" (ui_js.str "blinkOff")
   ui_core.set_value _q_o29 "value" (ui_js.bool true)
   ui_core.bind _q_o30 "duration" (fn () -> ui_js.Val = _q_bind_94 _q_ctx _q_o30)
   ui_core.bind _q_o31 "target" (fn () -> ui_js.Val = _q_bind_95 _q_ctx _q_o31)
+  ui_core.set_value _q_o31 "property" (ui_js.str "blinkOff")
   ui_core.set_value _q_o31 "value" (ui_js.bool false)
   ui_core.bind _q_o32 "duration" (fn () -> ui_js.Val = _q_bind_96 _q_ctx _q_o32)
   ui_core.bind _q_o33 "target" (fn () -> ui_js.Val = _q_bind_97 _q_ctx _q_o33)
+  ui_core.set_value _q_o33 "property" (ui_js.str "chosen")
   ui_core.set_value _q_o33 "value" (ui_js.bool false)
   ui_core.defer_bindings_end ()
   _q_o0

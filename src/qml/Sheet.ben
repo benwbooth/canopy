@@ -167,12 +167,9 @@ def build_Sheet _q_req:ui_core.BuildReq -> i64
   _q_o9 = ui_core.child "Transition" _q_ctx _q_o0
   _q_o10 = ui_core.child "ParallelAnimation" _q_ctx _q_o9
   _q_o11 = ui_core.child "NumberAnimation" _q_ctx _q_o10
-  _ = ui_core.declare _q_o11 "opacity" "var" (ui_js.Val.Undef)
   _q_o12 = ui_core.child "NumberAnimation" _q_ctx _q_o10
-  _ = ui_core.declare _q_o12 "scale" "var" (ui_js.Val.Undef)
   _q_o13 = ui_core.child "Transition" _q_ctx _q_o0
   _q_o14 = ui_core.child "NumberAnimation" _q_ctx _q_o13
-  _ = ui_core.declare _q_o14 "opacity" "var" (ui_js.Val.Undef)
   _q_t1 = ui_js.raw_ref (ui_core.id_of _q_ctx "content")
   if _q_t1 < 0
     ui_core.alias _q_o0 "body" (ui_core.peek_ref _q_o0 "content") "data"
@@ -224,14 +221,17 @@ def build_Sheet _q_req:ui_core.BuildReq -> i64
   ui_core.bind_sub _q_o8 "anchors" "right" (fn () -> ui_js.Val = _q_bind_20 _q_ctx _q_o8)
   ui_core.set_value _q_o8 "spacing" (ui_js.num 10.0)
   ui_core.set_value _q_o0 "enter" (ui_js.ref _q_o9)
+  ui_core.set_value _q_o11 "property" (ui_js.str "opacity")
   ui_core.set_value _q_o11 "from" (ui_js.num 0.0)
   ui_core.set_value _q_o11 "to" (ui_js.num 1.0)
   ui_core.set_value _q_o11 "duration" (ui_js.num 160.0)
+  ui_core.set_value _q_o12 "property" (ui_js.str "scale")
   ui_core.set_value _q_o12 "from" (ui_js.num 0.96)
   ui_core.set_value _q_o12 "to" (ui_js.num 1.0)
   ui_core.set_value _q_o12 "duration" (ui_js.num 200.0)
   ui_core.bind_sub _q_o12 "easing" "type" (fn () -> ui_js.Val = _q_bind_21 _q_ctx _q_o12)
   ui_core.set_value _q_o0 "exit" (ui_js.ref _q_o13)
+  ui_core.set_value _q_o14 "property" (ui_js.str "opacity")
   ui_core.set_value _q_o14 "from" (ui_js.num 1.0)
   ui_core.set_value _q_o14 "to" (ui_js.num 0.0)
   ui_core.set_value _q_o14 "duration" (ui_js.num 140.0)

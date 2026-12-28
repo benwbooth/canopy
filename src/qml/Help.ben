@@ -256,5 +256,7 @@ def build_Help _q_req:ui_core.BuildReq -> i64
 
 pub def register -> ()
   ui_items.init ()
+  ui_core.begin_create ()
   _q_s = build_Help (ui_core.BuildReq { ctx: ui_core.root_ctx (), parent: -1, into: -1 })
   ui_core.register_singleton "Help" _q_s
+  ui_core.end_create ()

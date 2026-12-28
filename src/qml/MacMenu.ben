@@ -297,12 +297,10 @@ def build_MacMenu _q_req:ui_core.BuildReq -> i64
   _q_o6 = ui_core.child "ScrollIndicator" _q_ctx _q_o5
   _q_o7 = ui_core.child "Transition" _q_ctx _q_o0
   _q_o8 = ui_core.child "NumberAnimation" _q_ctx _q_o7
-  _ = ui_core.declare _q_o8 "opacity" "var" (ui_js.Val.Undef)
   _q_o9 = ui_core.child "Transition" _q_ctx _q_o0
   _q_o10 = ui_core.child "SequentialAnimation" _q_ctx _q_o9
   _q_o11 = ui_core.child "PauseAnimation" _q_ctx _q_o10
   _q_o12 = ui_core.child "NumberAnimation" _q_ctx _q_o10
-  _ = ui_core.declare _q_o12 "opacity" "var" (ui_js.Val.Undef)
   _q_t4 = ui_js.raw_ref (ui_core.id_of _q_ctx "style")
   if _q_t4 < 0
     ui_core.alias _q_o0 "dark" (ui_core.peek_ref _q_o0 "style") "dark"
@@ -346,12 +344,14 @@ def build_MacMenu _q_req:ui_core.BuildReq -> i64
   _q_t21 = ui_core.attached _q_o5 "ScrollIndicator"
   ui_core.set_value _q_t21 "vertical" (ui_js.ref _q_o6)
   ui_core.set_value _q_o0 "enter" (ui_js.ref _q_o7)
+  ui_core.set_value _q_o8 "property" (ui_js.str "opacity")
   ui_core.set_value _q_o8 "from" (ui_js.num 0.0)
   ui_core.set_value _q_o8 "to" (ui_js.num 1.0)
   ui_core.bind _q_o8 "duration" (fn () -> ui_js.Val = _q_bind_26 _q_ctx _q_o8)
   ui_core.bind_sub _q_o8 "easing" "type" (fn () -> ui_js.Val = _q_bind_27 _q_ctx _q_o8)
   ui_core.set_value _q_o0 "exit" (ui_js.ref _q_o9)
   ui_core.bind _q_o11 "duration" (fn () -> ui_js.Val = _q_bind_28 _q_ctx _q_o11)
+  ui_core.set_value _q_o12 "property" (ui_js.str "opacity")
   ui_core.set_value _q_o12 "from" (ui_js.num 1.0)
   ui_core.set_value _q_o12 "to" (ui_js.num 0.0)
   ui_core.bind _q_o12 "duration" (fn () -> ui_js.Val = _q_bind_29 _q_ctx _q_o12)
