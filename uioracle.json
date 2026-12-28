@@ -20,12 +20,9 @@
   "timeout_s": 90,
   "seeds": [
     ["key Escape"],
-    ["key Escape", "key Ctrl+2"],
-    ["key Escape", "key Ctrl+3"],
-    ["key Escape", "key Ctrl+,"],
-    ["key Escape", "key F1"],
-    ["key Escape", "key Ctrl+/"],
-    ["key Escape", "key Ctrl+Alt+s"]
+    ["key Escape", "click 130 143"],
+    ["key Escape", "click 130 172"],
+    ["key Escape", "click 1000 30"]
   ],
   "skip_labels": [
     "Sign In with Google",
