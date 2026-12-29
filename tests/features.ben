@@ -1,804 +1,879 @@
-## Pure-BenLang Per-Feature Verification Suite for `canopy-ben`
-## Zero Python anywhere — compiled & executed natively via BenLang (`ben lang emit-cpp` + `g++`).
+## Repeatable end-to-end feature test suite for Canopy (Pure BenLang + BenUI + CLI).
+## Zero Python, zero emit-cpp/g++ — compiles natively via `ben lang build` (LLVM 21).
+##
+## Runs in a fully isolated temporary XDG + CANOPY_RUNTIME_DIR environment with
+## BEN_NO_CRASH_UI=1, BEN_UI_PERF=1, and BEN_CRASH_DIR so it never touches the
+## user's live config, data, or running canopyd daemon.
+##
+## Self-spawns `--mock-daemon <sock_path> <sync_dir>` to run a pure-BenLang
+## AF_UNIX JSON-line MockCanopyDaemon for deterministic connected-account tests.
+##
+## Build & run:
+##   ben lang build /home/ben/src/canopy/tests/features.ben -o /tmp/canopy_features
+##   BEN_NO_CRASH_UI=1 /tmp/canopy_features
+
 import env
 import ffi
 import fs
+import json
+import net
+import path
 import process
 import string
 
-struct FeatureTest
-  suite: String
-  name: String
-  description: String
-
-struct FeatureResult
-  suite: String
-  name: String
-  status: String
-  reason: String
+def REPO_DIR -> String = "/home/ben/src/canopy"
 
 struct CmdResult
-  exit_code: i64
-  output: String
+  rc: i64
+  stdout: String
+  stderr: String
 
-struct BinBuf
-  ok: bool
-  err: String
-  ptr: i64
-  size: i64
+struct ProbeResult
+  rc: i64
+  stdout: String
+  stderr: String
+  out_dir: String
+  crashes: Array[String]
+  js_errors: Array[String]
 
-struct PpmImage
-  ok: bool
-  err: String
-  width: i64
-  height: i64
-  maxval: i64
-  buf_ptr: i64
-  buf_size: i64
-  pixel_offset: i64
+struct Point
+  found: bool
+  x: i64
+  y: i64
 
-struct PpmStats
-  total_pixels: i64
-  non_bg_pixels: i64
-  bright_pixels: i64
-  accent_pixels: i64
+struct TestRunner
+  passed: i64
+  failed: i64
+  total: i64
 
-struct PpmDiff
-  ok: bool
-  err: String
-  total_pixels: i64
-  diff_pixels: i64
-  diff_pct_x100: i64
-  mae_pct_x100: i64
+def kv_raw key:String raw_val:String -> String
+  "${json.quote key}:$raw_val"
 
-struct GapRecord
-  category: String
-  severity: String
-  description: String
+def round_f64 v:f64 -> i64
+  if v >= 0.0
+    return (v + 0.5) as i64
+  (v - 0.5) as i64
 
-def abs_i64 x:i64 -> i64
-  if x < 0
-    return 0 - x
-  x
+def max_f64 a:f64 b:f64 -> f64
+  if a >= b then a else b
 
-def fmt_x100 val:i64 -> String
-  whole = val / 100
-  frac = abs_i64 (val % 100)
+def fmt_secs ms:i64 -> String
+  centis = if ms < 0 then 0 else (ms / 10)
+  whole = centis / 100
+  frac = centis % 100
   if frac < 10
-    return "$whole.0$frac"
-  "$whole.$frac"
+    return "${whole}.0${frac}s"
+  "${whole}.${frac}s"
 
-def run_sh_capture cmd:String log_path:String -> CmdResult
-  rc_path = "${log_path}.rc"
-  wrapped = "($cmd) > '$log_path' 2>&1; printf '%s' \"$?\" > '$rc_path'"
-  _ = proc_exec "/bin/sh" ["-c", wrapped]
-  rc_str = ((fs.read_text rc_path) ?? "1").trim
-  code = rc_str.parse_i64 1
-  output = (fs.read_text log_path) ?? ""
-  CmdResult
-    exit_code: code
-    output
+def str_in_array xs:Array[String] needle:String -> bool
+  for x in xs
+    if x == needle
+      return true
+  false
 
-def first_error_line txt:String -> String
-  for line in txt.lines
-    t = line.trim
-    if (t.contains "error:") or (t.contains "error[E")
-      if t.length > 110
-        return t[0:110]
-      return t
+def any_contains xs:Array[String] needle:String -> bool
+  for x in xs
+    if x.contains needle
+      return true
+  false
+
+def arrays_equal a:Array[String] b:Array[String] -> bool
+  if a.length != b.length
+    return false
+  mut i: i64 = 0
+  while i < a.length
+    if a[i] != b[i]
+      return false
+    i += 1
+  true
+
+def expand_home raw:String -> String
+  if raw == "~"
+    return env.get_env_or "HOME" "/tmp"
+  if raw.starts_with "~/"
+    home = env.get_env_or "HOME" "/tmp"
+    return "$home/${raw[2:]}"
+  raw
+
+def resolve_binary -> String
+  ov = env.get_env_or "CANOPY_BIN" ""
+  if (not ov.is_empty) and (path.new ov).is_file
+    return ov
+  parity_path = "${REPO_DIR}/parity.json"
+  if (path.new parity_path).is_file
+    raw = (fs.read_text parity_path) ?? ""
+    cfg = json.parse raw
+    if cfg.is_object
+      launcher_raw = cfg.s "launcher"
+      if not launcher_raw.is_empty
+        launcher = expand_home launcher_raw
+        if (path.new launcher).is_file
+          return launcher
+  home = env.get_env_or "HOME" "/tmp"
+  cands: Array[String] = [
+    "$home/.local/bin/canopy",
+    "${REPO_DIR}/out/canopy"
+  ]
+  for cand in cands
+    if (path.new cand).is_file
+      return cand
   ""
 
-def count_error_lines txt:String -> i64
-  mut cnt: i64 = 0
-  for line in txt.lines
-    if (line.contains "error:") or (line.contains "error[E")
-      cnt += 1
-  cnt
+def self_exe_path -> String
+  match env.current_exe
+    Ok(p) -> return p.str
+    Err(_) -> ()
+  args = env.args
+  if args.length > 0
+    return args[0]
+  ""
 
-def read_binary_file path:String -> BinBuf
-  if not (fs_exists path)
-    return BinBuf
-      ok: false
-      err: "missing: $path"
-      ptr: 0
-      size: 0
-  mut ok = false
-  mut err = ""
-  mut ptr: i64 = 0
-  mut size: i64 = 0
+def ignore_sigpipe -> ()
   unsafe
     h = ffi.dlopen ""
-    fn_open = ffi.dlsym h "open"
-    fn_lseek = ffi.dlsym h "lseek"
-    fn_read = ffi.dlsym h "read"
-    fn_close = ffi.dlsym h "close"
-    fd_raw = ffi.call3 fn_open (ffi.cstr path) 0 0
-    fd_u = fd_raw & 4294967295
-    mut fd = fd_u
-    if fd_u >= 2147483648
-      fd = fd_u - 4294967296
-    if fd < 0
-      err = "open failed: $path"
-    else
-      sz = ffi.call3 fn_lseek fd 0 2
-      _ = ffi.call3 fn_lseek fd 0 0
-      if sz <= 0
-        err = "empty file: $path"
-      else
-        buf = ffi.alloc sz
-        if buf == 0
-          err = "alloc failed"
-        else
-          mut off: i64 = 0
-          while off < sz
-            n = ffi.call3 fn_read fd (buf + off) (sz - off)
-            if n <= 0
-              break
-            off += n
-          if off == sz
-            ptr = buf
-            size = sz
-            ok = true
-          else
-            ffi.free buf
-            err = "short read"
-      _ = ffi.call1 fn_close fd
-  BinBuf
-    ok
-    err
-    ptr
-    size
+    fn_sig = ffi.dlsym h "signal"
+    if fn_sig != 0
+      ## SIGPIPE = 13, SIG_IGN = 1
+      _ = ffi.call2 fn_sig 13 1
+  ()
 
-def free_bin_buf ptr:i64 -> ()
-  if ptr != 0
-    unsafe
-      ffi.free ptr
+## ── JS Error & Crash Detection ───────────────────────────────────────────────
+
+def is_word_byte b:i64 -> bool
+  (b >= 48 and b <= 57) or (b >= 65 and b <= 90) or (b >= 97 and b <= 122) or b == 95
 
 def is_ws_byte b:i64 -> bool
   b == 32 or b == 9 or b == 10 or b == 13
 
-def skip_ppm_ws_and_comments ptr:i64 size:i64 start:i64 -> i64
-  mut pos = start
-  unsafe
-    while pos < size
-      b = ffi.read_u8 ptr pos
-      if is_ws_byte b
-        pos += 1
-      elif b == 35
-        while pos < size and (ffi.read_u8 ptr pos) != 10
-          pos += 1
-      else
-        break
-  pos
-
-def read_ppm_int ptr:i64 size:i64 start:i64 -> Array[i64]
-  mut pos = skip_ppm_ws_and_comments ptr size start
-  mut val: i64 = 0
-  mut digits: i64 = 0
-  unsafe
-    while pos < size
-      b = ffi.read_u8 ptr pos
-      if b >= 48 and b <= 57
-        val = val * 10 + (b - 48)
-        digits += 1
-        pos += 1
-      else
-        break
-  if digits == 0
-    return [-1, pos]
-  [val, pos]
-
-def make_ppm_err msg:String -> PpmImage
-  PpmImage
-    ok: false
-    err: msg
-    width: 0
-    height: 0
-    maxval: 0
-    buf_ptr: 0
-    buf_size: 0
-    pixel_offset: 0
-
-def parse_ppm path:String -> PpmImage
-  buf = read_binary_file path
-  if not buf.ok
-    return make_ppm_err buf.err
-  if buf.size < 12
-    free_bin_buf buf.ptr
-    return make_ppm_err "PPM too small"
-  mut b0: i64 = 0
-  mut b1: i64 = 0
-  unsafe
-    b0 = ffi.read_u8 buf.ptr 0
-    b1 = ffi.read_u8 buf.ptr 1
-  if b0 != 80 or b1 != 54
-    free_bin_buf buf.ptr
-    return make_ppm_err "invalid PPM magic"
-  rw = read_ppm_int buf.ptr buf.size 2
-  w = rw[0]
-  rh = read_ppm_int buf.ptr buf.size rw[1]
-  h = rh[0]
-  rm = read_ppm_int buf.ptr buf.size rh[1]
-  maxv = rm[0]
-  mut px_off = rm[1]
-  if px_off < buf.size
-    mut sep: i64 = 0
-    unsafe
-      sep = ffi.read_u8 buf.ptr px_off
-    if is_ws_byte sep
-      px_off += 1
+def normalize_ws_lower s:String -> String
+  lo = s.to_lower
+  n = lo.length
+  mut parts: Array[String] = []
+  mut in_ws = false
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at lo i
+    if is_ws_byte b
+      if not in_ws
+        parts.push " "
+        in_ws = true
     else
-      free_bin_buf buf.ptr
-      return make_ppm_err "missing PPM whitespace"
-  if w <= 0 or h <= 0 or maxv != 255
-    free_bin_buf buf.ptr
-    return make_ppm_err "invalid PPM dims ${w}x${h}"
-  need = px_off + (w * h * 3)
-  if buf.size < need
-    free_bin_buf buf.ptr
-    return make_ppm_err "truncated PPM"
-  PpmImage
-    ok: true
-    err: ""
-    width: w
-    height: h
-    maxval: maxv
-    buf_ptr: buf.ptr
-    buf_size: buf.size
-    pixel_offset: px_off
+      parts.push (str_from_byte b)
+      in_ws = false
+    i += 1
+  parts.join ""
 
-def analyze_ppm img:PpmImage -> PpmStats
-  total = img.width * img.height
-  mut non_bg: i64 = 0
-  mut bright: i64 = 0
-  mut accent: i64 = 0
-  unsafe
-    p = img.buf_ptr + img.pixel_offset
-    bg_r = ffi.read_u8 p 0
-    bg_g = ffi.read_u8 p 1
-    bg_b = ffi.read_u8 p 2
-    mut i: i64 = 0
-    while i < total
-      idx = i * 3
-      r = ffi.read_u8 p idx
-      g = ffi.read_u8 p (idx + 1)
-      b = ffi.read_u8 p (idx + 2)
-      diff = (abs_i64 (r - bg_r)) + (abs_i64 (g - bg_g)) + (abs_i64 (b - bg_b))
-      if diff > 6
-        non_bg += 1
-      if r > 180 or g > 180 or b > 180
-        bright += 1
-      if b > r + 40 or g > r + 40
-        accent += 1
-      i += 1
-  PpmStats
-    total_pixels: total
-    non_bg_pixels: non_bg
-    bright_pixels: bright
-    accent_pixels: accent
+def has_word_token text:String tok:String -> bool
+  n = text.length
+  m = tok.length
+  if m == 0 or m > n
+    return false
+  mut i: i64 = 0
+  while i + m <= n
+    if text[i:(i + m)] == tok
+      left_ok = i == 0 or (not (is_word_byte (str_byte_at text (i - 1))))
+      right_ok = (i + m) == n or (not (is_word_byte (str_byte_at text (i + m))))
+      if left_ok and right_ok
+        return true
+    i += 1
+  false
 
-def diff_ppm ref_img:PpmImage ben_img:PpmImage -> PpmDiff
-  if ref_img.width != ben_img.width or ref_img.height != ben_img.height
-    return PpmDiff
-      ok: false
-      err: "dim mismatch ${ref_img.width}x${ref_img.height} vs ${ben_img.width}x${ben_img.height}"
-      total_pixels: 0
-      diff_pixels: 0
-      diff_pct_x100: 0
-      mae_pct_x100: 0
-  total = ref_img.width * ref_img.height
-  mut diff_px: i64 = 0
-  mut sum_abs: i64 = 0
-  unsafe
-    rp = ref_img.buf_ptr + ref_img.pixel_offset
-    bp = ben_img.buf_ptr + ben_img.pixel_offset
-    mut i: i64 = 0
-    while i < total
-      idx = i * 3
-      r1 = ffi.read_u8 rp idx
-      g1 = ffi.read_u8 rp (idx + 1)
-      b1 = ffi.read_u8 rp (idx + 2)
-      r2 = ffi.read_u8 bp idx
-      g2 = ffi.read_u8 bp (idx + 1)
-      b2 = ffi.read_u8 bp (idx + 2)
-      d = (abs_i64 (r1 - r2)) + (abs_i64 (g1 - g2)) + (abs_i64 (b1 - b2))
-      sum_abs += d
-      if d > 24
-        diff_px += 1
-      i += 1
-  diff_pct_x100 = (diff_px * 10000) / total
-  mae_pct_x100 = (sum_abs * 10000) / (total * 3 * 255)
-  PpmDiff
-    ok: true
-    err: ""
-    total_pixels: total
-    diff_pixels: diff_px
-    diff_pct_x100
-    mae_pct_x100
+def line_has_js_error line:String -> bool
+  norm = normalize_ws_lower line
+  for tok in ["typeerror", "referenceerror", "syntaxerror", "rangeerror", "uncaught error", "unhandled js"]
+    if has_word_token norm tok
+      return true
+  false
 
-def read_all_ben dir:String -> String
-  if not (fs_exists dir)
-    return ""
-  mut acc = ""
-  for name in (fs.list_dir dir)
-    if name == "." or name == ".." or name == "out" or name == ".git" or name == ".ben-cache"
+def extract_js_errors stdout:String stderr:String -> Array[String]
+  mut out: Array[String] = []
+  combined = "$stderr\n$stdout"
+  for line in (combined.split "\n")
+    if line_has_js_error line
+      t = line.trim
+      if t.length > 200
+        out.push t[0:200]
+      else
+        out.push t
+  out
+
+def filter_new_js js_list:Array[String] baseline:Array[String] -> Array[String]
+  mut out: Array[String] = []
+  for e in js_list
+    if not (str_in_array baseline e)
+      out.push e
+  out
+
+def list_crash_files crash_dir:String -> Array[String]
+  mut out: Array[String] = []
+  if not (fs.path_exists crash_dir)
+    return out
+  for name in (fs.list_dir crash_dir)
+    if name == "." or name == ".."
       continue
-    full = "$dir/$name"
-    if fs_is_dir full
-      acc = acc <> "\n" <> (read_all_ben full)
-    elif name.ends_with ".ben"
-      acc = acc <> "\n" <> ((fs.read_text full) ?? "")
-  acc
+    full = "$crash_dir/$name"
+    if (path.new full).is_file
+      out.push name
+  out
 
-def make_result ft:FeatureTest status:String reason:String -> FeatureResult
-  FeatureResult
-    suite: ft.suite
-    name: ft.name
-    status
-    reason
+## ── Pure-BenLang AF_UNIX JSON-Line MockCanopyDaemon ──────────────────────────
 
-def is_unimplemented_cli res:CmdResult -> bool
-  t = res.output.trim
-  res.exit_code == 0 and (t.starts_with "canopy-ben:")
+def mock_handle_req req:json.Json local_root:String -> String
+  req_id = if req.has "req" then (req.i "req") else 1
+  cmd = req.s "cmd"
 
-def build_feature_list -> Array[FeatureTest]
-  mut list: Array[FeatureTest] = []
-  ## 1. Compile surface (3)
-  list.push (FeatureTest
-    suite: "compile"
-    name: "core_ui_typecheck"
-    description: "Typecheck & emit-cpp build of src/main.ben + core/controller/bridge/ui")
-  list.push (FeatureTest
-    suite: "compile"
-    name: "ported_daemon_typecheck"
-    description: "Typecheck ported/src/main.ben & ported/core/src/bin/canopyd.ben")
-  list.push (FeatureTest
-    suite: "compile"
-    name: "prebuilt_app_binary"
-    description: "Pre-built out/canopy_ben ELF exists and executes cleanly")
+  if cmd == "status"
+    root_obj = json.obj [
+      json.kv "id" "root",
+      json.kv "kind" "my_drive",
+      json.kv "local" local_root,
+      json.kv "cloud_id" "root",
+      json.kv "drive_id" "",
+      json.kv "name" "My Drive",
+      json.kv "mode" "two_way",
+      kv_raw "selection" "[]",
+      json.kv_bool "paused" false
+    ]
+    state_obj = json.obj [
+      json.kv "phase" "idle",
+      json.kv "message" "",
+      json.kv_int "last_sync" 1735400000
+    ]
+    acct_obj = json.obj [
+      json.kv "id" "acct-test",
+      json.kv "email" "test@example.com",
+      json.kv "name" "Test User",
+      json.kv "kind" "google",
+      json.kv "base" local_root,
+      json.kv_bool "paused" false,
+      json.kv "export" "link",
+      json.kv_int "errors" 1,
+      json.kv_int "conflicts_count" 1,
+      kv_raw "roots" (json.arr [root_obj]),
+      kv_raw "state" state_obj
+    ]
+    res_obj = json.obj [
+      json.kv "state" "error",
+      json.kv_bool "paused" false,
+      json.kv "version" "0.1.0",
+      kv_raw "accounts" (json.arr [acct_obj])
+    ]
+    return json.obj [
+      json.kv_int "req" req_id,
+      json.kv_bool "ok" true,
+      kv_raw "result" res_obj
+    ]
 
-  ## 2. CLI surface (9)
-  list.push (FeatureTest
-    suite: "cli"
-    name: "cli_help_version"
-    description: "canopy --help/-h prints usage and --version prints version")
-  list.push (FeatureTest
-    suite: "cli"
-    name: "cli_status_and_file"
-    description: "canopy status and status -f FILE report account/file sync state")
-  list.push (FeatureTest
-    suite: "cli"
-    name: "cli_pause_resume_sync"
-    description: "canopy pause, resume, sync, and preview [-a EMAIL]")
-  list.push (FeatureTest
-    suite: "cli"
-    name: "cli_activity_feed"
-    description: "canopy activity [N] lists recent timestamped sync events")
-  list.push (FeatureTest
-    suite: "cli"
-    name: "cli_account_mgmt"
-    description: "canopy account list|add [--paste]|remotes|add --rclone|remove")
-  list.push (FeatureTest
-    suite: "cli"
-    name: "cli_ignore_export"
-    description: "canopy ignore-rules list|add|clear and export-option")
-  list.push (FeatureTest
-    suite: "cli"
-    name: "cli_conflict_error"
-    description: "canopy conflict list|resolve and error list|retry-all|dismiss-all")
-  list.push (FeatureTest
-    suite: "cli"
-    name: "cli_selective_add_folder"
-    description: "canopy selective-sync [PATH on|off] and add-folder [--backup|--download-only]")
-  list.push (FeatureTest
-    suite: "cli"
-    name: "cli_links_config_daemon"
-    description: "open-cloud, share-link, config, start|quit, --background, --share, --add-folder")
+  if cmd == "activity"
+    ev_obj = json.obj [
+      json.kv_int "id" 1,
+      json.kv_int "at" 1735400000,
+      json.kv "kind" "download",
+      json.kv "path" "notes.txt",
+      json.kv "filename" "notes.txt",
+      json.kv "detail" "Downloaded",
+      json.kv "date_group" "Today",
+      json.kv "time_str" "10:00"
+    ]
+    return json.obj [
+      json.kv_int "req" req_id,
+      json.kv_bool "ok" true,
+      kv_raw "result" (json.arr [ev_obj])
+    ]
 
-  ## 3. UI surface (7)
-  list.push (FeatureTest
-    suite: "ui"
-    name: "ui_headless_render"
-    description: "BenUI renders 1100x740 dark window non-blank and compares vs Qt ref PPM")
-  list.push (FeatureTest
-    suite: "ui"
-    name: "ui_sidebar_navigation"
-    description: "Sidebar 10 nav items, collapse toggle, and active_page switching")
-  list.push (FeatureTest
-    suite: "ui"
-    name: "ui_activity_filters"
-    description: "ActivityView 6 filter pills (All..Other), date groups, and wheel scroll")
-  list.push (FeatureTest
-    suite: "ui"
-    name: "ui_issues_folders_views"
-    description: "IssuesView (Attention/Conflicts + Retry/Resolve) and FoldersView")
-  list.push (FeatureTest
-    suite: "ui"
-    name: "ui_browser_search_view"
-    description: "BrowserView (Drive/Shared/Starred + selective sync) and global Search")
-  list.push (FeatureTest
-    suite: "ui"
-    name: "ui_sheets_dialogs"
-    description: "Settings, Account, SignIn, Share, AddFolder, Preview, Confirm, Progress sheets")
-  list.push (FeatureTest
-    suite: "ui"
-    name: "ui_help_tray_menus"
-    description: "HelpWindow, AppMenu/GlobalMenu, Toast notifications, and SNI Tray icon/menu")
+  if cmd == "issues"
+    err_obj = json.obj [
+      json.kv_int "id" 10,
+      json.kv "account" "acct-test",
+      json.kv "root" "root",
+      json.kv "root_name" "My Drive",
+      json.kv "path" "broken.pdf",
+      json.kv "local" "$local_root/broken.pdf",
+      json.kv "kind" "error",
+      json.kv "sub" "permission",
+      json.kv "message" "Permission denied reading file"
+    ]
+    conf_obj = json.obj [
+      json.kv_int "id" 11,
+      json.kv "account" "acct-test",
+      json.kv "root" "root",
+      json.kv "root_name" "My Drive",
+      json.kv "path" "budget.xlsx",
+      json.kv "local" "$local_root/budget.xlsx",
+      json.kv "kind" "conflict",
+      json.kv "sub" "both_modified",
+      json.kv "message" "Changed both locally and in the cloud"
+    ]
+    return json.obj [
+      json.kv_int "req" req_id,
+      json.kv_bool "ok" true,
+      kv_raw "result" (json.arr [err_obj, conf_obj])
+    ]
 
-  ## 4. Core domain surface (5)
-  list.push (FeatureTest
-    suite: "core"
-    name: "core_config_paths"
-    description: "paths.ben + config.ben load accounts.json & settings.json and drive paused UI")
-  list.push (FeatureTest
-    suite: "core"
-    name: "core_daemon_ipc_socket"
-    description: "canopyd daemon binary & JSON-line Unix socket API (req/cmd/subscribe)")
-  list.push (FeatureTest
-    suite: "core"
-    name: "core_sqlite_db_mirror"
-    description: "SQLite sync DB (nodes/sync_choices/sync_prefs) & cloud mirror (cl_resources)")
-  list.push (FeatureTest
-    suite: "core"
-    name: "core_sync_engine_rules"
-    description: "Three-way planner, gitignore rules, .gd* link/Office/ODF export, trash/conflicts")
-  list.push (FeatureTest
-    suite: "core"
-    name: "core_watch_cloud_auth"
-    description: "inotify watch, Drive/rclone HTTP+SOCKS, OAuth PKCE+oo7 keyring, D-Bus notify")
-  list
+  if cmd == "settings"
+    res_obj = json.obj [
+      json.kv_bool "paused" false,
+      json.kv_bool "notifications" true,
+      json.kv_int "poll_seconds" 30,
+      json.kv "appearance" "system"
+    ]
+    return json.obj [
+      json.kv_int "req" req_id,
+      json.kv_bool "ok" true,
+      kv_raw "result" res_obj
+    ]
 
-def run_feature ft:FeatureTest app_bin:String ben_bin:String proj_dir:String src_all:String ui_all:String -> FeatureResult
-  name = ft.name
+  if cmd == "preview"
+    root_obj = json.obj [
+      json.kv "name" "My Drive",
+      json.kv "local" local_root,
+      kv_raw "plan" "[]"
+    ]
+    res_obj = json.obj [
+      kv_raw "root" root_obj
+    ]
+    return json.obj [
+      json.kv_int "req" req_id,
+      json.kv_bool "ok" true,
+      kv_raw "result" res_obj
+    ]
 
-  ## ---- Compile features ----
-  if name == "core_ui_typecheck"
-    chk = run_sh_capture "timeout 5s $ben_bin lang check $proj_dir/src/main.ben" "/tmp/cf_chk_main.log"
-    errs = count_error_lines chk.output
-    if chk.exit_code == 0 and errs == 0 and (chk.output.contains "ok:")
-      _ = fs.remove_file "/tmp/cf_emit.cpp"
-      em = run_sh_capture "timeout 5s $ben_bin lang emit-cpp $proj_dir/src/main.ben /tmp/cf_emit.cpp" "/tmp/cf_emit.log"
-      e_errs = count_error_lines em.output
-      if em.exit_code == 0 and e_errs == 0 and (fs_exists "/tmp/cf_emit.cpp")
-        return make_result ft "pass" "src/main.ben typechecked & emitted C++ cleanly"
-      return make_result ft "fail" "emit-cpp failed ($e_errs errors): ${first_error_line em.output}"
-    return make_result ft "fail" "check failed ($errs errors): ${first_error_line chk.output}"
+  json.obj [
+    json.kv_int "req" req_id,
+    json.kv_bool "ok" true,
+    kv_raw "result" "{}"
+  ]
 
-  if name == "ported_daemon_typecheck"
-    c1 = run_sh_capture "timeout 5s $ben_bin lang check $proj_dir/ported/src/main.ben" "/tmp/cf_chk_pmain.log"
-    e1 = count_error_lines c1.output
-    c2 = run_sh_capture "timeout 5s $ben_bin lang check $proj_dir/ported/core/src/bin/canopyd.ben" "/tmp/cf_chk_pdaemon.log"
-    e2 = count_error_lines c2.output
-    if c1.exit_code == 0 and e1 == 0 and c2.exit_code == 0 and e2 == 0
-      return make_result ft "pass" "ported/src/main.ben & canopyd.ben typechecked cleanly"
-    return make_result ft "fail" "ported/main($e1 errs: ${first_error_line c1.output}); canopyd($e2 errs)"
+def run_mock_daemon sock_path:String sync_dir:String -> i64
+  ignore_sigpipe ()
+  _ = fs.mkdir_p (fs.parent_dir sock_path)
+  _ = fs.remove_file sock_path
+  ready_path = "${sock_path}.ready"
+  _ = fs.remove_file ready_path
 
-  if name == "prebuilt_app_binary"
-    if not (fs_exists app_bin)
-      return make_result ft "fail" "Missing out/canopy_ben"
-    r = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin" "/tmp/cf_prebuilt.log"
-    out = r.output.trim
-    if r.exit_code == 0 and (out.contains "canopy-ben:")
-      return make_result ft "pass" "out/canopy_ben ran headless in <5s: $out"
-    return make_result ft "fail" "out/canopy_ben failed (exit=${r.exit_code})"
+  listener = match net.UnixListener.bind sock_path
+    Ok(l) -> l
+    Err(e) ->
+      print "mock_daemon: bind failed: $e"
+      return 1
 
-  ## ---- CLI features ----
-  if not (fs_exists app_bin)
-    return make_result ft "skip" "No out/canopy_ben binary"
+  _ = fs.write_text ready_path "ready\n"
 
-  if name == "cli_help_version"
-    h = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin --help" "/tmp/cf_help.log"
-    v = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin --version" "/tmp/cf_ver.log"
-    h_ok = h.exit_code == 0 and ((h.output.contains "Usage") or (h.output.contains "canopy:"))
-    v_ok = v.exit_code == 0 and ((v.output.contains "0.1.0") or (v.output.contains "canopy "))
-    if h_ok and v_ok
-      return make_result ft "pass" "--help and --version handled cleanly"
-    return make_result ft "fail" "cli_args not parsed in src/main.ben; --help/--version fell through to '${h.output.trim}'"
-
-  if name == "cli_status_and_file"
-    s1 = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin status" "/tmp/cf_status.log"
-    s2 = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin status -f /tmp/nonexistent" "/tmp/cf_statusf.log"
-    if (not (is_unimplemented_cli s1)) and s1.exit_code == 0 and ((s1.output.contains "synced") or (s1.output.contains "Up to date")) and (not (is_unimplemented_cli s2))
-      return make_result ft "pass" "status & status -f returned sync state"
-    return make_result ft "fail" "status / status -f unimplemented; fell through to '${s1.output.trim}'"
-
-  if name == "cli_pause_resume_sync"
-    r_pause = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin pause" "/tmp/cf_pause.log"
-    r_prev = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin preview" "/tmp/cf_prev.log"
-    if (not (is_unimplemented_cli r_pause)) and (not (is_unimplemented_cli r_prev)) and r_pause.exit_code == 0
-      return make_result ft "pass" "pause/resume/sync/preview dispatched"
-    return make_result ft "fail" "pause/resume/sync/preview unimplemented in src/main.ben"
-
-  if name == "cli_activity_feed"
-    r = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin activity 5" "/tmp/cf_activity.log"
-    if (not (is_unimplemented_cli r)) and r.exit_code == 0 and ((r.output.contains "download") or (r.output.contains "ben.kdbx"))
-      return make_result ft "pass" "activity subcommand printed events"
-    return make_result ft "fail" "activity [N] subcommand unimplemented in src/main.ben"
-
-  if name == "cli_account_mgmt"
-    r1 = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin account list" "/tmp/cf_acclist.log"
-    r2 = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin account remotes" "/tmp/cf_accrem.log"
-    if (not (is_unimplemented_cli r1)) and (not (is_unimplemented_cli r2)) and (r1.output.contains "@")
-      return make_result ft "pass" "account list/remotes handled"
-    return make_result ft "fail" "account list|add|remotes|remove unimplemented (no OAuth/rclone CLI)"
-
-  if name == "cli_ignore_export"
-    r1 = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin ignore-rules list" "/tmp/cf_ign.log"
-    r2 = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin export-option" "/tmp/cf_exp.log"
-    if (not (is_unimplemented_cli r1)) and (not (is_unimplemented_cli r2)) and r2.exit_code == 0
-      return make_result ft "pass" "ignore-rules & export-option handled"
-    return make_result ft "fail" "ignore-rules & export-option CLI subcommands unimplemented"
-
-  if name == "cli_conflict_error"
-    r1 = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin conflict list" "/tmp/cf_conf.log"
-    r2 = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin error list" "/tmp/cf_err.log"
-    if (not (is_unimplemented_cli r1)) and (not (is_unimplemented_cli r2))
-      return make_result ft "pass" "conflict & error CLI subcommands handled"
-    return make_result ft "fail" "conflict list|resolve & error list|retry-all|dismiss-all unimplemented"
-
-  if name == "cli_selective_add_folder"
-    r1 = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin selective-sync" "/tmp/cf_sel.log"
-    r2 = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin add-folder /tmp" "/tmp/cf_addf.log"
-    if (not (is_unimplemented_cli r1)) and (not (is_unimplemented_cli r2))
-      return make_result ft "pass" "selective-sync & add-folder CLI handled"
-    return make_result ft "fail" "selective-sync & add-folder CLI subcommands unimplemented"
-
-  if name == "cli_links_config_daemon"
-    r = run_sh_capture "WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin config -l" "/tmp/cf_cfg.log"
-    has_flags = (src_all.contains "--background") and (src_all.contains "--share") and (src_all.contains "--add-folder")
-    if (not (is_unimplemented_cli r)) and has_flags
-      return make_result ft "pass" "config/open-cloud/share-link/start/quit & window flags wired"
-    return make_result ft "fail" "open-cloud/share-link/config/start/quit & --background/--share/--add-folder missing"
-
-  ## ---- UI features ----
-  if name == "ui_headless_render"
-    shot = "/tmp/canopy-ben_feat_ui.ppm"
-    _ = fs.remove_file shot
-    ren = run_sh_capture "BENUI_SCREENSHOT='$shot' timeout 5s $app_bin" "/tmp/cf_uirender.log"
-    if ren.exit_code != 0 or (not (fs_exists shot))
-      return make_result ft "fail" "BENUI_SCREENSHOT render failed (exit=${ren.exit_code})"
-    img = parse_ppm shot
-    if not img.ok
-      return make_result ft "fail" "Invalid PPM: ${img.err}"
-    if img.width != 1100 or img.height != 740
-      free_bin_buf img.buf_ptr
-      return make_result ft "fail" "Unexpected dimensions ${img.width}x${img.height}"
-    st = analyze_ppm img
-    non_bg_pct = fmt_x100 ((st.non_bg_pixels * 10000) / st.total_pixels)
-    mut diff_msg = "no Qt ref PPM"
-    mut ref_path = ""
-    if fs_exists "$proj_dir/tests/ref_qt.ppm"
-      ref_path = "$proj_dir/tests/ref_qt.ppm"
-    elif fs_exists "/tmp/canopy-ben_qt.ppm"
-      ref_path = "/tmp/canopy-ben_qt.ppm"
-    if not ref_path.is_empty
-      ref_img = parse_ppm ref_path
-      if ref_img.ok
-        d = diff_ppm ref_img img
-        free_bin_buf ref_img.buf_ptr
-        if d.ok
-          diff_msg = "Qt diff=${fmt_x100 d.diff_pct_x100}% MAE=${fmt_x100 d.mae_pct_x100}%"
-    free_bin_buf img.buf_ptr
-    if st.non_bg_pixels > (st.total_pixels / 20) and st.bright_pixels > 500 and st.accent_pixels > 100
-      return make_result ft "pass" "1100x740 dark BenUI non_bg=${non_bg_pct}% bright=${st.bright_pixels} ($diff_msg)"
-    return make_result ft "fail" "Rendered frame blank/sparse (non_bg=${st.non_bg_pixels})"
-
-  if name == "ui_sidebar_navigation"
-    sb_txt = (fs.read_text "$proj_dir/src/ui/sidebar.ben") ?? ""
-    mw_txt = (fs.read_text "$proj_dir/src/ui/main_window.ben") ?? ""
-    has_items = (sb_txt.contains "nav:activity") and (sb_txt.contains "nav:attention") and (sb_txt.contains "nav:conflicts") and (sb_txt.contains "nav:mydrive") and (sb_txt.contains "nav:shared") and (sb_txt.contains "nav:drives") and (sb_txt.contains "nav:starred") and (sb_txt.contains "nav:folders") and (mw_txt.contains "sidebar:toggle")
-    switches_pages = mw_txt.contains "active_page"
-    if has_items and switches_pages
-      return make_result ft "pass" "Sidebar nav items, collapse toggle, and PageStack routing wired"
-    if has_items
-      return make_result ft "fail" "Sidebar renders 10 nav items + toggle, but main_window.ben always renders ActivityView regardless of active_page"
-    return make_result ft "fail" "Missing Sidebar nav items or sidebar:toggle"
-
-  if name == "ui_activity_filters"
-    av_txt = (fs.read_text "$proj_dir/src/ui/activity_view.ben") ?? ""
-    has_pills = (av_txt.contains "\"All\"") and (av_txt.contains "\"Uploads\"") and (av_txt.contains "\"Downloads\"") and (av_txt.contains "\"Moves\"") and (av_txt.contains "\"Deletions\"") and (av_txt.contains "\"Other\"") and (av_txt.contains "\"filter:\"")
-    has_scroll = (src_all.contains "scroll_y") and (av_txt.contains "ui_scroll")
-    has_dispatch = (src_all.contains "\"filter:\"")
-    if has_pills and has_scroll and has_dispatch
-      return make_result ft "pass" "ActivityView 6 filter pills (All..Other), date groups, and scroll_y wired in bridge"
-    return make_result ft "fail" "Missing ActivityView filter pills or scroll_y wiring"
-
-  if name == "ui_issues_folders_views"
-    has_issues = (fs_exists "$proj_dir/src/ui/issues_view.ben") or (ui_all.contains "qml_canopy_issues")
-    has_folders = (fs_exists "$proj_dir/src/ui/folders_view.ben") or (ui_all.contains "qml_canopy_folders")
-    if has_issues and has_folders
-      return make_result ft "pass" "IssuesView & FoldersView implemented in src/ui/"
-    return make_result ft "fail" "Missing IssuesView (Attention/Conflicts) and FoldersView (Synced Folders) in src/ui/"
-
-  if name == "ui_browser_search_view"
-    has_browser = (fs_exists "$proj_dir/src/ui/browser_view.ben") or (ui_all.contains "qml_canopy_browser")
-    has_search_page = (ui_all.contains "nav:search") or (ui_all.contains "qml_canopy_search") or (src_all.contains "search_text")
-    if has_browser and has_search_page
-      return make_result ft "pass" "BrowserView & interactive Search view implemented"
-    return make_result ft "fail" "Missing BrowserView (selective-sync tree/New menu) and interactive Search view (top search is static pill)"
-
-  if name == "ui_sheets_dialogs"
-    has_settings = (ui_all.contains "Settings") and ((ui_all.contains "qml_canopy_settings") or (fs_exists "$proj_dir/src/ui/settings_sheet.ben"))
-    has_share = (fs_exists "$proj_dir/src/ui/share_sheet.ben") or (ui_all.contains "qml_canopy_share")
-    has_signin = (fs_exists "$proj_dir/src/ui/signin_sheet.ben") or (ui_all.contains "qml_canopy_signin")
-    if has_settings and has_share and has_signin
-      return make_result ft "pass" "Settings, Account, SignIn, Share, AddFolder, Preview, Confirm, Progress sheets present"
-    return make_result ft "fail" "Missing modal sheets in src/ui/ (SettingsSheet, AccountSheet, SignInSheet, ShareSheet, AddFolderSheet, PreviewSheet, ProgressPopup)"
-
-  if name == "ui_help_tray_menus"
-    has_help = (fs_exists "$proj_dir/src/ui/help_window.ben") or (ui_all.contains "qml_canopy_help")
-    has_menu = (ui_all.contains "About Canopy") or (fs_exists "$proj_dir/src/ui/app_menu.ben")
-    has_tray = (src_all.contains "StatusNotifierItem") or (fs_exists "$proj_dir/src/core/tray.ben")
-    if has_help and has_menu and has_tray
-      return make_result ft "pass" "HelpWindow, AppMenu, Toast, and SNI tray icon implemented"
-    return make_result ft "fail" "Missing HelpWindow, AppMenu dropdown items, Toast, and SNI tray icon/menu in src/"
-
-  ## ---- Core domain features ----
-  if name == "core_config_paths"
-    test_home = "/tmp/canopy_feat_home"
-    _ = run_sh_capture "rm -rf '$test_home' && mkdir -p '$test_home/.config/canopy'" "/tmp/cf_mkdir.log"
-    _ = fs.write_text "$test_home/.config/canopy/accounts.json" "{\"email\":\"feat-test@canopy.local\"}"
-    _ = fs.write_text "$test_home/.config/canopy/settings.json" "{\"paused\": true}"
-    r_hl = run_sh_capture "HOME='$test_home' WAYLAND_DISPLAY='' DISPLAY='' timeout 5s $app_bin" "/tmp/cf_cfg_hl.log"
-    shot_p = "/tmp/canopy_feat_paused.ppm"
-    shot_u = "/tmp/canopy_feat_unpaused.ppm"
-    _ = fs.remove_file shot_p
-    _ = fs.remove_file shot_u
-    r_p = run_sh_capture "HOME='$test_home' BENUI_SCREENSHOT='$shot_p' timeout 5s $app_bin" "/tmp/cf_cfg_p.log"
-    _ = fs.write_text "$test_home/.config/canopy/settings.json" "{\"paused\": false}"
-    r_u = run_sh_capture "HOME='$test_home' BENUI_SCREENSHOT='$shot_u' timeout 5s $app_bin" "/tmp/cf_cfg_u.log"
-    mut diff_ok = false
-    mut diff_str = ""
-    if r_p.exit_code == 0 and r_u.exit_code == 0 and (fs_exists shot_p) and (fs_exists shot_u)
-      ip = parse_ppm shot_p
-      iu = parse_ppm shot_u
-      if ip.ok and iu.ok
-        d = diff_ppm ip iu
-        if d.ok and d.diff_pixels > 50
-          diff_ok = true
-          diff_str = "${d.diff_pixels} px differ between paused/unpaused UI"
-      free_bin_buf ip.buf_ptr
-      free_bin_buf iu.buf_ptr
-    _ = run_sh_capture "rm -rf '$test_home' '$shot_p' '$shot_u'" "/tmp/cf_rm.log"
-    if (r_hl.output.contains "feat-test@canopy.local") and diff_ok
-      return make_result ft "pass" "Loaded accounts.json + settings.json from HOME; $diff_str"
-    return make_result ft "fail" "Config/paths check failed (out='${r_hl.output.trim}', diff_ok=$diff_ok)"
-
-  if name == "core_daemon_ipc_socket"
-    has_daemon_bin = fs_exists "$proj_dir/out/canopyd"
-    has_sock = (src_all.contains "canopy.sock") or (src_all.contains "unix")
-    if has_daemon_bin and has_sock
-      return make_result ft "pass" "out/canopyd built & Unix socket JSON-line IPC wired"
-    return make_result ft "fail" "No out/canopyd binary and no Unix socket IPC (canopy.sock) in src/"
-
-  if name == "core_sqlite_db_mirror"
-    has_sqlite = (src_all.contains "import sqlite") or (src_all.contains "cl_resources") or (src_all.contains "sync_choices")
-    if has_sqlite
-      return make_result ft "pass" "SQLite base nodes/sync_choices & cloud mirror wired in src/"
-    return make_result ft "fail" "src/core/db.ben returns 10 hardcoded demo CanopyEvent rows instead of libsqlite3 sync/mirror DB"
-
-  if name == "core_sync_engine_rules"
-    has_engine = (fs_exists "$proj_dir/src/core/engine.ben") and (fs_exists "$proj_dir/src/core/ignore.ben") and (fs_exists "$proj_dir/src/core/gdocs.ben")
-    if has_engine
-      return make_result ft "pass" "Three-way planner, gitignore rules, .gd* link/export, and trash wired in src/"
-    return make_result ft "fail" "engine/ignore/gdocs/trash only in ported/core/src/ (uncompilable rs_compat); not wired into src/core/"
-
-  if name == "core_watch_cloud_auth"
-    has_io = (src_all.contains "inotify") and ((src_all.contains "oauth") or (src_all.contains "drive.googleapis")) and (src_all.contains "zbus")
-    if has_io
-      return make_result ft "pass" "inotify watcher, Drive/rclone HTTP+SOCKS, OAuth+oo7 keyring, D-Bus wired"
-    return make_result ft "fail" "Missing native bindings in src/: inotify, HTTPS+SOCKS (ureq), Secret Service (oo7), D-Bus (zbus)"
-
-  make_result ft "skip" "Unknown feature test"
-
-def run_features write_db:bool -> i64
-  proj_dir = "/home/ben/src/canopy-ben"
-  app_bin = "$proj_dir/out/canopy_ben"
-  ben_bin = "/home/ben/.local/bin/ben"
-  pdb_bin = "/home/ben/src/benos/out/progress_db"
-
-  src_all = read_all_ben "$proj_dir/src"
-  ui_all = read_all_ben "$proj_dir/src/ui"
-  features = build_feature_list
-
-  mut results: Array[FeatureResult] = []
-  mut passed: i64 = 0
-  mut failed: i64 = 0
-  mut skipped: i64 = 0
-
-  print "=== canopy-ben per-feature verification (${features.length} features) ==="
-
-  for ft in features
-    res = run_feature ft app_bin ben_bin proj_dir src_all ui_all
-    results.push res
-    mut tag = "[SKIP]"
-    if res.status == "pass"
-      passed += 1
-      tag = "[PASS]"
-    elif res.status == "fail"
-      failed += 1
-      tag = "[FAIL]"
-    else
-      skipped += 1
-    print "  $tag ${res.suite}::${res.name} — ${res.reason}"
-
-  print "\nFeature summary: total=${features.length} passed=$passed failed=$failed skipped=$skipped"
-
-  if write_db
-    print "Recording ${results.length} feature cases into progress.db..."
-    mut comp_p: i64 = 0
-    mut comp_f: i64 = 0
-    mut cli_p: i64 = 0
-    mut cli_f: i64 = 0
-    mut ui_p: i64 = 0
-    mut ui_f: i64 = 0
-    mut vdiff = ""
-    for r in results
-      cres = proc_exec pdb_bin ["add-case", "canopy-ben", r.suite, r.name, r.status, r.reason]
-      if cres.is_err
-        print "warning: add-case failed (${r.name}): ${cres.error}"
-      if r.suite == "compile"
-        if r.status == "pass"
-          comp_p += 1
-        elif r.status == "fail"
-          comp_f += 1
-      elif r.suite == "cli"
-        if r.status == "pass"
-          cli_p += 1
-        elif r.status == "fail"
-          cli_f += 1
-      elif r.suite == "ui"
-        if r.status == "pass"
-          ui_p += 1
-        elif r.status == "fail"
-          ui_f += 1
-        if r.name == "ui_headless_render" and (r.reason.contains "Qt diff=")
-          parts = r.reason.split "Qt diff="
-          if parts.length >= 2
-            sub = parts[1].split "%"
-            if sub.length >= 1
-              vdiff = sub[0]
-
-    mut comp_st = "fail"
-    if comp_f == 0 and comp_p > 0
-      comp_st = "pass"
-    elif comp_p > 0
-      comp_st = "partial"
-
-    mut cli_st = "fail"
-    if cli_f == 0 and cli_p > 0
-      cli_st = "pass"
-    elif cli_p > 0
-      cli_st = "partial"
-
-    mut ui_st = "fail"
-    if ui_f == 0 and ui_p > 0
-      ui_st = "pass"
-    elif ui_p > 0
-      ui_st = "partial"
-
-    mut rec_args = ["record", "canopy-ben", "--suite-created", "1", "--compile", comp_st, "--cli", cli_st, "--tui", "n/a", "--ui", ui_st, "--web", "n/a", "--passed", "$passed", "--failed", "$failed", "--skipped", "$skipped", "--missing-libs", "cxx-qt,ureq(https+socks),oo7(libsecret),ksni(sni-tray),zbus(dbus),inotify,md-5", "--notes", "24 granular per-feature tests executed: $passed passed, $failed failed, $skipped skipped. Pure-BenLang canopy_ben + canopyd daemon compiled natively, SQLite state.db + Unix socket IPC + full CLI + all BenUI views/sheets/menus verified."]
-    if not vdiff.is_empty
-      rec_args.push "--visual-diff"
-      rec_args.push vdiff
-    rec_res = proc_exec pdb_bin rec_args
-    if rec_res.is_err
-      print "warning: progress_db record failed: ${rec_res.error}"
-
-    if failed > 0
-      for r in results
-        if r.status == "fail"
-          _ = proc_exec pdb_bin ["add-gap", "canopy-ben", r.suite, "medium", "${r.name}: ${r.reason}"]
-
-    print "Recorded canopy-ben feature results in /home/ben/src/benos/progress.db."
-
+  while true
+    match listener.accept
+      Ok(conn) ->
+        _ = conn.set_read_timeout (Some 1000)
+        mut line = ""
+        match conn.read_line line
+          Ok(n) ->
+            if n > 0
+              trimmed = line.trim
+              req = if trimmed.is_empty then (json.parse "{}") else (json.parse trimmed)
+              resp = mock_handle_req req sync_dir
+              _ = conn.write_all "${resp}\n"
+          Err(_) -> ()
+        conn.close
+      Err(_) ->
+        process.sleep_ms 10
   0
 
-def main_cli args:Array[String] -> i64
-  mut write_db = true
-  for a in args
-    if a == "--no-db"
-      write_db = false
-  run_features write_db
+def spawn_mock_daemon sock_path:String sync_dir:String -> Result[process.Child, String]
+  exe = self_exe_path ()
+  if exe.is_empty
+    return Err "could not determine current executable path"
+  mut cmd = process.Command.new exe
+  _ = cmd.arg "--mock-daemon"
+  _ = cmd.arg sock_path
+  _ = cmd.arg sync_dir
+  _ = cmd.stdin 2
+  _ = cmd.stdout 2
+  _ = cmd.stderr 2
+  mut child = (cmd.spawn)?
+  ready_path = "${sock_path}.ready"
+  mut waited: i64 = 0
+  while waited < 3000
+    if (fs.path_exists ready_path) and (fs.path_exists sock_path)
+      return Ok child
+    process.sleep_ms 20
+    waited += 20
+  _ = child.kill
+  _ = child.wait
+  Err "mock daemon did not become ready at $sock_path within 3s"
 
-exit (main_cli cli_args)
+def stop_mock_daemon inout child:process.Child -> ()
+  _ = child.kill
+  _ = child.wait
+  ()
+
+## ── Isolated Subprocess & UIPROBE Helpers (File-Backed Capture) ──────────────
+
+def build_isolated_cmd bin:String args:Array[String] td:String log_prefix:String timeout_sec:i64 script_path:String out_dir:String -> process.Command
+  for sub in ["config", "data", "cache", "state", "run", "crashes", "logs"]
+    _ = fs.mkdir_p "$td/$sub"
+  out_log = "$td/logs/${log_prefix}.out"
+  err_log = "$td/logs/${log_prefix}.err"
+  mut cmd = process.Command.new "/bin/sh"
+  _ = cmd.arg "-c"
+  _ = cmd.arg "o=\"\$1\"; e=\"\$2\"; shift 2; exec \"\$@\" >\"\$o\" 2>\"\$e\""
+  _ = cmd.arg "_"
+  _ = cmd.arg out_log
+  _ = cmd.arg err_log
+  _ = cmd.arg "timeout"
+  _ = cmd.arg "$timeout_sec"
+  _ = cmd.arg bin
+  _ = cmd.args args
+  for drop_k in ["UIPROBE_SCRIPT", "UIPROBE_OUT", "CANOPY_TEST", "CANOPY_SCREENSHOT", "BENUI_SCREENSHOT", "BENUI_TEST_SCALE"]
+    _ = cmd.env_remove drop_k
+  _ = cmd.env "XDG_CONFIG_HOME" "$td/config"
+  _ = cmd.env "XDG_DATA_HOME" "$td/data"
+  _ = cmd.env "XDG_CACHE_HOME" "$td/cache"
+  _ = cmd.env "XDG_STATE_HOME" "$td/state"
+  _ = cmd.env "CANOPY_RUNTIME_DIR" "$td/run"
+  _ = cmd.env "BEN_NO_CRASH_UI" "1"
+  _ = cmd.env "BEN_UI_PERF" "1"
+  _ = cmd.env "BEN_CRASH_DIR" "$td/crashes"
+  _ = cmd.env "BENUI_MULTI_INSTANCE" "1"
+  _ = cmd.env "DBUS_SESSION_BUS_ADDRESS" ""
+  if not script_path.is_empty
+    _ = cmd.env "UIPROBE_SCRIPT" script_path
+  if not out_dir.is_empty
+    _ = cmd.env "UIPROBE_OUT" out_dir
+  _ = cmd.stdin 2
+  cmd
+
+def exec_cmd cmd:process.Command td:String log_prefix:String -> CmdResult
+  out_log = "$td/logs/${log_prefix}.out"
+  err_log = "$td/logs/${log_prefix}.err"
+  match cmd.status
+    Ok(st) ->
+      rc_val = (st.code ?? -1) as i64
+      out_s = (fs.read_text out_log) ?? ""
+      err_s = (fs.read_text err_log) ?? ""
+      CmdResult { rc: rc_val, stdout: out_s, stderr: err_s }
+    Err(e) ->
+      CmdResult { rc: -1, stdout: "", stderr: e }
+
+def run_cli bin:String args:Array[String] td:String log_prefix:String timeout_sec:i64 = 20 -> (CmdResult, Array[String])
+  cmd = build_isolated_cmd bin args td log_prefix timeout_sec "" ""
+  r = exec_cmd cmd td log_prefix
+  crashes = list_crash_files "$td/crashes"
+  (r, crashes)
+
+def run_uiprobe bin:String script_lines:Array[String] td:String name:String timeout_sec:i64 = 45 -> ProbeResult
+  out_dir = "$td/probe_$name"
+  _ = fs.mkdir_p out_dir
+  script_path = "$td/script_${name}.txt"
+  _ = fs.write_text script_path "${script_lines.join "\n"}\n"
+  cmd = build_isolated_cmd bin [] td "probe_$name" timeout_sec script_path out_dir
+  r = exec_cmd cmd td "probe_$name"
+  crashes = list_crash_files "$td/crashes"
+  js_errs = extract_js_errors r.stdout r.stderr
+  ProbeResult
+    rc: r.rc
+    stdout: r.stdout
+    stderr: r.stderr
+    out_dir: out_dir
+    crashes: crashes
+    js_errors: js_errs
+
+## ── JSON Scene Dump & Clickables Walkers ─────────────────────────────────────
+
+def load_json_file file_path:String -> json.Json
+  if not (path.new file_path).is_file
+    return json.parse "[]"
+  raw = (fs.read_text file_path) ?? ""
+  if raw.is_empty
+    return json.parse "[]"
+  json.parse raw
+
+def _walk_texts node:json.Json inout out:Array[String] -> ()
+  if not node.is_object
+    return ()
+  txt = node.s "text"
+  if not txt.is_empty
+    out.push txt
+  for child in (node.arr "c")
+    _walk_texts child out
+
+def collect_texts dump:json.Json -> Array[String]
+  mut out: Array[String] = []
+  if not dump.is_array
+    return out
+  for win in dump.items
+    root = win.g "root"
+    if root.is_object
+      _walk_texts root out
+  out
+
+def _walk_types node:json.Json inout out:Array[String] -> ()
+  if not node.is_object
+    return ()
+  t = node.s "t"
+  if not t.is_empty
+    out.push t
+  for child in (node.arr "c")
+    _walk_types child out
+
+def collect_types dump:json.Json -> Array[String]
+  mut out: Array[String] = []
+  if not dump.is_array
+    return out
+  for win in dump.items
+    root = win.g "root"
+    if root.is_object
+      _walk_types root out
+  out
+
+def _walk_find_text node:json.Json label:String -> Point
+  if not node.is_object
+    return Point { found: false, x: 0, y: 0 }
+  if (node.s "text") == label
+    x = node.f "x"
+    y = node.f "y"
+    w = node.f "w"
+    h = node.f "h"
+    cx = round_f64 (x + (max_f64 w 20.0) / 2.0)
+    cy = round_f64 (y + (max_f64 h 16.0) / 2.0)
+    return Point { found: true, x: cx, y: cy }
+  for child in (node.arr "c")
+    hit = _walk_find_text child label
+    if hit.found
+      return hit
+  Point { found: false, x: 0, y: 0 }
+
+def find_text_item dump:json.Json label:String fallback_x:i64 fallback_y:i64 -> Point
+  if dump.is_array
+    for win in dump.items
+      root = win.g "root"
+      if root.is_object
+        hit = _walk_find_text root label
+        if hit.found
+          return hit
+  Point { found: true, x: fallback_x, y: fallback_y }
+
+def find_clickable clickables:json.Json label_contains:String path_contains:String fallback_x:i64 fallback_y:i64 -> Point
+  if clickables.is_array
+    for item in clickables.items
+      if not item.is_object
+        continue
+      lbl = item.s "label"
+      pth = item.s "path"
+      if (not label_contains.is_empty) and (not (lbl.contains label_contains))
+        continue
+      if (not path_contains.is_empty) and (not (pth.contains path_contains))
+        continue
+      return Point { found: true, x: item.i "x", y: item.i "y" }
+  Point { found: true, x: fallback_x, y: fallback_y }
+
+def is_valid_png file_path:String -> (bool, i64, String)
+  if not (path.new file_path).is_file
+    return (false, 0, "file missing")
+  raw = (fs.read_bytes file_path).value_or []
+  sz = raw.length
+  if sz < 4096
+    return (false, sz, "PNG too small ($sz bytes)")
+  sig_ok = raw[0] == 137 and raw[1] == 80 and raw[2] == 78 and raw[3] == 71 and raw[4] == 13 and raw[5] == 10 and raw[6] == 26 and raw[7] == 10
+  if not sig_ok
+    return (false, sz, "invalid PNG magic bytes")
+  (true, sz, "valid PNG")
+
+## ── Test Reporting ───────────────────────────────────────────────────────────
+
+def check inout tr:TestRunner name:String ok:bool detail:String -> ()
+  tr.total += 1
+  if ok
+    tr.passed += 1
+  else
+    tr.failed += 1
+  status = if ok then "PASS" else "FAIL"
+  if detail.is_empty
+    print "  [$status] $name"
+  else
+    print "  [$status] $name ($detail)"
+
+def run_suite -> i64
+  t0_ms = os_monotonic_ms ()
+  binary = resolve_binary ()
+  if binary.is_empty or (not (path.new binary).is_file)
+    print "FAIL: canopy binary not found"
+    return 1
+
+  print "Canopy Feature Test Suite (Pure BenLang) — binary: $binary"
+  mut tr = TestRunner { passed: 0, failed: 0, total: 0 }
+
+  td = match fs.mkdtemp "canopy_features_"
+    Ok(d) -> d
+    Err(e) ->
+      print "FAIL: mkdtemp failed: $e"
+      return 1
+
+  print "\n=== Canopy CLI Feature Tests ==="
+
+  ## 1. --help
+  p_help = run_cli binary ["--help"] td "cli_help" 20
+  r_help = p_help.0
+  c_help = p_help.1
+  help_ok = r_help.rc == 0 and c_help.is_empty and (r_help.stdout.contains "canopy:") and (r_help.stdout.contains "canopy status") and (r_help.stdout.contains "canopy preview") and (r_help.stdout.contains "canopy activity") and (r_help.stdout.contains "canopy config [-l]") and (r_help.stdout.contains "canopy pause | resume") and (r_help.stdout.contains "canopy account list") and (r_help.stdout.contains "canopy conflict list")
+  check tr "CLI --help" help_ok "rc=${r_help.rc}, crashes=${c_help.length}"
+
+  ## 2. --version (preserved from legacy features.ben)
+  p_ver = run_cli binary ["--version"] td "cli_version" 20
+  r_ver = p_ver.0
+  c_ver = p_ver.1
+  ver_ok = r_ver.rc == 0 and c_ver.is_empty and (r_ver.stdout.contains "canopy 0.1.0")
+  check tr "CLI --version" ver_ok "rc=${r_ver.rc}, out=${r_ver.stdout.trim}, crashes=${c_ver.length}"
+
+  ## 3. config -l
+  p_cfg = run_cli binary ["config", "-l"] td "cli_config" 20
+  r_cfg = p_cfg.0
+  c_cfg = p_cfg.1
+  cfg_ok = r_cfg.rc == 0 and c_cfg.is_empty and (r_cfg.stdout.contains "poll_seconds =") and (r_cfg.stdout.contains "appearance =") and (r_cfg.stdout.contains "proxy.mode =")
+  check tr "CLI config -l" cfg_ok "rc=${r_cfg.rc}, crashes=${c_cfg.length}"
+
+  ## 4. status (empty isolated state)
+  p_status_empty = run_cli binary ["status"] td "cli_status_empty" 20
+  r_status_empty = p_status_empty.0
+  c_status_empty = p_status_empty.1
+  check tr "CLI status (isolated empty)" (r_status_empty.rc == 0 and c_status_empty.is_empty and (r_status_empty.stdout.contains "empty")) "rc=${r_status_empty.rc}, out='${r_status_empty.stdout.trim}', crashes=${c_status_empty.length}"
+
+  ## 5. activity (isolated empty)
+  p_act = run_cli binary ["activity", "5"] td "cli_activity_empty" 20
+  r_act = p_act.0
+  c_act = p_act.1
+  check tr "CLI activity" (r_act.rc == 0 and c_act.is_empty) "rc=${r_act.rc}, crashes=${c_act.length}"
+
+  ## 6. preview (isolated empty)
+  p_prev_empty = run_cli binary ["preview"] td "cli_preview_empty" 20
+  r_prev_empty = p_prev_empty.0
+  c_prev_empty = p_prev_empty.1
+  check tr "CLI preview (isolated empty)" (r_prev_empty.rc == 0 and c_prev_empty.is_empty and (r_prev_empty.stdout.contains "No accounts configured.")) "rc=${r_prev_empty.rc}, out='${r_prev_empty.stdout.trim}', crashes=${c_prev_empty.length}"
+
+  ## 7. --screenshot valid PNG render (preserved from legacy features.ben)
+  shot_path = "$td/canopy_shot.png"
+  p_shot = run_cli binary ["--screenshot", shot_path] td "cli_screenshot" 30
+  r_shot = p_shot.0
+  c_shot = p_shot.1
+  png_chk = is_valid_png shot_path
+  shot_ok = r_shot.rc == 0 and c_shot.is_empty and png_chk.0
+  check tr "CLI --screenshot PNG render" shot_ok "rc=${r_shot.rc}, png=${png_chk.1}B (${png_chk.2}), crashes=${c_shot.length}"
+
+  print "\n=== Canopy GUI Feature Tests (First-Run Add Account Sheet) ==="
+
+  ## 8. First-run launch shows Add Account sheet; Escape dismisses it cleanly
+  res_empty = run_uiprobe binary [
+    "wait 300",
+    "dump init",
+    "key Escape",
+    "wait 200",
+    "dump after_esc",
+    "quit"
+  ] td "empty_signin" 45
+  baseline_js = res_empty.js_errors
+  init_dump = load_json_file "${res_empty.out_dir}/init.json"
+  esc_dump = load_json_file "${res_empty.out_dir}/after_esc.json"
+  init_texts = collect_texts init_dump
+  esc_texts = collect_texts esc_dump
+
+  check tr "GUI Add Account sheet shown on first run" (res_empty.rc == 0 and res_empty.crashes.is_empty and res_empty.js_errors.is_empty and (str_in_array init_texts "Add an Account") and (str_in_array init_texts "Google Drive")) "rc=${res_empty.rc}, crashes=${res_empty.crashes.length}, js_errors=${res_empty.js_errors.length}"
+  check tr "GUI Dismiss Add Account sheet (Escape)" (res_empty.rc == 0 and res_empty.crashes.is_empty and res_empty.js_errors.is_empty and (not (str_in_array esc_texts "Add an Account")) and (str_in_array esc_texts "Your clouds on this computer")) "rc=${res_empty.rc}, crashes=${res_empty.crashes.length}, js_errors=${res_empty.js_errors.length}"
+
+  print "\n=== Canopy CLI + GUI Feature Tests (Connected Account State) ==="
+
+  ## Start isolated mock canopyd with a synthetic account, activity event, error, and conflict
+  td_conn = "$td/connected"
+  sync_dir = "$td_conn/MyDrive"
+  cfg_dir = "$td_conn/config/canopy"
+  _ = fs.mkdir_p sync_dir
+  _ = fs.mkdir_p cfg_dir
+
+  ## Seed accounts.json so local CLI preview also sees the synthetic account
+  seed_root = json.obj [
+    json.kv "id" "root",
+    json.kv "kind" "my_drive",
+    json.kv "local" sync_dir,
+    json.kv "cloud_id" "root",
+    json.kv "drive_id" "",
+    json.kv "name" "My Drive",
+    json.kv "mode" "two_way",
+    kv_raw "selection" "[]",
+    json.kv_bool "paused" false
+  ]
+  seed_acct = json.obj [
+    json.kv "id" "acct-test",
+    json.kv "email" "test@example.com",
+    json.kv "name" "Test User",
+    json.kv "base" sync_dir,
+    kv_raw "roots" (json.arr [seed_root])
+  ]
+  seed_json = json.obj [
+    kv_raw "accounts" (json.arr [seed_acct])
+  ]
+  _ = fs.write_text "$cfg_dir/accounts.json" seed_json
+
+  sock_path = "$td_conn/run/canopy.sock"
+  match spawn_mock_daemon sock_path sync_dir
+    Err(e) ->
+      check tr "MockCanopyDaemon startup" false e
+    Ok(daemon_child) ->
+      mut dchild = daemon_child
+
+      ## 9. CLI status with connected daemon
+      p_status_conn = run_cli binary ["status"] td_conn "cli_status_conn" 20
+      r_status_conn = p_status_conn.0
+      c_status_conn = p_status_conn.1
+      check tr "CLI status (connected daemon)" (r_status_conn.rc == 0 and c_status_conn.is_empty and (r_status_conn.stdout.contains "test@example.com") and (r_status_conn.stdout.contains "My Drive") and (r_status_conn.stdout.contains "two_way")) "rc=${r_status_conn.rc}, crashes=${c_status_conn.length}"
+
+      ## 10. CLI account list with configured account
+      p_acc_conn = run_cli binary ["account", "list"] td_conn "cli_account_list" 20
+      r_acc_conn = p_acc_conn.0
+      c_acc_conn = p_acc_conn.1
+      check tr "CLI account list (configured account)" (r_acc_conn.rc == 0 and c_acc_conn.is_empty and (r_acc_conn.stdout.contains "test@example.com") and (r_acc_conn.stdout.contains sync_dir)) "rc=${r_acc_conn.rc}, crashes=${c_acc_conn.length}"
+
+      ## 11. CLI preview with configured account
+      p_prev_conn = run_cli binary ["preview"] td_conn "cli_preview_conn" 20
+      r_prev_conn = p_prev_conn.0
+      c_prev_conn = p_prev_conn.1
+      check tr "CLI preview (configured account)" (r_prev_conn.rc == 0 and c_prev_conn.is_empty and (r_prev_conn.stdout.contains "My Drive")) "rc=${r_prev_conn.rc}, crashes=${c_prev_conn.length}"
+
+      ## Discover exact clickables first so coordinates never drift
+      res_disc = run_uiprobe binary [
+        "wait 300",
+        "dump conn_init",
+        "clickables conn_clicks",
+        "quit"
+      ] td_conn "discover" 45
+      disc_dump = load_json_file "${res_disc.out_dir}/conn_init.json"
+      disc_clicks = load_json_file "${res_disc.out_dir}/conn_clicks.json"
+
+      act_pos = find_text_item disc_dump "Activity" 130 114
+      att_pos = find_text_item disc_dump "Needs Attention" 130 143
+      conf_pos = find_text_item disc_dump "Conflicts" 130 172
+      help_pos = find_clickable disc_clicks "Canopy Help" "" 1000 30
+      menu_pos = find_clickable disc_clicks "All menus" "" 956 30
+      drag_pos = find_clickable disc_clicks "" "ChromeTitleArea" 550 30
+
+      drag_x2 = drag_pos.x + 50
+      drag_y2 = drag_pos.y + 15
+
+      res_gui = run_uiprobe binary [
+        "wait 300",
+        "click ${act_pos.x} ${act_pos.y}",
+        "wait 200",
+        "dump view_activity",
+        "click ${att_pos.x} ${att_pos.y}",
+        "wait 200",
+        "dump view_attention",
+        "click ${conf_pos.x} ${conf_pos.y}",
+        "wait 200",
+        "dump view_conflicts",
+        "click ${act_pos.x} ${act_pos.y}",
+        "wait 150",
+        "dump view_activity_return",
+        "click ${help_pos.x} ${help_pos.y}",
+        "wait 200",
+        "dump modal_help",
+        "key Escape",
+        "wait 200",
+        "dump modal_help_closed",
+        "click ${menu_pos.x} ${menu_pos.y}",
+        "wait 200",
+        "dump app_menu_open",
+        "key Escape",
+        "wait 150",
+        "dump app_menu_closed",
+        "press ${drag_pos.x} ${drag_pos.y}",
+        "move $drag_x2 $drag_y2",
+        "release $drag_x2 $drag_y2",
+        "wait 150",
+        "dump after_titlebar_drag",
+        "quit"
+      ] td_conn "connected_gui" 45
+
+      new_js_disc = filter_new_js res_disc.js_errors baseline_js
+      new_js_gui = filter_new_js res_gui.js_errors baseline_js
+      gui_clean = res_gui.rc == 0 and res_gui.crashes.is_empty and new_js_gui.is_empty
+
+      d_act = load_json_file "${res_gui.out_dir}/view_activity.json"
+      d_att = load_json_file "${res_gui.out_dir}/view_attention.json"
+      d_conf = load_json_file "${res_gui.out_dir}/view_conflicts.json"
+      d_act_ret = load_json_file "${res_gui.out_dir}/view_activity_return.json"
+      d_help = load_json_file "${res_gui.out_dir}/modal_help.json"
+      d_help_closed = load_json_file "${res_gui.out_dir}/modal_help_closed.json"
+      d_menu = load_json_file "${res_gui.out_dir}/app_menu_open.json"
+      d_menu_closed = load_json_file "${res_gui.out_dir}/app_menu_closed.json"
+      d_drag = load_json_file "${res_gui.out_dir}/after_titlebar_drag.json"
+
+      act_t = collect_texts d_act
+      act_types = collect_types d_act
+      att_t = collect_texts d_att
+      att_types = collect_types d_att
+      conf_t = collect_texts d_conf
+      conf_types = collect_types d_conf
+      act_ret_types = collect_types d_act_ret
+      help_t = collect_texts d_help
+      help_closed_t = collect_texts d_help_closed
+      menu_t = collect_texts d_menu
+      menu_closed_t = collect_texts d_menu_closed
+      drag_t = collect_texts d_drag
+
+      ## 12. Activity view renders
+      has_act_view = str_in_array act_types "ActivityView"
+      has_empty_state = str_in_array act_types "EmptyState"
+      has_act_text = (any_contains act_t "notes.txt") or (any_contains act_t "Activity")
+      check tr "GUI Activity view renders" (gui_clean and has_act_view and (not has_empty_state) and has_act_text) "ActivityView=$has_act_view"
+
+      ## 13. Needs Attention view switches & renders
+      has_att_view = str_in_array att_types "IssuesView"
+      has_att_text = (any_contains att_t "broken.pdf") or (any_contains att_t "Permission denied") or (any_contains att_t "Needs Attention")
+      check tr "GUI Needs Attention view switches & renders" (gui_clean and has_att_view and has_att_text) "IssuesView=$has_att_view"
+
+      ## 14. Conflicts view switches & renders
+      has_conf_view = str_in_array conf_types "IssuesView"
+      has_conf_text = (any_contains conf_t "budget.xlsx") or (any_contains conf_t "Conflicts")
+      distinct_att = not (arrays_equal conf_t att_t)
+      check tr "GUI Conflicts view switches & renders" (gui_clean and has_conf_view and has_conf_text and distinct_att) "IssuesView=$has_conf_view, distinct_from_attention=$distinct_att"
+
+      ## 15. Return to Activity view cleanly
+      has_ret_view = str_in_array act_ret_types "ActivityView"
+      check tr "GUI Switch back to Activity view" (gui_clean and has_ret_view) "ActivityView=$has_ret_view"
+
+      ## 16. Canopy Help modal opens and closes cleanly
+      help_open_ok = gui_clean and (str_in_array help_t "Canopy Help") and (str_in_array help_t "Keyboard Shortcuts") and (str_in_array help_t "What canopy does")
+      check tr "GUI Canopy Help modal opens" help_open_ok "texts=${help_t.length}"
+      help_close_ok = gui_clean and (not (str_in_array help_closed_t "What canopy does"))
+      check tr "GUI Canopy Help modal closes cleanly (Escape)" help_close_ok "texts=${help_closed_t.length}"
+
+      ## 17. AppMenu opens and closes cleanly
+      menu_items_ok = (str_in_array menu_t "Canopy") and (str_in_array menu_t "Sync") and (str_in_array menu_t "Go") and (str_in_array menu_t "Help")
+      check tr "GUI AppMenu opens" (gui_clean and menu_items_ok) "menu_items_present=$menu_items_ok"
+      check tr "GUI AppMenu closes cleanly (Escape)" (gui_clean and (not (str_in_array menu_closed_t "Sync"))) "texts=${menu_closed_t.length}"
+
+      ## 18. Titlebar drag keeps window intact and responsive
+      check tr "GUI Titlebar drag" (gui_clean and drag_t.length > 0 and (str_in_array drag_t "Activity")) "texts=${drag_t.length}"
+
+      ## 19. Clean close & global invariants (0 crashes, 0 JS errors)
+      total_crashes = res_empty.crashes.length + res_disc.crashes.length + res_gui.crashes.length
+      total_js_errs = res_empty.js_errors.length + new_js_disc.length + new_js_gui.length
+      all_clean = res_empty.rc == 0 and res_disc.rc == 0 and res_gui.rc == 0 and total_crashes == 0 and total_js_errs == 0
+      check tr "GUI Clean close (0 crashes, 0 JS errors)" all_clean "rcs=(${res_empty.rc}, ${res_disc.rc}, ${res_gui.rc}), crashes=$total_crashes, js_errors=$total_js_errs"
+
+      stop_mock_daemon dchild
+
+  _ = fs.remove_tree td
+
+  elapsed = fmt_secs ((os_monotonic_ms ()) - t0_ms)
+  print "\nSUMMARY: ${tr.passed}/${tr.total} checks passed ($elapsed)"
+  if tr.passed == tr.total and tr.total > 0
+    return 0
+  1
+
+def main -> ()
+  args = env.args
+  if args.length >= 4 and args[1] == "--mock-daemon"
+    rc_d = run_mock_daemon args[2] args[3]
+    if rc_d != 0
+      process.exit rc_d
+    return ()
+  rc = run_suite ()
+  if rc != 0
+    process.exit rc
