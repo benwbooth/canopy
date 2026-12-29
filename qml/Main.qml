@@ -253,7 +253,7 @@ ApplicationWindow {
             mk("sidebar", sidebarShown ? "Hide Sidebar" : "Show Sidebar", "sidebar-show|view-left-pane")
         ] },
         { title: "Help", items: [
-            mk("help", "Canopy Help", "help-contents"),
+            mk("help", "Canopy Help", "help-about"),
             mk("shortcutlist", "Keyboard Shortcuts", "input-keyboard|preferences-desktop-keyboard")
         ] }
     ]
@@ -383,7 +383,7 @@ ApplicationWindow {
                     anchors.verticalCenter: parent.verticalCenter
                 }
                 GButton {
-                    iconName: "help-contents|help-about"
+                    iconName: "help-about"
                     tip: Help.tip("Canopy Help", "help")
                     onClicked: helpWindow.openAt(0)
                 }

@@ -272,7 +272,7 @@ Sheet {
         Row {
             spacing: 8
             GButton { text: "Open Google Cloud Console"; flat: false; iconName: "internet-web-browser"; tip: "console.cloud.google.com"; onClicked: si.win.cn.openUrl("https://console.cloud.google.com/apis/credentials") }
-            GButton { text: "Step-by-Step Help"; flat: false; iconName: "help-contents"; tip: "Help › Setting up Google sign-in"; onClicked: si.win.act("help") }
+            GButton { text: "Step-by-Step Help"; flat: false; iconName: "help-about"; tip: "Help › Setting up Google sign-in"; onClicked: si.win.act("help") }
         }
         GField { width: parent.width; placeholderText: "Client ID (….apps.googleusercontent.com)"; tip: "Credentials › your Desktop app client › Client ID"; onTextChanged: si.cid = text }
         GField { width: parent.width; placeholderText: "Client secret (GOCSPX-…)"; echoMode: TextInput.Password; tip: "Shown next to the client ID"; onTextChanged: si.csecret = text }

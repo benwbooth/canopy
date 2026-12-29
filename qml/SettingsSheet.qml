@@ -127,7 +127,7 @@ Sheet {
         Row {
             spacing: 8
             GButton { text: "Open Google Cloud Console"; flat: false; iconName: "internet-web-browser"; tip: "console.cloud.google.com › APIs & Services › Credentials"; onClicked: ss.win.cn.openUrl("https://console.cloud.google.com/apis/credentials") }
-            GButton { text: "Show the Steps"; flat: false; iconName: "help-contents"; tip: "Help: setting up Google sign-in"; onClicked: { ss.close(); ss.win.act("help") } }
+            GButton { text: "Show the Steps"; flat: false; iconName: "help-about"; tip: "Help: setting up Google sign-in"; onClicked: { ss.close(); ss.win.act("help") } }
         }
         GLabel { text: "Client ID" }
         GField { width: parent.width; text: ss.s.client_id || ""; placeholderText: "1234567890-abc….apps.googleusercontent.com"; tip: "From Credentials › OAuth 2.0 Client IDs"; onEditingFinished: if (text.trim() !== (ss.s.client_id || "")) ss.put("client_id", text.trim()) }

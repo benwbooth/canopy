@@ -1351,7 +1351,7 @@ def build_SignInSheet _q_req:ui_core.BuildReq -> i64
   ui_core.on _q_o41 "clicked" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_139 _q_ctx _q_o41 _q_args)
   ui_core.set_value _q_o42 "text" (ui_js.str "Step-by-Step Help")
   ui_core.set_value _q_o42 "flat" (ui_js.bool false)
-  ui_core.set_value _q_o42 "iconName" (ui_js.str "help-contents")
+  ui_core.set_value _q_o42 "iconName" (ui_js.str "help-about")
   ui_core.set_value _q_o42 "tip" (ui_js.str "Help › Setting up Google sign-in")
   ui_core.on _q_o42 "clicked" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_140 _q_ctx _q_o42 _q_args)
   ui_items.mark_explicit_w _q_o43

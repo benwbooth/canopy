@@ -965,7 +965,7 @@ def _q_bind_65 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   ui_js.obj_put _q_t99 "items" (ui_js.arr [(_q_env_call _q_ctx _q_scope _q_env "mk" [(ui_js.str "activity"), (ui_js.str "Activity"), (ui_js.str "view-history|document-open-recent")]), (_q_env_call _q_ctx _q_scope _q_env "mk" [(ui_js.str "attention"), (ui_js.str "Needs Attention"), (ui_js.str "dialog-warning")]), (_q_env_call _q_ctx _q_scope _q_env "mk" [(ui_js.str "conflicts"), (ui_js.str "Conflicts"), (ui_js.str "dialog-question|vcs-conflicting")]), (ui_js.Val.Obj _q_t100), (_q_env_call _q_ctx _q_scope _q_env "mk" [(ui_js.str "mydrive"), _q_t102, (ui_js.str "folder-cloud|folder-remote"), (_q_env_get _q_ctx _q_scope _q_env "hasAcct")]), (_q_env_call _q_ctx _q_scope _q_env "mk" [(ui_js.str "folders"), (ui_js.str "Synced Folders"), (ui_js.str "folder-sync|folder"), (_q_env_get _q_ctx _q_scope _q_env "hasAcct")]), (_q_env_call _q_ctx _q_scope _q_env "mk" [(ui_js.str "search"), (ui_js.str "Search"), (ui_js.str "edit-find|system-search"), (_q_env_get _q_ctx _q_scope _q_env "hasAccounts")]), (ui_js.Val.Obj _q_t103), (_q_env_call _q_ctx _q_scope _q_env "mk" [(ui_js.str "sidebar"), _q_t104, (ui_js.str "sidebar-show|view-left-pane")])])
   _q_t105 = ui_js.new_obj ()
   ui_js.obj_put _q_t105 "title" (ui_js.str "Help")
-  ui_js.obj_put _q_t105 "items" (ui_js.arr [(_q_env_call _q_ctx _q_scope _q_env "mk" [(ui_js.str "help"), (ui_js.str "Canopy Help"), (ui_js.str "help-contents")]), (_q_env_call _q_ctx _q_scope _q_env "mk" [(ui_js.str "shortcutlist"), (ui_js.str "Keyboard Shortcuts"), (ui_js.str "input-keyboard|preferences-desktop-keyboard")])])
+  ui_js.obj_put _q_t105 "items" (ui_js.arr [(_q_env_call _q_ctx _q_scope _q_env "mk" [(ui_js.str "help"), (ui_js.str "Canopy Help"), (ui_js.str "help-about")]), (_q_env_call _q_ctx _q_scope _q_env "mk" [(ui_js.str "shortcutlist"), (ui_js.str "Keyboard Shortcuts"), (ui_js.str "input-keyboard|preferences-desktop-keyboard")])])
   (ui_js.arr [(ui_js.Val.Obj _q_t91), (ui_js.Val.Obj _q_t94), (ui_js.Val.Obj _q_t99), (ui_js.Val.Obj _q_t105)])
 
 def _q_bind_66 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
@@ -2149,7 +2149,7 @@ def build_Main _q_req:ui_core.BuildReq -> i64
   ui_core.bind _q_o33 "menu" (fn () -> ui_js.Val = _q_bind_164 _q_ctx _q_o33)
   ui_core.set_value _q_o33 "tip" (ui_js.str "All menus (also in the menu bar at the top of the screen)")
   ui_core.bind_sub _q_o33 "anchors" "verticalCenter" (fn () -> ui_js.Val = _q_bind_165 _q_ctx _q_o33)
-  ui_core.set_value _q_o34 "iconName" (ui_js.str "help-contents|help-about")
+  ui_core.set_value _q_o34 "iconName" (ui_js.str "help-about")
   ui_core.bind _q_o34 "tip" (fn () -> ui_js.Val = _q_bind_166 _q_ctx _q_o34)
   ui_core.on _q_o34 "clicked" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_167 _q_ctx _q_o34 _q_args)
   ui_core.bind _q_o35 "visible" (fn () -> ui_js.Val = _q_bind_168 _q_ctx _q_o35)
