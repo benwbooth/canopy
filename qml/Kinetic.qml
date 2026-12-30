@@ -39,6 +39,12 @@ QtObject {
         return horizontal ? target.originX + Math.max(0, target.contentWidth - target.width)
                           : target.originY + Math.max(0, target.contentHeight - target.height)
     }
+    // Scale glide distance gracefully with scrollable content height/width:
+    // short lists settle crisply, long directories glide further.
+    function contentScale() {
+        const span = Math.max(1, maxPos() - minPos())
+        return Math.max(0.7, Math.min(1.5, Math.sqrt(span / 2400)))
+    }
     function moveTo(p) {
         const c = Math.max(minPos(), Math.min(maxPos(), p))
         if (horizontal) target.contentX = c; else target.contentY = c
@@ -91,7 +97,8 @@ QtObject {
         } else {
             pixelVelocity = delta * 60
         }
-        pixelVelocity = Math.max(-maximumVelocity, Math.min(maximumVelocity, pixelVelocity))
+        const maxV = maximumVelocity * Math.min(1.25, contentScale())
+        pixelVelocity = Math.max(-maxV, Math.min(maxV, pixelVelocity))
         lastPixelTime = now
         release.restart()
     }
@@ -104,14 +111,16 @@ QtObject {
     }
 
     function start(steps) {
-        const delta = -steps * notch
+        const scale = contentScale()
+        const stepPx = notch * Math.max(1.0, Math.min(1.45, scale))
+        const delta = -steps * stepPx
         const cur = pos()
         if (!enabled) { stop(); moveTo(cur + delta); return }
         const pending = wheelAnimating ? wheelTarget - cur : 0
         const origin = pending * delta > 0 ? wheelTarget : cur
         wheelTarget = Math.max(minPos(), Math.min(maxPos(), origin + delta))
         release.stop(); lastPixelTime = 0; pixelVelocity = 0
-        if (wheelTarget === cur) { stop(); return }
+        if (Math.abs(wheelTarget - cur) < 0.5) { stop(); return }
         const dist = Math.abs(wheelTarget - cur)
         wheelDuration = Math.max(6, Math.min(12, 14 - dist / 60)) / 60
         wheelStartVelocity = wheelAnimating && velocity * (wheelTarget - cur) > 0 ? velocity : 0
@@ -131,12 +140,12 @@ QtObject {
     function advance(frameTime) {
         if (!target) { stop(); return }
         if (wheelAnimating) {
-            wheelElapsed += Math.max(0, frameTime)
+            wheelElapsed += Math.max(0, Math.min(0.05, frameTime))
             const t = Math.min(1, wheelElapsed / wheelDuration)
             const c = curve(t)
             moveTo(c.position)
             velocity = t === 1 ? 0 : c.velocity
-            if (t === 1 || pos() === minPos() || pos() === maxPos()) stop()
+            if (t === 1 || (velocity < 0 && pos() <= minPos()) || (velocity > 0 && pos() >= maxPos())) stop()
             return
         }
         const dt = Math.min(0.05, frameTime)
@@ -144,7 +153,8 @@ QtObject {
         const next = Math.max(minPos(), Math.min(maxPos(), pos() + velocity * dt))
         const hit = next === pos() && ((velocity < 0 && next <= minPos()) || (velocity > 0 && next >= maxPos()))
         moveTo(next)
-        const speed = Math.max(0, Math.abs(velocity) - deceleration * dt)
+        const effDecel = deceleration / contentScale()
+        const speed = Math.max(0, Math.abs(velocity) - effDecel * dt)
         velocity = Math.sign(velocity) * speed
         if (hit || speed < 1) stop()
     }

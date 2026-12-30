@@ -1,21 +1,18 @@
 import QtQuick
 
-// Momentum scrolling for any Flickable/ListView/ScrollView: put one inside
-// the scrollable's parent (or the ScrollView) with `flickable` set. It takes
-// the wheel from the list (whose own wheel scrolling is turned off) and
-// scrolls with the same glide (Kinetic), like the file views.
-Item {
+// Momentum scrolling for any Flickable/ListView/ScrollView: attach directly inside
+// the scrollable (or its parent container) with `flickable` set. Because this is
+// a WheelHandler (PointerHandler, not a visual child Item), it stays pinned to
+// the Flickable's viewport and never scrolls off-screen as contentY advances.
+WheelHandler {
     id: kw
     property Flickable flickable
     property bool horizontal: false
     property real notch: 60
-    anchors.fill: parent
-    z: -1
+    orientation: horizontal ? Qt.Horizontal : Qt.Vertical
+    acceptedDevices: PointerDevice.AllDevices
+    acceptedModifiers: Qt.NoModifier
     Kinetic { id: k; target: kw.flickable; horizontal: kw.horizontal; notch: kw.notch }
-    WheelHandler {
-        acceptedDevices: PointerDevice.AllDevices
-        acceptedModifiers: Qt.NoModifier
-        onWheel: (e) => k.wheel(e)
-    }
+    onWheel: (e) => k.wheel(e)
     onFlickableChanged: if (flickable) flickable.interactive = false
 }

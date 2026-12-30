@@ -77,6 +77,12 @@ def _q_hdl_2 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
 
 def _q_hdl_3 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root ()
+  ui_js.obj_put _q_env "span" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "max" [(ui_js.num 1.0), (ui_js.sub (_q_env_call _q_ctx _q_scope _q_env "maxPos" []) (_q_env_call _q_ctx _q_scope _q_env "minPos" []))])
+  return (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "max" [(ui_js.num 0.7), (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [(ui_js.num 1.5), (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "sqrt" [(ui_js.div (_q_env_get _q_ctx _q_scope _q_env "span") (ui_js.num 2400.0))])])])
+  ui_js.Val.Undef
+
+def _q_hdl_4 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
+  _q_env = _q_env_root ()
   ui_js.obj_put _q_env "p" (ui_js.arg _q_args 0)
   ui_js.obj_put _q_env "c" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "max" [(_q_env_call _q_ctx _q_scope _q_env "minPos" []), (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [(_q_env_call _q_ctx _q_scope _q_env "maxPos" []), (_q_env_get _q_ctx _q_scope _q_env "p")])])
   if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "horizontal")
@@ -85,7 +91,7 @@ def _q_hdl_3 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
     _ = (ui_js.set (_q_env_get _q_ctx _q_scope _q_env "target") "contentY" (_q_env_get _q_ctx _q_scope _q_env "c"))
   ui_js.Val.Undef
 
-def _q_hdl_4 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
+def _q_hdl_5 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root ()
   _ = (_q_env_set _q_ctx _q_scope _q_env "velocity" (ui_js.num 0.0))
   _ = (_q_env_set _q_ctx _q_scope _q_env "wheelAnimating" (ui_js.bool false))
@@ -95,7 +101,7 @@ def _q_hdl_4 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _ = (_q_env_set _q_ctx _q_scope _q_env "pixelVelocity" (ui_js.num 0.0))
   ui_js.Val.Undef
 
-def _q_hdl_5 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
+def _q_hdl_6 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root ()
   ui_js.obj_put _q_env "e" (ui_js.arg _q_args 0)
   if ui_js.truthy (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "target"))
@@ -170,7 +176,7 @@ def _q_hdl_5 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
     _ = (_q_env_call _q_ctx _q_scope _q_env "start" [(_q_env_get _q_ctx _q_scope _q_env "steps")])
   ui_js.Val.Undef
 
-def _q_hdl_6 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
+def _q_hdl_7 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root ()
   ui_js.obj_put _q_env "px" (ui_js.arg _q_args 0)
   ui_js.obj_put _q_env "synthesize" (ui_js.arg _q_args 1)
@@ -209,12 +215,13 @@ def _q_hdl_6 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
     _ = (_q_env_set _q_ctx _q_scope _q_env "pixelVelocity" _q_t19)
   else
     _ = (_q_env_set _q_ctx _q_scope _q_env "pixelVelocity" (ui_js.mul (_q_env_get _q_ctx _q_scope _q_env "delta") (ui_js.num 60.0)))
-  _ = (_q_env_set _q_ctx _q_scope _q_env "pixelVelocity" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "max" [(ui_js.neg (_q_env_get _q_ctx _q_scope _q_env "maximumVelocity")), (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [(_q_env_get _q_ctx _q_scope _q_env "maximumVelocity"), (_q_env_get _q_ctx _q_scope _q_env "pixelVelocity")])]))
+  ui_js.obj_put _q_env "maxV" (ui_js.mul (_q_env_get _q_ctx _q_scope _q_env "maximumVelocity") (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [(ui_js.num 1.25), (_q_env_call _q_ctx _q_scope _q_env "contentScale" [])]))
+  _ = (_q_env_set _q_ctx _q_scope _q_env "pixelVelocity" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "max" [(ui_js.neg (_q_env_get _q_ctx _q_scope _q_env "maxV")), (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [(_q_env_get _q_ctx _q_scope _q_env "maxV"), (_q_env_get _q_ctx _q_scope _q_env "pixelVelocity")])]))
   _ = (_q_env_set _q_ctx _q_scope _q_env "lastPixelTime" (_q_env_get _q_ctx _q_scope _q_env "now"))
   _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "release") "restart" [])
   ui_js.Val.Undef
 
-def _q_hdl_7 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
+def _q_hdl_8 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root ()
   _ = (_q_env_set _q_ctx _q_scope _q_env "lastPixelTime" (ui_js.num 0.0))
   _ = (_q_env_set _q_ctx _q_scope _q_env "velocity" (_q_env_get _q_ctx _q_scope _q_env "pixelVelocity"))
@@ -225,10 +232,12 @@ def _q_hdl_7 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "anim") "start" [])
   ui_js.Val.Undef
 
-def _q_hdl_8 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
+def _q_hdl_9 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root ()
   ui_js.obj_put _q_env "steps" (ui_js.arg _q_args 0)
-  ui_js.obj_put _q_env "delta" (ui_js.mul (ui_js.neg (_q_env_get _q_ctx _q_scope _q_env "steps")) (_q_env_get _q_ctx _q_scope _q_env "notch"))
+  ui_js.obj_put _q_env "scale" (_q_env_call _q_ctx _q_scope _q_env "contentScale" [])
+  ui_js.obj_put _q_env "stepPx" (ui_js.mul (_q_env_get _q_ctx _q_scope _q_env "notch") (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "max" [(ui_js.num 1.0), (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [(ui_js.num 1.45), (_q_env_get _q_ctx _q_scope _q_env "scale")])]))
+  ui_js.obj_put _q_env "delta" (ui_js.mul (ui_js.neg (_q_env_get _q_ctx _q_scope _q_env "steps")) (_q_env_get _q_ctx _q_scope _q_env "stepPx"))
   ui_js.obj_put _q_env "cur" (_q_env_call _q_ctx _q_scope _q_env "pos" [])
   if ui_js.truthy (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "enabled"))
     _ = (_q_env_call _q_ctx _q_scope _q_env "stop" [])
@@ -250,7 +259,7 @@ def _q_hdl_8 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "release") "stop" [])
   _ = (_q_env_set _q_ctx _q_scope _q_env "lastPixelTime" (ui_js.num 0.0))
   _ = (_q_env_set _q_ctx _q_scope _q_env "pixelVelocity" (ui_js.num 0.0))
-  if ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "wheelTarget") (_q_env_get _q_ctx _q_scope _q_env "cur"))
+  if ui_js.truthy (ui_js.lt (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "abs" [(ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "wheelTarget") (_q_env_get _q_ctx _q_scope _q_env "cur"))]) (ui_js.num 0.5))
     _ = (_q_env_call _q_ctx _q_scope _q_env "stop" [])
     return ui_js.Val.Undef
   ui_js.obj_put _q_env "dist" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "abs" [(ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "wheelTarget") (_q_env_get _q_ctx _q_scope _q_env "cur"))])
@@ -270,7 +279,7 @@ def _q_hdl_8 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "anim") "start" [])
   ui_js.Val.Undef
 
-def _q_hdl_9 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
+def _q_hdl_10 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root ()
   ui_js.obj_put _q_env "t" (ui_js.arg _q_args 0)
   ui_js.obj_put _q_env "span" (ui_js.sub (_q_env_get _q_ctx _q_scope _q_env "wheelTarget") (_q_env_get _q_ctx _q_scope _q_env "wheelStart"))
@@ -283,7 +292,7 @@ def _q_hdl_9 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   return (ui_js.Val.Obj _q_t24)
   ui_js.Val.Undef
 
-def _q_hdl_10 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
+def _q_hdl_11 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root ()
   ui_js.obj_put _q_env "frameTime" (ui_js.arg _q_args 0)
   if ui_js.truthy (ui_js.lnot (_q_env_get _q_ctx _q_scope _q_env "target"))
@@ -291,7 +300,7 @@ def _q_hdl_10 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
     return ui_js.Val.Undef
   if ui_js.truthy (_q_env_get _q_ctx _q_scope _q_env "wheelAnimating")
     mut _q_t25 = _q_env_get _q_ctx _q_scope _q_env "wheelElapsed"
-    _q_t25 = _q_env_set _q_ctx _q_scope _q_env "wheelElapsed" (ui_js.add _q_t25 (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "max" [(ui_js.num 0.0), (_q_env_get _q_ctx _q_scope _q_env "frameTime")]))
+    _q_t25 = _q_env_set _q_ctx _q_scope _q_env "wheelElapsed" (ui_js.add _q_t25 (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "max" [(ui_js.num 0.0), (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [(ui_js.num 0.05), (_q_env_get _q_ctx _q_scope _q_env "frameTime")])]))
     _ = _q_t25
     ui_js.obj_put _q_env "t" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [(ui_js.num 1.0), (ui_js.div (_q_env_get _q_ctx _q_scope _q_env "wheelElapsed") (_q_env_get _q_ctx _q_scope _q_env "wheelDuration"))])
     ui_js.obj_put _q_env "c" (_q_env_call _q_ctx _q_scope _q_env "curve" [(_q_env_get _q_ctx _q_scope _q_env "t")])
@@ -304,10 +313,16 @@ def _q_hdl_10 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
     _ = (_q_env_set _q_ctx _q_scope _q_env "velocity" _q_t26)
     mut _q_t28 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "t") (ui_js.num 1.0))
     if not (ui_js.truthy _q_t28)
-      _q_t28 = (ui_js.seq (_q_env_call _q_ctx _q_scope _q_env "pos" []) (_q_env_call _q_ctx _q_scope _q_env "minPos" []))
+      mut _q_t29 = (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "velocity") (ui_js.num 0.0))
+      if ui_js.truthy _q_t29
+        _q_t29 = (ui_js.le (_q_env_call _q_ctx _q_scope _q_env "pos" []) (_q_env_call _q_ctx _q_scope _q_env "minPos" []))
+      _q_t28 = _q_t29
     mut _q_t27 = _q_t28
     if not (ui_js.truthy _q_t27)
-      _q_t27 = (ui_js.seq (_q_env_call _q_ctx _q_scope _q_env "pos" []) (_q_env_call _q_ctx _q_scope _q_env "maxPos" []))
+      mut _q_t30 = (ui_js.gt (_q_env_get _q_ctx _q_scope _q_env "velocity") (ui_js.num 0.0))
+      if ui_js.truthy _q_t30
+        _q_t30 = (ui_js.ge (_q_env_call _q_ctx _q_scope _q_env "pos" []) (_q_env_call _q_ctx _q_scope _q_env "maxPos" []))
+      _q_t27 = _q_t30
     if ui_js.truthy _q_t27
       _ = (_q_env_call _q_ctx _q_scope _q_env "stop" [])
     return ui_js.Val.Undef
@@ -315,48 +330,49 @@ def _q_hdl_10 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   if ui_js.truthy (ui_js.le (_q_env_get _q_ctx _q_scope _q_env "dt") (ui_js.num 0.0))
     return ui_js.Val.Undef
   ui_js.obj_put _q_env "next" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "max" [(_q_env_call _q_ctx _q_scope _q_env "minPos" []), (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "min" [(_q_env_call _q_ctx _q_scope _q_env "maxPos" []), (ui_js.add (_q_env_call _q_ctx _q_scope _q_env "pos" []) (ui_js.mul (_q_env_get _q_ctx _q_scope _q_env "velocity") (_q_env_get _q_ctx _q_scope _q_env "dt")))])])
-  mut _q_t29 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "next") (_q_env_call _q_ctx _q_scope _q_env "pos" []))
-  if ui_js.truthy _q_t29
-    mut _q_t31 = (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "velocity") (ui_js.num 0.0))
-    if ui_js.truthy _q_t31
-      _q_t31 = (ui_js.le (_q_env_get _q_ctx _q_scope _q_env "next") (_q_env_call _q_ctx _q_scope _q_env "minPos" []))
-    mut _q_t30 = _q_t31
-    if not (ui_js.truthy _q_t30)
-      mut _q_t32 = (ui_js.gt (_q_env_get _q_ctx _q_scope _q_env "velocity") (ui_js.num 0.0))
-      if ui_js.truthy _q_t32
-        _q_t32 = (ui_js.ge (_q_env_get _q_ctx _q_scope _q_env "next") (_q_env_call _q_ctx _q_scope _q_env "maxPos" []))
-      _q_t30 = _q_t32
-    _q_t29 = _q_t30
-  ui_js.obj_put _q_env "hit" _q_t29
+  mut _q_t31 = (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "next") (_q_env_call _q_ctx _q_scope _q_env "pos" []))
+  if ui_js.truthy _q_t31
+    mut _q_t33 = (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "velocity") (ui_js.num 0.0))
+    if ui_js.truthy _q_t33
+      _q_t33 = (ui_js.le (_q_env_get _q_ctx _q_scope _q_env "next") (_q_env_call _q_ctx _q_scope _q_env "minPos" []))
+    mut _q_t32 = _q_t33
+    if not (ui_js.truthy _q_t32)
+      mut _q_t34 = (ui_js.gt (_q_env_get _q_ctx _q_scope _q_env "velocity") (ui_js.num 0.0))
+      if ui_js.truthy _q_t34
+        _q_t34 = (ui_js.ge (_q_env_get _q_ctx _q_scope _q_env "next") (_q_env_call _q_ctx _q_scope _q_env "maxPos" []))
+      _q_t32 = _q_t34
+    _q_t31 = _q_t32
+  ui_js.obj_put _q_env "hit" _q_t31
   _ = (_q_env_call _q_ctx _q_scope _q_env "moveTo" [(_q_env_get _q_ctx _q_scope _q_env "next")])
-  ui_js.obj_put _q_env "speed" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "max" [(ui_js.num 0.0), (ui_js.sub (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "abs" [(_q_env_get _q_ctx _q_scope _q_env "velocity")]) (ui_js.mul (_q_env_get _q_ctx _q_scope _q_env "deceleration") (_q_env_get _q_ctx _q_scope _q_env "dt")))])
+  ui_js.obj_put _q_env "effDecel" (ui_js.div (_q_env_get _q_ctx _q_scope _q_env "deceleration") (_q_env_call _q_ctx _q_scope _q_env "contentScale" []))
+  ui_js.obj_put _q_env "speed" (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "max" [(ui_js.num 0.0), (ui_js.sub (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "abs" [(_q_env_get _q_ctx _q_scope _q_env "velocity")]) (ui_js.mul (_q_env_get _q_ctx _q_scope _q_env "effDecel") (_q_env_get _q_ctx _q_scope _q_env "dt")))])
   _ = (_q_env_set _q_ctx _q_scope _q_env "velocity" (ui_js.mul (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "Math") "sign" [(_q_env_get _q_ctx _q_scope _q_env "velocity")]) (_q_env_get _q_ctx _q_scope _q_env "speed")))
-  mut _q_t33 = (_q_env_get _q_ctx _q_scope _q_env "hit")
-  if not (ui_js.truthy _q_t33)
-    _q_t33 = (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "speed") (ui_js.num 1.0))
-  if ui_js.truthy _q_t33
+  mut _q_t35 = (_q_env_get _q_ctx _q_scope _q_env "hit")
+  if not (ui_js.truthy _q_t35)
+    _q_t35 = (ui_js.lt (_q_env_get _q_ctx _q_scope _q_env "speed") (ui_js.num 1.0))
+  if ui_js.truthy _q_t35
     _ = (_q_env_call _q_ctx _q_scope _q_env "stop" [])
   ui_js.Val.Undef
 
-def _q_bind_11 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+def _q_bind_12 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root ()
   (ui_js.sne (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Theme") "reduceMotion") (ui_js.bool true))
 
-def _q_bind_12 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
+def _q_bind_13 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   _q_env = _q_env_root ()
-  mut _q_t34 = ui_js.Val.Undef
+  mut _q_t36 = ui_js.Val.Undef
   if ui_js.truthy (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "Theme") "wheelDebug")
-    _q_t34 = (ui_js.num 40.0)
+    _q_t36 = (ui_js.num 40.0)
   else
-    _q_t34 = (ui_js.num 0.0)
-  _q_t34
+    _q_t36 = (ui_js.num 0.0)
+  _q_t36
 
-def _q_hdl_13 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
+def _q_hdl_14 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root ()
   _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "k") "finishPixels" [])
   ui_js.Val.Undef
 
-def _q_hdl_14 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
+def _q_hdl_15 _q_ctx:i64 _q_scope:i64 _q_args:Array[ui_js.Val] -> ui_js.Val
   _q_env = _q_env_root ()
   _ = (ui_js.call_method (_q_env_get _q_ctx _q_scope _q_env "k") "advance" [(_q_env_get _q_ctx _q_scope _q_env "frameTime")])
   ui_js.Val.Undef
@@ -389,18 +405,19 @@ def build_Kinetic _q_req:ui_core.BuildReq -> i64
   ui_core.declare_method _q_o0 "pos" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_0 _q_ctx _q_o0 _q_call.args)
   ui_core.declare_method _q_o0 "minPos" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_1 _q_ctx _q_o0 _q_call.args)
   ui_core.declare_method _q_o0 "maxPos" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_2 _q_ctx _q_o0 _q_call.args)
-  ui_core.declare_method _q_o0 "moveTo" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_3 _q_ctx _q_o0 _q_call.args)
-  ui_core.declare_method _q_o0 "stop" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_4 _q_ctx _q_o0 _q_call.args)
-  ui_core.declare_method _q_o0 "wheel" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_5 _q_ctx _q_o0 _q_call.args)
-  ui_core.declare_method _q_o0 "applyPixels" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_6 _q_ctx _q_o0 _q_call.args)
-  ui_core.declare_method _q_o0 "finishPixels" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_7 _q_ctx _q_o0 _q_call.args)
-  ui_core.declare_method _q_o0 "start" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_8 _q_ctx _q_o0 _q_call.args)
-  ui_core.declare_method _q_o0 "curve" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_9 _q_ctx _q_o0 _q_call.args)
-  ui_core.declare_method _q_o0 "advance" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_10 _q_ctx _q_o0 _q_call.args)
+  ui_core.declare_method _q_o0 "contentScale" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_3 _q_ctx _q_o0 _q_call.args)
+  ui_core.declare_method _q_o0 "moveTo" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_4 _q_ctx _q_o0 _q_call.args)
+  ui_core.declare_method _q_o0 "stop" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_5 _q_ctx _q_o0 _q_call.args)
+  ui_core.declare_method _q_o0 "wheel" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_6 _q_ctx _q_o0 _q_call.args)
+  ui_core.declare_method _q_o0 "applyPixels" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_7 _q_ctx _q_o0 _q_call.args)
+  ui_core.declare_method _q_o0 "finishPixels" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_8 _q_ctx _q_o0 _q_call.args)
+  ui_core.declare_method _q_o0 "start" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_9 _q_ctx _q_o0 _q_call.args)
+  ui_core.declare_method _q_o0 "curve" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_10 _q_ctx _q_o0 _q_call.args)
+  ui_core.declare_method _q_o0 "advance" (fn (_q_call:ui_js.Call) -> ui_js.Val = _q_hdl_11 _q_ctx _q_o0 _q_call.args)
   ui_core.defer_bindings_begin ()
   ui_core.set_value _q_o0 "horizontal" (ui_js.bool false)
   ui_core.set_value _q_o0 "notch" (ui_js.num 60.0)
-  ui_core.bind _q_o0 "enabled" (fn () -> ui_js.Val = _q_bind_11 _q_ctx _q_o0)
+  ui_core.bind _q_o0 "enabled" (fn () -> ui_js.Val = _q_bind_12 _q_ctx _q_o0)
   ui_core.set_value _q_o0 "velocity" (ui_js.num 0.0)
   ui_core.set_value _q_o0 "maximumVelocity" (ui_js.num 9000.0)
   ui_core.set_value _q_o0 "deceleration" (ui_js.num 2300.0)
@@ -412,12 +429,12 @@ def build_Kinetic _q_req:ui_core.BuildReq -> i64
   ui_core.set_value _q_o0 "wheelDuration" (ui_js.num 0.2)
   ui_core.set_value _q_o0 "lastPixelTime" (ui_js.num 0.0)
   ui_core.set_value _q_o0 "pixelVelocity" (ui_js.num 0.0)
-  ui_core.bind _q_o0 "debugLeft" (fn () -> ui_js.Val = _q_bind_12 _q_ctx _q_o0)
+  ui_core.bind _q_o0 "debugLeft" (fn () -> ui_js.Val = _q_bind_13 _q_ctx _q_o0)
   ui_core.set_value _q_o0 "release" (ui_js.ref _q_o1)
   ui_core.set_value _q_o1 "interval" (ui_js.num 45.0)
-  ui_core.on _q_o1 "triggered" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_13 _q_ctx _q_o1 _q_args)
+  ui_core.on _q_o1 "triggered" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_14 _q_ctx _q_o1 _q_args)
   ui_core.set_value _q_o0 "anim" (ui_js.ref _q_o2)
-  ui_core.on _q_o2 "triggered" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_14 _q_ctx _q_o2 _q_args)
+  ui_core.on _q_o2 "triggered" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_15 _q_ctx _q_o2 _q_args)
   ui_core.defer_bindings_end ()
   _q_o0
 
