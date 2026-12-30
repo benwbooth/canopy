@@ -476,7 +476,7 @@ def _q_bind_55 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
       _q_t21 = (ui_js.str "Offline")
     else
       mut _q_t22 = ui_js.Val.Undef
-      if ui_js.truthy (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "a") "paused")
+      if (ui_js.truthy (ui_js.get (_q_env_get _q_ctx _q_scope _q_env "a") "paused")) or (ui_js.truthy (ui_js.seq (_q_env_get _q_ctx _q_scope _q_env "phase") (ui_js.str "paused")))
         _q_t22 = (ui_js.str "Paused")
       else
         mut _q_t23 = ui_js.Val.Undef

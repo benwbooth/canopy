@@ -112,7 +112,7 @@ Rectangle {
                         label: google ? a.email : (a.name || a.email)
                         menu: true
                         sync: a.paused ? "paused" : phase === "idle" ? "synced" : phase
-                        tip: phase === "signed_out" ? "Sign in again to keep syncing" : phase === "offline" ? "Offline" : a.paused ? "Paused" : phase === "syncing" ? "Syncing…" : "Up to date"
+                        tip: phase === "signed_out" ? "Sign in again to keep syncing" : phase === "offline" ? "Offline" : (a.paused || phase === "paused") ? "Paused" : phase === "syncing" ? "Syncing…" : "Up to date"
                         onSettings: accountSheetOpen(a.id)
                     }
                     Row_ {
