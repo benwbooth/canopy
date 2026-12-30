@@ -30,6 +30,67 @@ struct DaemonState
   has_login: bool
   active_login: OAuthLogin
   watch: InotifyWatch
+  subscribers: Array[i64]
+
+def daemon_ignore_sigpipe -> ()
+  unsafe
+    fn_sig = core_ipc.ipc_libc "signal"
+    if fn_sig != 0
+      ## SIGPIPE = 13, SIG_IGN = 1
+      _ = ffi.call2 fn_sig 13 1
+
+def daemon_fd_is_closed fd:i64 -> bool
+  mut closed = false
+  unsafe
+    fn_poll = core_ipc.ipc_libc "poll"
+    fn_recv = core_ipc.ipc_libc "recv"
+    if fn_poll != 0 and fn_recv != 0
+      pfd = ffi.alloc 8
+      ffi.write_i32 pfd 0 fd
+      ## POLLIN = 1
+      ffi.write_i32 pfd 4 1
+      rc = core_ipc.ipc_sext (ffi.call3 fn_poll pfd 1 0)
+      if rc > 0
+        rev = (ffi.read_u32 pfd 4) / 65536
+        ## POLLERR (8) | POLLHUP (16) | POLLNVAL (32)
+        if ((rev / 8) % 2) == 1 or ((rev / 16) % 2) == 1 or ((rev / 32) % 2) == 1
+          closed = true
+        elif (rev % 2) == 1
+          buf = ffi.alloc 1
+          ## MSG_PEEK (2) | MSG_DONTWAIT (64) = 66
+          nr = core_ipc.ipc_sext (ffi.call4 fn_recv fd buf 1 66)
+          ffi.free buf
+          if nr == 0
+            closed = true
+      ffi.free pfd
+  closed
+
+def daemon_prune_subscribers inout state:DaemonState -> ()
+  if state.subscribers.length == 0
+    return ()
+  mut alive: Array[i64] = []
+  for sfd in state.subscribers
+    if daemon_fd_is_closed sfd
+      net.unix_close sfd
+    else
+      alive.push sfd
+  state.subscribers = alive
+
+def daemon_broadcast inout state:DaemonState ev_name:String payload_fields:String -> ()
+  if state.subscribers.length == 0
+    return ()
+  msg = core_api.api_event_json ev_name payload_fields
+  mut alive: Array[i64] = []
+  for sfd in state.subscribers
+    if daemon_fd_is_closed sfd
+      net.unix_close sfd
+    else
+      nw = net.unix_write sfd msg
+      if nw <= 0
+        net.unix_close sfd
+      else
+        alive.push sfd
+  state.subscribers = alive
 
 def daemon_sync_watches inout state:DaemonState -> ()
   for a in state.cfg.accounts
@@ -251,6 +312,8 @@ def daemon_sync_all inout state:DaemonState -> i64
       state.cfg.accounts.set ai acc
     ai += 1
   state.last_poll = now_s
+  if total_exec > 0
+    daemon_broadcast state "activity" ""
   total_exec
 
 def daemon_status_json state:DaemonState -> String
@@ -334,10 +397,32 @@ def daemon_file_state_code state:DaemonState abs_path:String -> String
         return "U"
   "U"
 
+def daemon_acquire_lock lock_path:String -> i64
+  _ = fs.mkdir_p (fs.parent_dir lock_path)
+  mut fd: i64 = -1
+  unsafe
+    fn_open = core_ipc.ipc_libc "open"
+    fn_flock = core_ipc.ipc_libc "flock"
+    fn_close = core_ipc.ipc_libc "close"
+    if fn_open != 0 and fn_flock != 0
+      ## O_CREAT (64) | O_RDWR (2) | O_CLOEXEC (524288) = 524354, mode 0600 (384)
+      fd = core_ipc.ipc_sext (ffi.call3 fn_open (ffi.cstr lock_path) 524354 384)
+      if fd >= 0
+        ## LOCK_EX (2) | LOCK_NB (4) = 6
+        rc = core_ipc.ipc_sext (ffi.call2 fn_flock fd 6)
+        if rc != 0
+          if fn_close != 0
+            _ = ffi.call1 fn_close fd
+          return -2
+  fd
+
 def daemon_cloud_items_json items:Array[CanopyCloudItem] -> String
   mut arr: Array[String] = []
   for it in items
-    arr.push "{\"id\":${json.quote it.id},\"parent\":${json.quote it.parent},\"name\":${json.quote it.name},\"mime\":${json.quote it.mime},\"size\":${it.size},\"starred\":${it.starred},\"folder\":${it.folder},\"sync\":${json.quote it.sync},\"rel\":${json.quote it.rel},\"web\":${json.quote it.web}}"
+    root_json = if it.root.is_empty then "null" else json.quote it.root
+    local_json = if it.local.is_empty then "null" else json.quote it.local
+    size_json = if it.google and it.size <= 0 then "null" else "${it.size}"
+    arr.push "{\"id\":${json.quote it.id},\"name\":${json.quote it.name},\"mime\":${json.quote it.mime},\"size\":${size_json},\"mtime\":${it.mtime},\"shared\":${it.shared},\"starred\":${it.starred},\"folder\":${it.folder},\"google\":${it.google},\"sync\":${json.quote it.sync},\"rel\":${json.quote it.rel},\"root\":${root_json},\"local\":${local_json},\"web\":${json.quote it.web}}"
   "[${arr.join ","}]"
 
 def daemon_handle_line inout state:DaemonState line:String -> String
@@ -375,10 +460,11 @@ def daemon_handle_line inout state:DaemonState line:String -> String
   if cmd == "star"
     acc_id = core_json_util.j_str_field line "account" ""
     item_id = core_json_util.j_str_field line "id" ""
-    starred = core_json_util.j_bool_field line "starred" true
+    starred = if not ((core_json_util.j_raw_field line "on").is_empty) then (core_json_util.j_bool_field line "on" true) else (core_json_util.j_bool_field line "starred" true)
     idx = daemon_find_account_idx state acc_id
     if idx >= 0 and not item_id.is_empty
       core_db.canopy_db_toggle_star state.cfg.accounts[idx].id item_id starred
+      daemon_broadcast state "changed" ""
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"starred\":${starred}}}"
   if cmd == "browse"
     acc_id = core_json_util.j_str_field line "account" ""
@@ -392,7 +478,9 @@ def daemon_handle_line inout state:DaemonState line:String -> String
     items = core_db.canopy_browse_items state.cfg use_id sec fid prel
     return "{\"req\":${req_id},\"ok\":true,\"result\":${daemon_cloud_items_json items}}"
   if cmd == "search"
-    q = core_json_util.j_str_field line "query" ""
+    mut q = core_json_util.j_str_field line "text" ""
+    if q.is_empty
+      q = core_json_util.j_str_field line "query" ""
     items = core_db.canopy_search_items state.cfg q
     return "{\"req\":${req_id},\"ok\":true,\"result\":${daemon_cloud_items_json items}}"
   if cmd == "create"
@@ -408,14 +496,17 @@ def daemon_handle_line inout state:DaemonState line:String -> String
     state.cfg.paused = true
     state.cfg.settings.paused = true
     core_config.canopy_save_settings state.cfg.settings
+    daemon_broadcast state "changed" ""
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"paused\":true}}"
   if cmd == "resume"
     state.cfg.paused = false
     state.cfg.settings.paused = false
     core_config.canopy_save_settings state.cfg.settings
+    daemon_broadcast state "changed" ""
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"paused\":false}}"
   if cmd == "sync_now"
     exec_cnt = daemon_sync_all state
+    daemon_broadcast state "changed" ""
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"syncing\":true,\"executed\":${exec_cnt}}}"
   if cmd == "activity"
     lim = core_json_util.j_i64_field line "limit" 20
@@ -466,6 +557,7 @@ def daemon_handle_line inout state:DaemonState line:String -> String
       if not ((core_json_util.j_raw_field s_raw "proxy.url").is_empty)
         state.cfg.settings.proxy.url = core_json_util.j_str_field s_raw "proxy.url" state.cfg.settings.proxy.url
       core_config.canopy_save_settings state.cfg.settings
+      daemon_broadcast state "changed" ""
     return "{\"req\":${req_id},\"ok\":true,\"result\":${core_config.canopy_settings_to_json state.cfg.settings}}"
   if cmd == "login_begin"
     if state.has_login
@@ -488,6 +580,7 @@ def daemon_handle_line inout state:DaemonState line:String -> String
     if not res.success
       return "{\"req\":${req_id},\"ok\":false,\"error\":${json.quote res.error}}"
     acc = daemon_add_or_update_account state res.email res.name ""
+    daemon_broadcast state "changed" ""
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"id\":${json.quote acc.id},\"email\":${json.quote acc.email}}}"
   if cmd == "login_paste"
     mut raw_in = core_json_util.j_str_field line "url" ""
@@ -506,6 +599,7 @@ def daemon_handle_line inout state:DaemonState line:String -> String
     if not res.success
       return "{\"req\":${req_id},\"ok\":false,\"error\":${json.quote res.error}}"
     acc = daemon_add_or_update_account state res.email res.name ""
+    daemon_broadcast state "changed" ""
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"id\":${json.quote acc.id},\"email\":${json.quote acc.email}}}"
   if cmd == "login_cancel"
     if state.has_login
@@ -538,6 +632,7 @@ def daemon_handle_line inout state:DaemonState line:String -> String
           next_accts.push a
       state.cfg.accounts = next_accts
       core_config.canopy_save_accounts state.cfg.accounts
+      daemon_broadcast state "changed" ""
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"ok\":true}}"
   if cmd == "rclone_remotes"
     rems = core_cloud.rclone_list_remotes state.cfg
@@ -600,6 +695,7 @@ def daemon_handle_line inout state:DaemonState line:String -> String
       state.cfg.synced_folders += 1
     core_config.canopy_save_accounts state.cfg.accounts
     daemon_sync_watches state
+    daemon_broadcast state "changed" ""
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"account\":${json.quote acc_id},\"email\":${json.quote rname},\"local\":${json.quote local_dir}}}"
   if cmd == "add_folder"
     acc_id = core_json_util.j_str_field line "account" ""
@@ -624,6 +720,7 @@ def daemon_handle_line inout state:DaemonState line:String -> String
       state.cfg.synced_folders += 1
       core_config.canopy_save_accounts state.cfg.accounts
       daemon_sync_watches state
+      daemon_broadcast state "changed" ""
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"ok\":true}}"
   if cmd == "select"
     acc_id = core_json_util.j_str_field line "account" ""
@@ -637,6 +734,7 @@ def daemon_handle_line inout state:DaemonState line:String -> String
       acc.roots.set 0 rt
       state.cfg.accounts.set idx acc
       core_config.canopy_save_accounts state.cfg.accounts
+      daemon_broadcast state "changed" ""
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"ok\":true}}"
   if cmd == "retry"
     acc_id = core_json_util.j_str_field line "account" ""
@@ -731,6 +829,7 @@ def daemon_handle_line inout state:DaemonState line:String -> String
       acc.conflicts.local_delete_cloud_edit = core_json_util.j_str_field conf_raw "local_delete_cloud_edit" acc.conflicts.local_delete_cloud_edit
     state.cfg.accounts.set idx acc
     core_config.canopy_save_accounts state.cfg.accounts
+    daemon_broadcast state "changed" ""
     return "{\"req\":${req_id},\"ok\":true,\"result\":${core_config.canopy_account_to_json acc}}"
   if cmd == "confirm"
     acc_id = core_json_util.j_str_field line "account" ""
@@ -863,6 +962,7 @@ def daemon_handle_line inout state:DaemonState line:String -> String
         ri += 1
       state.cfg.accounts.set idx acc
       core_config.canopy_save_accounts state.cfg.accounts
+      daemon_broadcast state "changed" ""
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"ok\":true}}"
   if cmd == "remove_root"
     acc_id = core_json_util.j_str_field line "account" ""
@@ -879,6 +979,7 @@ def daemon_handle_line inout state:DaemonState line:String -> String
       acc.roots = next_roots
       state.cfg.accounts.set idx acc
       core_config.canopy_save_accounts state.cfg.accounts
+      daemon_broadcast state "changed" ""
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"ok\":true}}"
   if cmd == "quit"
     state.should_quit = true
@@ -903,10 +1004,18 @@ def daemon_poll_readable fd:i64 timeout_ms:i64 -> bool
   ready
 
 def canopy_daemon_run -> i64
+  daemon_ignore_sigpipe ()
+  lock_path = "${core_paths.canopy_runtime_dir}/canopyd.lock"
+  lock_fd = daemon_acquire_lock lock_path
+  if lock_fd == -2
+    ## Another canopyd already owns this runtime directory
+    return 0
   sock = core_paths.canopy_socket_path
   lfd = core_ipc.ipc_unix_listen sock
   if lfd < 0
     print "canopyd: failed to bind ${sock}"
+    if lock_fd >= 0
+      net.unix_close lock_fd
     return 1
 
   cfg = core_config.canopy_load_config
@@ -917,7 +1026,8 @@ def canopy_daemon_run -> i64
     last_poll: now_s,
     has_login: false,
     active_login: empty_oauth_login,
-    watch: core_watch.inotify_open
+    watch: core_watch.inotify_open,
+    subscribers: []
   }
   daemon_sync_watches state
   _ = core_tray.tray_register "idle"
@@ -931,9 +1041,32 @@ def canopy_daemon_run -> i64
       if cfd >= 0
         line = (core_ipc.ipc_read_line cfd).trim
         if not line.is_empty
-          resp = daemon_handle_line state line
-          _ = net.unix_write cfd "${resp}\n"
-        net.unix_close cfd
+          cmd = core_json_util.j_str_field line "cmd" ""
+          req_id = core_json_util.j_i64_field line "req" 1
+          if cmd == "subscribe"
+            daemon_prune_subscribers state
+            ack = "{\"req\":${req_id},\"ok\":true,\"result\":{\"subscribed\":true}}\n"
+            if (net.unix_write cfd ack) > 0
+              ## Keep subscriber socket open for streaming JSON-line events
+              if state.subscribers.length >= 64
+                old_fd = state.subscribers[0]
+                net.unix_close old_fd
+                mut trimmed: Array[i64] = []
+                mut si: i64 = 1
+                while si < state.subscribers.length
+                  trimmed.push state.subscribers[si]
+                  si += 1
+                state.subscribers = trimmed
+              state.subscribers.push cfd
+            else
+              net.unix_close cfd
+          else
+            resp = daemon_handle_line state line
+            _ = net.unix_write cfd "${resp}\n"
+            net.unix_close cfd
+        else
+          net.unix_close cfd
+    daemon_prune_subscribers state
     fs_evs = core_watch.inotify_poll state.watch
     cur_s = time_unix_secs
     mut poll_sec = state.cfg.settings.poll_seconds
@@ -942,9 +1075,13 @@ def canopy_daemon_run -> i64
     if (fs_evs > 0) or ((cur_s - state.last_poll) >= poll_sec)
       _ = daemon_sync_all state
 
+  for sfd in state.subscribers
+    net.unix_close sfd
   if state.has_login
     core_cloud.oauth_close_listener state.active_login.listen_fd
   core_watch.inotify_close state.watch
   net.unix_close lfd
   _ = fs.remove_file sock
+  if lock_fd >= 0
+    net.unix_close lock_fd
   0

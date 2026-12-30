@@ -55,12 +55,12 @@ def _apply_status idx:i64 status_json:String conn:bool -> ()
   obj = G_OBJS[idx]
   if not (ui_core.alive obj)
     return ()
-  if not status_json.is_empty and status_json != G_LAST_STATUS[idx]
-    G_LAST_STATUS[idx] = status_json
-    ui_core.write_raw obj "statusJson" (ui_js.str status_json)
   if conn != G_LAST_CONN[idx]
     G_LAST_CONN[idx] = conn
     ui_core.write_raw obj "connected" (ui_js.bool conn)
+  if not status_json.is_empty and status_json != G_LAST_STATUS[idx]
+    G_LAST_STATUS[idx] = status_json
+    ui_core.write_raw obj "statusJson" (ui_js.str status_json)
 
 def _fetch_status_once -> (bool, String)
   resp = core_ipc.ipc_call "status" "{}"
@@ -109,21 +109,52 @@ def _start_bg_subscriber ev_ch:Channel[String] st_ch:Channel[String] -> ()
       ## Subscribe to live daemon events on this socket
       req = core_api.api_request_json 1 "subscribe" ""
       _ = net.unix_write fd req
-      while true
-        line = core_ipc.ipc_read_line fd
-        if line.is_empty
-          break
-        doc = json.parse line
-        if doc.is_object and (doc.has "event")
-          ev_ch.send line
-          ev_kind = (doc.get "event").str_or ""
-          if ev_kind != "transfer"
-            st1 = _fetch_status_once ()
-            if st1.0
-              st_ch.send "1|${st1.1}"
-      net.unix_close fd
-      st_ch.send "0|"
-      _sleep_ms 2000
+      mut subscribed = false
+      first_line = core_ipc.ipc_read_line fd
+      if not first_line.is_empty
+        fdoc = json.parse first_line
+        if fdoc.is_object
+          if (fdoc.has "ok") and (fdoc.get "ok").is_truthy
+            subscribed = true
+          elif fdoc.has "event"
+            subscribed = true
+            ev_ch.send first_line
+            ev_kind = (fdoc.get "event").str_or ""
+            if ev_kind != "transfer"
+              st_e = _fetch_status_once ()
+              if st_e.0
+                st_ch.send "1|${st_e.1}"
+      if subscribed
+        while true
+          line = core_ipc.ipc_read_line fd
+          if line.is_empty
+            break
+          doc = json.parse line
+          if doc.is_object and (doc.has "event")
+            ev_ch.send line
+            ev_kind = (doc.get "event").str_or ""
+            if ev_kind != "transfer"
+              st1 = _fetch_status_once ()
+              if st1.0
+                st_ch.send "1|${st1.1}"
+        net.unix_close fd
+        ## Only mark disconnected if daemon is actually unreachable now
+        st_chk = _fetch_status_once ()
+        if st_chk.0
+          st_ch.send "1|${st_chk.1}"
+          _sleep_ms 500
+        else
+          st_ch.send "0|"
+          _sleep_ms 1500
+      else
+        ## Fallback for older daemons without streaming subscribe: stay connected and poll status
+        net.unix_close fd
+        _sleep_ms 2000
+        st_poll = _fetch_status_once ()
+        if st_poll.0
+          st_ch.send "1|${st_poll.1}"
+        else
+          st_ch.send "0|"
 
 def init_canopy obj:i64 -> ()
   _ = _ensure_obj obj
@@ -137,7 +168,8 @@ def c_start r:ui_js.HostReq -> ui_js.Val
   G_STARTED[idx] = true
   ## Synchronously fetch initial status so frame 0 is already populated (matches Qt's loaded gate)
   _refresh_sync idx
-  if not (_is_shot_or_test ())
+  force_bg = not (((env.get "CANOPY_BG_SUBSCRIBER") ?? "").is_empty)
+  if force_bg or (not (_is_shot_or_test ()))
     rep_ch: Channel[String] = channel ()
     ev_ch: Channel[String] = channel ()
     st_ch: Channel[String] = channel ()

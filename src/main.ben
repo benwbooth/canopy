@@ -96,8 +96,9 @@ def main -> ()
     _ = spawn fn () -> ()
       _ = core_ipc.ipc_call "status" "{}"
 
-  ## Single GUI instance at a time; tests and screenshots run isolated.
-  if (not has_shot) and (not has_test)
+  ## Single GUI instance at a time; tests, screenshots, and BENUI_MULTI_INSTANCE run isolated.
+  multi_inst = not (((env.get "BENUI_MULTI_INSTANCE") ?? "").is_empty)
+  if (not has_shot) and (not has_test) and (not multi_inst)
     token = (env.get "XDG_ACTIVATION_TOKEN") ?? ""
     req = json.obj [
       json.kv "share" open_share,

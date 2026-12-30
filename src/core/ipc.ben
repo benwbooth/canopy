@@ -155,14 +155,18 @@ def ipc_spawn_detached bin_path:String -> bool
 def ipc_start_daemon -> bool
   mut d_bin = ""
   sdir = ipc_self_dir
+  sibling_ben_dev = if not sdir.is_empty then "${fs.parent_dir (fs.parent_dir sdir)}/canopy-daemon/bin/canopyd" else ""
+  which_bin = process.which "canopyd"
   if not sdir.is_empty and (fs_exists "${sdir}/canopyd")
     d_bin = "${sdir}/canopyd"
-  elif fs_exists "/home/ben/src/canopy/out/canopyd"
-    d_bin = "/home/ben/src/canopy/out/canopyd"
+  elif not sibling_ben_dev.is_empty and (fs_exists sibling_ben_dev)
+    d_bin = sibling_ben_dev
+  elif not which_bin.is_empty
+    d_bin = which_bin
   elif fs_exists "./out/canopyd"
     d_bin = "./out/canopyd"
-  elif not ((process.which "canopyd").is_empty)
-    d_bin = process.which "canopyd"
+  elif fs_exists "/home/ben/src/canopy/out/canopyd"
+    d_bin = "/home/ben/src/canopy/out/canopyd"
   if d_bin.is_empty
     return false
   _ = fs.mkdir_p core_paths.canopy_runtime_dir

@@ -39,6 +39,7 @@ struct CanopyCloudItem
   name: String
   mime: String
   size: i64
+  mtime: i64
   modified: String
   trashed: bool
   shared: bool
@@ -46,6 +47,7 @@ struct CanopyCloudItem
   drive_id: String
   web: String
   folder: bool
+  google: bool
   sync: String
   rel: String
   root: String
@@ -379,11 +381,21 @@ def canopy_load_issues_for cfg:CanopyConfig -> Array[CanopyIssue]
       sqlite.close db
   out
 
+def _parse_json_unix_secs json_str:String key:String -> i64
+  raw = (core_json_util.j_raw_field json_str key).trim
+  if raw.is_empty or raw == "null"
+    return 0
+  dot = raw.index_of "."
+  if dot >= 0
+    return raw[0:dot].parse_i64 0
+  raw.parse_i64 0
+
 def parse_cloud_item_row json_str:String acc:CanopyAccount section:String parent_rel:String -> CanopyCloudItem
   id = core_json_util.j_str_field json_str "id" ""
   name = core_json_util.j_str_field json_str "name" ""
   mime = core_json_util.j_str_field json_str "mime" "application/octet-stream"
   sz = core_json_util.j_i64_field json_str "size" 0
+  mtime_s = _parse_json_unix_secs json_str "mtime"
   mod_s = core_json_util.j_str_field json_str "modified" ""
   trashed = core_json_util.j_bool_field json_str "trashed" false
   shared = core_json_util.j_bool_field json_str "shared" false
@@ -391,27 +403,33 @@ def parse_cloud_item_row json_str:String acc:CanopyAccount section:String parent
   drive_id = core_json_util.j_str_field json_str "drive_id" ""
   mut web = core_json_util.j_str_field json_str "web_link" ""
   if web.is_empty
+    web = core_json_util.j_str_field json_str "webViewLink" ""
+  if web.is_empty
     web = "https://drive.google.com/open?id=${id}"
   is_dir = mime == "application/vnd.google-apps.folder"
+  is_google = (mime.starts_with "application/vnd.google-apps.") and (not is_dir)
   mut rel = name
   if not parent_rel.is_empty
     rel = "${parent_rel}/${name}"
   mut root_id = "mydrive"
-  if section == "shared_drives"
+  if section == "shared"
+    root_id = ""
+  elif section == "shared_drives"
     root_id = drive_id
   mut sync_state = "cloud"
-  if acc.roots.length > 0
+  mut local_p = ""
+  if acc.roots.length > 0 and not root_id.is_empty
     rt = acc.roots[0]
+    cand = "${rt.local}/${rel}"
+    if fs_exists cand
+      local_p = cand
     if core_config.canopy_root_selected rt rel
-      if fs_exists "${rt.local}/${rel}"
+      if not local_p.is_empty
         sync_state = "synced"
       else
         sync_state = "pending"
     elif is_dir and (core_config.canopy_root_selected_below rt rel)
       sync_state = "partial"
-  mut local_p = ""
-  if acc.roots.length > 0
-    local_p = "${acc.roots[0].local}/${rel}"
   mut parent_id = ""
   p_arr = core_json_util.j_raw_field json_str "parents"
   if not p_arr.is_empty
@@ -424,6 +442,7 @@ def parse_cloud_item_row json_str:String acc:CanopyAccount section:String parent
     name,
     mime,
     size: sz,
+    mtime: mtime_s,
     modified: mod_s,
     trashed,
     shared,
@@ -431,6 +450,7 @@ def parse_cloud_item_row json_str:String acc:CanopyAccount section:String parent
     drive_id,
     web,
     folder: is_dir,
+    google: is_google,
     sync: sync_state,
     rel,
     root: root_id,
@@ -452,20 +472,29 @@ def canopy_browse_items cfg:CanopyConfig account_id:String section:String folder
   mut db = open_best_read_db acc.id
   if not (sqlite.is_open db)
     return out
+  order_sql = "ORDER BY CASE WHEN json_extract(json, '$.mime') = 'application/vnd.google-apps.folder' THEN 0 ELSE 1 END, LOWER(name) ASC"
   mut sql = ""
   if not folder_id.is_empty
-    sql = "SELECT json FROM items WHERE parent = ${sqlite.sql_quote folder_id} AND trashed = 0 ORDER BY name ASC LIMIT 300;"
+    sql = "SELECT json FROM items WHERE parent = ${sqlite.sql_quote folder_id} AND trashed = 0 ${order_sql} LIMIT 500;"
   elif section == "shared"
-    sql = "SELECT json FROM items WHERE trashed = 0 AND json LIKE '%\"shared\":true%' ORDER BY name ASC LIMIT 200;"
+    sql = "SELECT json FROM items WHERE trashed = 0 AND (json_extract(json, '$.shared') = 1 OR (parent IS NULL AND json_extract(json, '$.owned_by_me') = 0)) ${order_sql} LIMIT 300;"
   elif section == "shared_drives"
-    sql = "SELECT json FROM items WHERE trashed = 0 AND drive IS NOT NULL AND drive != '' ORDER BY name ASC LIMIT 200;"
+    sql = "SELECT json FROM items WHERE trashed = 0 AND drive IS NOT NULL AND drive != '' ${order_sql} LIMIT 300;"
   elif section == "starred"
-    sql = "SELECT json FROM items WHERE trashed = 0 AND json LIKE '%\"starred\":true%' ORDER BY name ASC LIMIT 200;"
+    sql = "SELECT json FROM items WHERE trashed = 0 AND json_extract(json, '$.starred') = 1 ${order_sql} LIMIT 300;"
   else
-    sql = "SELECT json FROM items WHERE trashed = 0 AND (parent = 'root' OR parent IS NULL OR parent = '') ORDER BY name ASC LIMIT 300;"
+    ## Resolve Drive's actual My Drive root_id from kv table first (falls back to 'root' / NULL for fresh DBs)
+    mut root_id = ""
+    kv_rows = sqlite.query db "SELECT value FROM kv WHERE key = 'root_id' LIMIT 1;"
+    if kv_rows.length > 0 and kv_rows[0].length >= 1
+      root_id = kv_rows[0][0].trim
+    if not root_id.is_empty
+      sql = "SELECT json FROM items WHERE trashed = 0 AND parent = ${sqlite.sql_quote root_id} ${order_sql} LIMIT 500;"
+    else
+      sql = "SELECT json FROM items WHERE trashed = 0 AND (parent = 'root' OR parent IS NULL OR parent = '') ${order_sql} LIMIT 500;"
   mut rows = sqlite.query db sql
   if rows.length == 0 and folder_id.is_empty and section == "my_drive"
-    rows = sqlite.query db "SELECT json FROM items WHERE trashed = 0 AND (parent IS NULL OR parent NOT IN (SELECT id FROM items)) ORDER BY name ASC LIMIT 250;"
+    rows = sqlite.query db "SELECT json FROM items WHERE trashed = 0 AND (parent IS NULL OR parent NOT IN (SELECT id FROM items)) ${order_sql} LIMIT 250;"
   for r in rows
     if r.length >= 1 and not r[0].is_empty
       out.push (parse_cloud_item_row r[0] acc section parent_rel)

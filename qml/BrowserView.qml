@@ -18,6 +18,9 @@ Item {
     readonly property bool google: !win.acct || win.acct.kind !== "rclone"
     readonly property string section: win.section
     readonly property string sectionName: ({ my_drive: google ? "My Drive" : cl, shared: "Shared with Me", shared_drives: "Shared Drives", starred: "Starred" })[section] || "My Drive"
+    readonly property int _chkUnchecked: Qt.Unchecked !== undefined ? Qt.Unchecked : 0
+    readonly property int _chkPartial: Qt.PartiallyChecked !== undefined ? Qt.PartiallyChecked : 1
+    readonly property int _chkChecked: Qt.Checked !== undefined ? Qt.Checked : 2
 
     onVisibleChanged: if (visible) reload()
     onAccountChanged: { stack = []; if (visible) reload() }
@@ -186,11 +189,12 @@ Item {
                     GCheck {
                         anchors.centerIn: parent
                         tristate: true
-                        checkState: row.it.sync === "synced" || row.it.sync === "pending" ? Qt.Checked : row.it.sync === "partial" ? Qt.PartiallyChecked : Qt.Unchecked
+                        checked: row.it.sync === "synced" || row.it.sync === "pending"
+                        checkState: row.it.sync === "synced" || row.it.sync === "pending" ? bv._chkChecked : row.it.sync === "partial" ? bv._chkPartial : bv._chkUnchecked
                         enabled: row.it.root !== null && row.it.root !== undefined || (bv.section === "shared_drives" && !bv.stack.length)
-                        tip: row.it.root !== null && row.it.root !== undefined ? (checkState === Qt.Checked ? "Kept on this computer: untick to keep it only in Google Drive" : "Only in Google Drive: tick to keep a copy on this computer") : "Shared items sync once they're added to My Drive"
-                        nextCheckState: function() { return checkState === Qt.Checked ? Qt.Unchecked : Qt.Checked }
-                        onClicked: bv.setSynced(row.it, checkState === Qt.Checked)
+                        tip: row.it.root !== null && row.it.root !== undefined ? (checkState === bv._chkChecked ? "Kept on this computer: untick to keep it only in Google Drive" : "Only in Google Drive: tick to keep a copy on this computer") : "Shared items sync once they're added to My Drive"
+                        nextCheckState: function() { return checkState === bv._chkChecked ? bv._chkUnchecked : bv._chkChecked }
+                        onClicked: bv.setSynced(row.it, row.it.sync !== "synced" && row.it.sync !== "pending")
                     }
                 }
                 GIcon { name: bv.iconFor(row.it); size: 20; anchors.verticalCenter: parent.verticalCenter }

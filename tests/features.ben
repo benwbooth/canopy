@@ -19,6 +19,7 @@ import json
 import net
 import path
 import process
+import sqlite
 import string
 
 def REPO_DIR -> String = "/home/ben/src/canopy"
@@ -118,6 +119,110 @@ def resolve_binary -> String
     if (path.new cand).is_file
       return cand
   ""
+
+def resolve_daemon_binary -> String
+  ov = env.get_env_or "CANOPYD_BIN" ""
+  if (not ov.is_empty) and (path.new ov).is_file
+    return ov
+  home = env.get_env_or "HOME" "/tmp"
+  cands: Array[String] = [
+    "$home/.local/bin/canopyd",
+    "$home/.local/state/ben-dev/canopy-daemon/bin/canopyd",
+    "${REPO_DIR}/out/canopyd"
+  ]
+  for cand in cands
+    if (path.new cand).is_file
+      return cand
+  ""
+
+def spawn_real_daemon daemon_bin:String td:String -> Result[process.Child, String]
+  for sub in ["config", "data", "cache", "state", "run", "crashes", "logs"]
+    _ = fs.mkdir_p "$td/$sub"
+  sock_path = "$td/run/canopy.sock"
+  _ = fs.remove_file sock_path
+  mut cmd = process.Command.new daemon_bin
+  _ = cmd.env "XDG_CONFIG_HOME" "$td/config"
+  _ = cmd.env "XDG_DATA_HOME" "$td/data"
+  _ = cmd.env "XDG_CACHE_HOME" "$td/cache"
+  _ = cmd.env "XDG_STATE_HOME" "$td/state"
+  _ = cmd.env "XDG_RUNTIME_DIR" "$td/run"
+  _ = cmd.env "CANOPY_RUNTIME_DIR" "$td/run"
+  _ = cmd.env "BEN_NO_CRASH_UI" "1"
+  _ = cmd.env "BEN_CRASH_DIR" "$td/crashes"
+  _ = cmd.env "DBUS_SESSION_BUS_ADDRESS" ""
+  _ = cmd.stdin 2
+  _ = cmd.stdout 2
+  _ = cmd.stderr 2
+  mut child = (cmd.spawn)?
+  mut waited: i64 = 0
+  while waited < 4000
+    if fs.path_exists sock_path
+      return Ok child
+    process.sleep_ms 25
+    waited += 25
+  _ = child.kill
+  _ = child.wait
+  Err "real canopyd did not create socket at $sock_path within 4s"
+
+def test_subscribe_event sock_path:String bin:String td:String -> (bool, String)
+  fd = net.unix_connect sock_path 2000
+  if fd < 0
+    return (false, "connect failed")
+  _ = net.unix_write fd "{\"req\":7,\"cmd\":\"subscribe\"}\n"
+  ack = (net.unix_read fd 4096).trim
+  if not (ack.contains "\"ok\":true") or not (ack.contains "\"subscribed\":true")
+    net.unix_close fd
+    return (false, "bad subscribe ack: $ack")
+  ## Trigger a state mutation via CLI pause -> expect live changed event on subscriber socket
+  p_pause = run_cli bin ["pause"] td "real_pause_ev" 15
+  if p_pause.0.rc != 0
+    net.unix_close fd
+    return (false, "pause rc=${p_pause.0.rc}")
+  ev = (net.unix_read fd 4096).trim
+  net.unix_close fd
+  if not (ev.contains "\"event\":\"changed\"")
+    return (false, "expected changed event, got: $ev")
+  _ = run_cli bin ["resume"] td "real_resume_ev" 15
+  (true, "ack+changed event verified")
+
+def seed_real_state_db db_path:String -> bool
+  _ = fs.mkdir_p (fs.parent_dir db_path)
+  mut db = sqlite.open db_path
+  if not (sqlite.is_open db)
+    return false
+  _ = sqlite.exec db "CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, parent TEXT, name TEXT NOT NULL, trashed INTEGER NOT NULL DEFAULT 0, drive TEXT, json TEXT NOT NULL);"
+  _ = sqlite.exec db "CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);"
+  _ = sqlite.exec db "CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, root TEXT NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '');"
+  _ = sqlite.exec db "CREATE TABLE IF NOT EXISTS issues (id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, root TEXT NOT NULL, path TEXT NOT NULL, kind TEXT NOT NULL, sub TEXT NOT NULL DEFAULT '', message TEXT NOT NULL, UNIQUE(root, path, kind));"
+  _ = sqlite.exec db "CREATE TABLE IF NOT EXISTS base (root TEXT NOT NULL, path TEXT NOT NULL, kind TEXT NOT NULL, cl_id TEXT NOT NULL, ino INTEGER NOT NULL, l_mtime REAL NOT NULL, l_size INTEGER NOT NULL, c_md5 TEXT, c_version INTEGER NOT NULL, PRIMARY KEY(root, path));"
+  _ = sqlite.exec db "INSERT OR REPLACE INTO kv VALUES ('root_id', '0AH_TEST_ROOT');"
+  j1 = "{\"id\":\"f1\",\"name\":\"Projects\",\"mime\":\"application/vnd.google-apps.folder\",\"parents\":[\"0AH_TEST_ROOT\"],\"trashed\":false,\"size\":0,\"mtime\":1767050000,\"starred\":true,\"web_link\":\"https://drive.google.com/drive/folders/f1\"}"
+  j2 = "{\"id\":\"f2\",\"name\":\"Q4 Financial Report 2026.pdf\",\"mime\":\"application/pdf\",\"parents\":[\"0AH_TEST_ROOT\"],\"trashed\":false,\"size\":2458624,\"mtime\":1767049000,\"starred\":false,\"web_link\":\"https://drive.google.com/file/d/f2\"}"
+  j3 = "{\"id\":\"f3\",\"name\":\"Design Roadmap\",\"mime\":\"application/vnd.google-apps.document\",\"parents\":[\"0AH_TEST_ROOT\"],\"trashed\":false,\"size\":0,\"mtime\":1767048000,\"starred\":true,\"web_link\":\"https://docs.google.com/document/d/f3\"}"
+  j4 = "{\"id\":\"f4\",\"name\":\"Shared Spec.pdf\",\"mime\":\"application/pdf\",\"parents\":[],\"trashed\":false,\"size\":1024,\"mtime\":1767047000,\"shared\":true,\"owned_by_me\":false,\"web_link\":\"https://drive.google.com/file/d/f4\"}"
+  _ = sqlite.exec db "INSERT OR REPLACE INTO items VALUES ('f1','0AH_TEST_ROOT','Projects',0,'',${sqlite.sql_quote j1});"
+  _ = sqlite.exec db "INSERT OR REPLACE INTO items VALUES ('f2','0AH_TEST_ROOT','Q4 Financial Report 2026.pdf',0,'',${sqlite.sql_quote j2});"
+  _ = sqlite.exec db "INSERT OR REPLACE INTO items VALUES ('f3','0AH_TEST_ROOT','Design Roadmap',0,'',${sqlite.sql_quote j3});"
+  _ = sqlite.exec db "INSERT OR REPLACE INTO items VALUES ('f4',NULL,'Shared Spec.pdf',0,'',${sqlite.sql_quote j4});"
+  _ = sqlite.exec db "INSERT INTO activity (at,root,kind,path,detail) VALUES (1767050100,'mydrive','download','Q4 Financial Report 2026.pdf','Downloaded');"
+  sqlite.close db
+  true
+
+def query_sock_json sock_path:String req_line:String -> String
+  fd = net.unix_connect sock_path 2000
+  if fd < 0
+    return ""
+  _ = net.unix_write fd "${req_line}\n"
+  mut out = ""
+  while true
+    chunk = net.unix_read fd 8192
+    if chunk.is_empty
+      break
+    out += chunk
+    if out.contains "\n"
+      break
+  net.unix_close fd
+  out.trim
 
 def self_exe_path -> String
   match env.current_exe
@@ -459,12 +564,14 @@ def run_cli bin:String args:Array[String] td:String log_prefix:String timeout_se
   crashes = list_crash_files "$td/crashes"
   (r, crashes)
 
-def run_uiprobe bin:String script_lines:Array[String] td:String name:String timeout_sec:i64 = 45 -> ProbeResult
+def run_uiprobe_env bin:String script_lines:Array[String] td:String name:String extra_bg:bool timeout_sec:i64 = 45 -> ProbeResult
   out_dir = "$td/probe_$name"
   _ = fs.mkdir_p out_dir
   script_path = "$td/script_${name}.txt"
   _ = fs.write_text script_path "${script_lines.join "\n"}\n"
-  cmd = build_isolated_cmd bin [] td "probe_$name" timeout_sec script_path out_dir
+  mut cmd = build_isolated_cmd bin [] td "probe_$name" timeout_sec script_path out_dir
+  if extra_bg
+    _ = cmd.env "CANOPY_BG_SUBSCRIBER" "1"
   r = exec_cmd cmd td "probe_$name"
   crashes = list_crash_files "$td/crashes"
   js_errs = extract_js_errors r.stdout r.stderr
@@ -475,6 +582,9 @@ def run_uiprobe bin:String script_lines:Array[String] td:String name:String time
     out_dir: out_dir
     crashes: crashes
     js_errors: js_errs
+
+def run_uiprobe bin:String script_lines:Array[String] td:String name:String timeout_sec:i64 = 45 -> ProbeResult
+  run_uiprobe_env bin script_lines td name false timeout_sec
 
 ## ── JSON Scene Dump & Clickables Walkers ─────────────────────────────────────
 
@@ -858,6 +968,111 @@ def run_suite -> i64
       check tr "GUI Clean close (0 crashes, 0 JS errors)" all_clean "rcs=(${res_empty.rc}, ${res_disc.rc}, ${res_gui.rc}), crashes=$total_crashes, js_errors=$total_js_errs"
 
       stop_mock_daemon dchild
+
+  print "\n=== Canopy Real canopyd + Live Subscriber Regression Tests ==="
+
+  daemon_bin = resolve_daemon_binary ()
+  if daemon_bin.is_empty or (not (path.new daemon_bin).is_file)
+    check tr "Real canopyd binary resolved" false "canopyd binary not found"
+  else
+    td_real = "$td/real_daemon"
+    real_sync = "$td_real/MyDrive"
+    real_cfg = "$td_real/config/canopy"
+    _ = fs.mkdir_p real_sync
+    _ = fs.mkdir_p real_cfg
+    _ = fs.mkdir_p "$real_sync/Projects"
+    _ = fs.write_text "$real_sync/Q4 Financial Report 2026.pdf" "pdf bytes\n"
+    _ = seed_real_state_db "$td_real/data/canopy/accounts/real@example.com/state.db"
+
+    real_root = json.obj [
+      json.kv "id" "mydrive",
+      json.kv "kind" "my_drive",
+      json.kv "local" real_sync,
+      json.kv "cloud_id" "root",
+      json.kv "drive_id" "",
+      json.kv "name" "My Drive",
+      json.kv "mode" "two_way",
+      kv_raw "selection" "[]",
+      json.kv_bool "paused" false
+    ]
+    real_acct = json.obj [
+      json.kv "id" "real@example.com",
+      json.kv "email" "real@example.com",
+      json.kv "name" "Real Test",
+      json.kv "base" real_sync,
+      kv_raw "roots" (json.arr [real_root])
+    ]
+    real_accts_json = json.obj [
+      kv_raw "accounts" (json.arr [real_acct])
+    ]
+    _ = fs.write_text "$real_cfg/accounts.json" real_accts_json
+
+    match spawn_real_daemon daemon_bin td_real
+      Err(e) ->
+        check tr "Real canopyd startup" false e
+      Ok(real_dchild) ->
+        mut rdchild = real_dchild
+        real_sock = "$td_real/run/canopy.sock"
+
+        ## 20. Real canopyd subscribe ack + live changed event on pause
+        sub_res = test_subscribe_event real_sock binary td_real
+        check tr "Real canopyd subscribe + live event broadcast" sub_res.0 sub_res.1
+
+        ## 21. Real canopyd + canopy GUI with live background subscriber (must NOT get stuck at Starting canopy...)
+        res_real = run_uiprobe_env binary [
+          "wait 2600",
+          "dump real_connected",
+          "clickables real_clicks",
+          "quit"
+        ] td_real "real_bg_sub" true 45
+        d_real = load_json_file "${res_real.out_dir}/real_connected.json"
+        real_texts = collect_texts d_real
+        stuck_starting = (str_in_array real_texts "Starting canopy…") or (str_in_array real_texts "Connecting to the sync service")
+        has_live_status = (str_in_array real_texts "Up to date") or (str_in_array real_texts "Paused")
+        has_real_acct = (any_contains real_texts "real@example.com") or (any_contains real_texts "My Drive")
+        qml_gcheck_warn = (res_real.stderr.contains "nextCheckState") or (res_real.stderr.contains "Unable to assign [undefined] to \"checkState\"")
+        real_ok = res_real.rc == 0 and res_real.crashes.is_empty and res_real.js_errors.is_empty and (not stuck_starting) and has_live_status and has_real_acct and (not qml_gcheck_warn)
+        check tr "GUI connects to real canopyd with live subscriber (never stuck)" real_ok "rc=${res_real.rc}, stuck=$stuck_starting, live_status=$has_live_status, acct=$has_real_acct, gcheck_warn=$qml_gcheck_warn, crashes=${res_real.crashes.length}"
+
+        ## 22. Browse My Drive & Shared with Me render populated items (never blank, zero GCheck warnings)
+        browse_rpc = query_sock_json real_sock "{\"req\":8,\"cmd\":\"browse\",\"account\":\"real@example.com\",\"section\":\"my_drive\"}"
+        browse_rpc_ok = (browse_rpc.contains "\"ok\":true") and (browse_rpc.contains "Q4 Financial Report 2026.pdf") and (browse_rpc.contains "\"root\":\"mydrive\"") and (not (browse_rpc.contains "\"parent\":"))
+        check tr "Real canopyd browse RPC returns root_id items without parent key" browse_rpc_ok "len=${browse_rpc.length}"
+
+        search_rpc = query_sock_json real_sock "{\"req\":9,\"cmd\":\"search\",\"text\":\"Financial\"}"
+        search_rpc_ok = (search_rpc.contains "\"ok\":true") and (search_rpc.contains "Q4 Financial Report 2026.pdf")
+        check tr "Real canopyd search RPC supports text param" search_rpc_ok "len=${search_rpc.length}"
+
+        real_clicks = load_json_file "${res_real.out_dir}/real_clicks.json"
+        md_pos = find_text_item d_real "My Drive" 130 235
+        sh_pos = find_text_item d_real "Shared with Me" 130 264
+        res_browse = run_uiprobe_env binary [
+          "wait 400",
+          "click ${md_pos.x} ${md_pos.y}",
+          "wait 600",
+          "dump real_browse",
+          "click ${sh_pos.x} ${sh_pos.y}",
+          "wait 500",
+          "dump real_shared",
+          "quit"
+        ] td_real "real_browse" true 45
+        d_browse = load_json_file "${res_browse.out_dir}/real_browse.json"
+        d_shared = load_json_file "${res_browse.out_dir}/real_shared.json"
+        browse_types = collect_types d_browse
+        browse_texts = collect_texts d_browse
+        shared_texts = collect_texts d_shared
+        browse_gcheck_warn = (res_browse.stderr.contains "nextCheckState") or (res_browse.stderr.contains "Unable to assign [undefined] to \"checkState\"")
+        md_items_ok = (str_in_array browse_texts "Projects") and (str_in_array browse_texts "Q4 Financial Report 2026.pdf") and (str_in_array browse_texts "Design Roadmap")
+        sh_items_ok = str_in_array shared_texts "Shared Spec.pdf"
+        browse_ok = res_browse.rc == 0 and res_browse.crashes.is_empty and res_browse.js_errors.is_empty and (str_in_array browse_types "BrowserView") and md_items_ok and sh_items_ok and (not browse_gcheck_warn)
+        check tr "GUI My Drive & Shared with Me render populated items (zero GCheck warnings)" browse_ok "rc=${res_browse.rc}, md_items=$md_items_ok, shared_items=$sh_items_ok, gcheck_warn=$browse_gcheck_warn, crashes=${res_browse.crashes.length}"
+
+        ## Cleanly stop real canopyd via quit RPC (fallback kill if needed)
+        _ = run_cli binary ["quit"] td_real "real_quit" 10
+        process.sleep_ms 150
+        stop_mock_daemon rdchild
+        real_crashes = list_crash_files "$td_real/crashes"
+        check tr "Real canopyd clean shutdown (0 crashes)" real_crashes.is_empty "crashes=${real_crashes.length}"
 
   _ = fs.remove_tree td
 
