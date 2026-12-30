@@ -1,26 +1,153 @@
-## Transpiled from canopy/core/src/tray.rs via ben-port v2 (StatusNotifierItem + D-Bus Notifications via libdbus-1.so.3 FFI).
+## Pure-BenLang StatusNotifierItem (SNI) + DBusMenu tray icon and D-Bus notifications for Canopy.
+## Powered by `stdlib/sni.ben` (`import sni`), matching `main:core/src/tray.rs` behavior 100%.
+import env
 import ffi
+import fs
+import libc
+import process
+import sni
 import string
+import time
 import core_config
+import core_ipc
+import core_json_util
+import core_paths
 
 struct TrayService
-  conn: i64
+  handle: sni.SniHandle
   active: bool
   state: String
+  paused: bool
+  transfers: i64
+  dark: bool
+  icon_path: String
+
+impl TrayService
+  pub def fd self -> i64
+    if not self.active
+      return -1
+    self.handle.fd ()
+
+  pub def poll_events self -> Array[String]
+    if not self.active
+      return []
+    self.handle.poll_events ()
+
+  pub def stop self -> ()
+    if self.active
+      self.handle.stop ()
+
+def _tray_self_dir -> String
+  mut out = ""
+  unsafe
+    fn_rl = core_ipc.ipc_libc "readlink"
+    if fn_rl != 0
+      p_cs = ffi.cstr "/proc/self/exe"
+      buf = ffi.alloc 1024
+      n = core_ipc.ipc_sext (ffi.call3 fn_rl p_cs buf 1023)
+      ffi.free p_cs
+      if n > 0
+        mut i: i64 = 0
+        while i < n
+          out += str_from_byte (ffi.read_u8 buf i)
+          i += 1
+      ffi.free buf
+  if not out.is_empty
+    return fs.parent_dir out
+  ""
+
+def _tray_has_icons dir:String -> bool
+  if dir.is_empty
+    return false
+  fs_exists "${dir}/canopy-tray-synced-dark.svg"
+
+## Resolves the tray icon theme directory containing `canopy-tray-*-{dark,light}.svg`.
+def tray_icon_dir -> String
+  env_dir = ((env.get "CANOPY_ICON_DIR") ?? "").trim
+  if not env_dir.is_empty and (fs_is_dir env_dir)
+    return env_dir
+  if _tray_has_icons "/home/ben/src/canopy/icons/tray"
+    return "/home/ben/src/canopy/icons/tray"
+  sdir = _tray_self_dir ()
+  if not sdir.is_empty
+    share_dir = "${fs.parent_dir sdir}/share/icons"
+    if _tray_has_icons share_dir
+      return share_dir
+  if _tray_has_icons "/run/current-system/sw/share/icons/hicolor/scalable/status"
+    return "/run/current-system/sw/share/icons/hicolor/scalable/status"
+  ""
+
+def _tray_local_hour -> i64
+  mut hour: i64 = 12
+  now_s = time_unix_secs
+  unsafe
+    fn_lt = core_ipc.ipc_libc "localtime_r"
+    fn_sf = core_ipc.ipc_libc "strftime"
+    if fn_lt != 0 and fn_sf != 0
+      tbuf = ffi.alloc 8
+      tm = ffi.alloc 64
+      sbuf = ffi.alloc 16
+      fmt_cs = ffi.cstr "%H"
+      ffi.write_i64 tbuf 0 now_s
+      _ = ffi.call2 fn_lt tbuf tm
+      n = core_ipc.ipc_sext (ffi.call4 fn_sf sbuf 15 fmt_cs tm)
+      ffi.free fmt_cs
+      if n > 0
+        mut hstr = ""
+        mut i: i64 = 0
+        while i < n
+          hstr += str_from_byte (ffi.read_u8 sbuf i)
+          i += 1
+        hour = hstr.parse_i64 12
+      ffi.free sbuf
+      ffi.free tm
+      ffi.free tbuf
+  hour
+
+## Reads Hearth's appearance mode (`light` / `dark` / `auto`) from `~/.config/hearth/settings.json`.
+def tray_dark_bar -> bool
+  raw = ((fs.read_text core_paths.canopy_hearth_settings_path) ?? "").trim
+  if raw.is_empty
+    return true
+  app_raw = (core_json_util.j_raw_field raw "appearance").trim
+  obj = if app_raw.starts_with "{" then app_raw else raw
+  mode = (core_json_util.j_str_field obj "mode" "dark").to_ascii_lower
+  if mode == "light"
+    return false
+  if mode == "auto"
+    h = _tray_local_hour ()
+    return not (h >= 7 and h < 19)
+  true
+
+def tray_icon_base state:String -> String
+  if state == "syncing"
+    return "syncing"
+  if state == "paused"
+    return "paused"
+  if state == "offline"
+    return "offline"
+  if state == "error" or state == "signed_out"
+    return "error"
+  "synced"
+
+def tray_icon_name_for state:String dark:bool -> String
+  base = tray_icon_base state
+  suffix = if dark then "dark" else "light"
+  "canopy-tray-${base}-${suffix}"
 
 def tray_icon_name state:String -> String
-  if state == "syncing"
-    return "canopy-tray-syncing-dark"
-  if state == "paused"
-    return "canopy-tray-paused-dark"
-  if state == "offline"
-    return "canopy-tray-offline-dark"
-  if state == "error" or state == "signed_out"
-    return "canopy-tray-error-dark"
-  "canopy-tray-synced-dark"
+  tray_icon_name_for state (tray_dark_bar ())
 
-def tray_status_label state:String -> String
+def tray_sni_status state:String -> String
+  if state == "error" or state == "signed_out"
+    return "NeedsAttention"
+  "Active"
+
+def tray_status_label_n state:String transfers:i64 -> String
   if state == "syncing"
+    if transfers > 0
+      pl = if transfers == 1 then "" else "s"
+      return "Syncing ${transfers} file${pl}…"
     return "Syncing…"
   if state == "paused"
     return "Paused"
@@ -30,41 +157,220 @@ def tray_status_label state:String -> String
     return "Some items need attention"
   if state == "signed_out"
     return "Sign in again to keep syncing"
+  if state == "empty"
+    return "No accounts yet: open canopy to add one"
   "Up to date"
 
-def tray_build_menu_spec paused:bool state:String -> String
-  lbl = tray_status_label state
-  mut p_lbl = "Pause Syncing"
-  if paused
-    p_lbl = "Resume Syncing"
-  "M\tCanopy\nI\t${lbl}\tnoop\t0\nS\nI\t${p_lbl}\taction:toggle_pause\t1\nI\tLook for Changes Now\taction:sync_now\t1\nS\nI\tOpen Canopy\taction:show_window\t1\nI\tQuit Canopy\taction:quit\t1\n"
+def tray_status_label state:String -> String
+  tray_status_label_n state 0
 
-## Registers StatusNotifierItem on session D-Bus (org.kde.StatusNotifierWatcher) via libdbus-1.so.3 (zbus equivalent).
-def tray_register state:String -> TrayService
-  mut conn: i64 = 0
+## Builds a `stdlib/sni.ben` DBusMenu spec matching `main:core/src/tray.rs`:
+## top-level `I\t<action>\t<label>\t<en>\t<chkable>\t<chked>\t<icon>` and `S` items under root `id=0`.
+def tray_build_menu_spec_n paused:bool state:String transfers:i64 -> String
+  lbl = tray_status_label_n state transfers
+  p_lbl = if paused then "Resume Syncing" else "Pause Syncing"
+  p_icon = if paused then "media-playback-start" else "media-playback-pause"
+  mut lines: Array[String] = []
+  lines.push "I\tnoop\t${lbl}\t0"
+  if state == "signed_out"
+    lines.push "I\tshow_window\tSign In Again…\t1\t0\t0\tdialog-password"
+  lines.push "S"
+  lines.push "I\ttoggle_pause\t${p_lbl}\t1\t0\t0\t${p_icon}"
+  lines.push "I\tsync_now\tLook for Changes Now\t1\t0\t0\tview-refresh"
+  lines.push "S"
+  lines.push "I\tshow_window\tOpen Canopy\t1\t0\t0\tfolder-cloud"
+  lines.push "I\tquit\tQuit Canopy\t1\t0\t0\tapplication-exit"
+  lines.join "\n"
+
+def tray_build_menu_spec paused:bool state:String -> String
+  tray_build_menu_spec_n paused state 0
+
+def tray_build_config state:String paused:bool transfers:i64 dark:bool icon_path:String -> sni.SniConfig
+  icon = tray_icon_name_for state dark
+  mut cfg = sni.default_config "canopy" "canopy"
+  cfg.category = "ApplicationStatus"
+  cfg.status = tray_sni_status state
+  cfg.icon_name = icon
+  cfg.icon_theme_path = icon_path
+  ## Quickshell requires AttentionIconName when Status == "NeedsAttention" (never falls back to IconName).
+  cfg.attention_icon_name = icon
+  cfg.tooltip_title = "canopy: Google Drive"
+  cfg.tooltip_body = tray_status_label_n state transfers
+  cfg.menu_spec = tray_build_menu_spec_n paused state transfers
+  cfg.item_is_menu = false
+  cfg
+
+## Registers a StatusNotifierItem + DBusMenu service on the session D-Bus via `stdlib/sni.ben`.
+def tray_register state:String paused:bool transfers:i64 -> TrayService
+  dbus_addr = ((env.get "DBUS_SESSION_BUS_ADDRESS") ?? "").trim
+  no_tray = ((env.get "CANOPY_NO_TRAY") ?? "").trim
+  if dbus_addr.is_empty or (not no_tray.is_empty)
+    return TrayService {
+      handle: sni.inactive_handle (),
+      active: false,
+      state,
+      paused,
+      transfers,
+      dark: true,
+      icon_path: ""
+    }
+  dark = tray_dark_bar ()
+  icon_path = tray_icon_dir ()
+  cfg = tray_build_config state paused transfers dark icon_path
+  h = sni.start cfg
+  TrayService {
+    handle: h,
+    active: h.active,
+    state,
+    paused,
+    transfers,
+    dark,
+    icon_path
+  }
+
+## Updates the SNI icon, status, tooltip, and right-click menu when state, pause, transfers, or Hearth theme changes.
+def tray_update inout svc:TrayService state:String paused:bool transfers:i64 -> ()
+  if not svc.active
+    return ()
+  dark = tray_dark_bar ()
+  if state == svc.state and paused == svc.paused and transfers == svc.transfers and dark == svc.dark
+    return ()
+  cfg = tray_build_config state paused transfers dark svc.icon_path
+  svc.handle.update cfg
+  svc.state = state
+  svc.paused = paused
+  svc.transfers = transfers
+  svc.dark = dark
+
+## Non-blockingly drains pending D-Bus messages and returns triggered tray actions.
+def tray_poll svc:TrayService -> Array[String]
+  if not svc.active
+    return []
+  svc.handle.poll_events ()
+
+def tray_stop inout svc:TrayService -> ()
+  if svc.active
+    svc.handle.stop ()
+    svc.active = false
+
+def _tray_find_canopy_bin -> String
+  sdir = _tray_self_dir ()
+  if not sdir.is_empty
+    sib = "${sdir}/canopy"
+    if fs_exists sib
+      return sib
+    ben_dev_sib = "${fs.parent_dir (fs.parent_dir sdir)}/canopy/bin/canopy"
+    if fs_exists ben_dev_sib
+      return ben_dev_sib
+  which_bin = process.which "canopy"
+  if not which_bin.is_empty
+    return which_bin
+  home = core_paths.canopy_home
+  local_bin = "${home}/.local/bin/canopy"
+  if fs_exists local_bin
+    return local_bin
+  if fs_exists "/home/ben/src/canopy/out/canopy"
+    return "/home/ben/src/canopy/out/canopy"
+  ""
+
+def _tray_activate_window_dbus -> bool
   mut ok = false
   unsafe
-    h = ffi.dlopen "libdbus-1.so.3"
+    mut h = ffi.dlopen "libdbus-1.so.3"
+    if h == 0
+      h = ffi.dlopen "libdbus-1.so"
     if h != 0
-      fn_bus = ffi.dlsym h "dbus_bus_get"
-      fn_name = ffi.dlsym h "dbus_bus_request_name"
-      if fn_bus != 0
+      fn_bus = ffi.dlsym h "dbus_bus_get_private"
+      fn_no_exit = ffi.dlsym h "dbus_connection_set_exit_on_disconnect"
+      fn_new_call = ffi.dlsym h "dbus_message_new_method_call"
+      fn_iter_init = ffi.dlsym h "dbus_message_iter_init_append"
+      fn_iter_basic = ffi.dlsym h "dbus_message_iter_append_basic"
+      fn_call = ffi.dlsym h "dbus_connection_send_with_reply_and_block"
+      fn_msg_type = ffi.dlsym h "dbus_message_get_type"
+      fn_unref = ffi.dlsym h "dbus_message_unref"
+      fn_close = ffi.dlsym h "dbus_connection_close"
+      fn_conn_unref = ffi.dlsym h "dbus_connection_unref"
+      fn_err_init = ffi.dlsym h "dbus_error_init"
+      fn_err_free = ffi.dlsym h "dbus_error_free"
+      if fn_bus != 0 and fn_new_call != 0 and fn_iter_init != 0 and fn_iter_basic != 0 and fn_call != 0
         err = ffi.alloc 64
         ffi.memset err 0 64
+        if fn_err_init != 0
+          _ = ffi.call1 fn_err_init err
         conn = ffi.call2 fn_bus 0 err
+        if fn_err_free != 0
+          _ = ffi.call1 fn_err_free err
+        if conn != 0
+          if fn_no_exit != 0
+            _ = ffi.call2 fn_no_exit conn 0
+          dst_cs = ffi.cstr "io.github.benwbooth.Canopy"
+          path_cs = ffi.cstr "/io/github/benwbooth/Canopy"
+          iface_cs = ffi.cstr "io.github.benwbooth.Canopy"
+          memb_cs = ffi.cstr "Activate"
+          msg = ffi.call4 fn_new_call dst_cs path_cs iface_cs memb_cs
+          ffi.free memb_cs
+          ffi.free iface_cs
+          ffi.free path_cs
+          ffi.free dst_cs
+          if msg != 0
+            iter = ffi.alloc 128
+            str_ptr = ffi.alloc 8
+            arg_cs = ffi.cstr "{}"
+            _ = ffi.call2 fn_iter_init msg iter
+            ffi.write_ptr str_ptr 0 arg_cs
+            _ = ffi.call3 fn_iter_basic iter 115 str_ptr
+            ffi.free arg_cs
+            ffi.free str_ptr
+            ffi.free iter
+            ffi.memset err 0 64
+            if fn_err_init != 0
+              _ = ffi.call1 fn_err_init err
+            reply = ffi.call4 fn_call conn msg 300 err
+            if fn_err_free != 0
+              _ = ffi.call1 fn_err_free err
+            if reply != 0
+              if fn_msg_type != 0
+                rtype = libc.c_i32 (ffi.call1 fn_msg_type reply)
+                ok = rtype == 2
+              else
+                ok = true
+              if fn_unref != 0
+                _ = ffi.call1 fn_unref reply
+            if fn_unref != 0
+              _ = ffi.call1 fn_unref msg
+          if fn_close != 0
+            _ = ffi.call1 fn_close conn
+          if fn_conn_unref != 0
+            _ = ffi.call1 fn_conn_unref conn
         ffi.free err
-        if conn != 0 and fn_name != 0
-          _ = ffi.call4 fn_name conn (ffi.cstr "org.kde.StatusNotifierItem-canopy-ben") 0 0
-          ok = true
-  TrayService { conn, active: ok, state }
+  ok
+
+## Non-blockingly raises the Canopy window via D-Bus Activate("{}") or spawns `canopy` in the background.
+def tray_open_window -> ()
+  _ = spawn fn () -> ()
+    if _tray_activate_window_dbus ()
+      return ()
+    bin = _tray_find_canopy_bin ()
+    if not bin.is_empty
+      _ = core_ipc.ipc_spawn_detached bin
+
+## Sends a desktop notification via `sni` when active, falling back to zero-leak libdbus Notify.
+def tray_notify_on svc:TrayService summary:String body:String -> bool
+  if svc.active
+    svc.handle.send_notification "Canopy" summary body "canopy" 1 8000
+    return true
+  tray_notify summary body
 
 def tray_notify summary:String body:String -> bool
   mut sent = false
   unsafe
-    h = ffi.dlopen "libdbus-1.so.3"
+    mut h = ffi.dlopen "libdbus-1.so.3"
+    if h == 0
+      h = ffi.dlopen "libdbus-1.so"
     if h != 0
       fn_bus = ffi.dlsym h "dbus_bus_get"
       fn_new_call = ffi.dlsym h "dbus_message_new_method_call"
+      fn_no_reply = ffi.dlsym h "dbus_message_set_no_reply"
       fn_iter_init = ffi.dlsym h "dbus_message_iter_init_append"
       fn_iter_basic = ffi.dlsym h "dbus_message_iter_append_basic"
       fn_iter_open = ffi.dlsym h "dbus_message_iter_open_container"
@@ -72,83 +378,126 @@ def tray_notify summary:String body:String -> bool
       fn_send = ffi.dlsym h "dbus_connection_send"
       fn_flush = ffi.dlsym h "dbus_connection_flush"
       fn_unref = ffi.dlsym h "dbus_message_unref"
+      fn_err_free = ffi.dlsym h "dbus_error_free"
       if fn_bus != 0 and fn_new_call != 0 and fn_iter_init != 0 and fn_iter_basic != 0 and fn_iter_open != 0 and fn_iter_close != 0 and fn_send != 0
         err = ffi.alloc 64
         ffi.memset err 0 64
         conn = ffi.call2 fn_bus 0 err
+        if fn_err_free != 0
+          _ = ffi.call1 fn_err_free err
         ffi.free err
         if conn != 0
-          msg = ffi.call4 fn_new_call (ffi.cstr "org.freedesktop.Notifications") (ffi.cstr "/org/freedesktop/Notifications") (ffi.cstr "org.freedesktop.Notifications") (ffi.cstr "Notify")
+          dst_cs = ffi.cstr "org.freedesktop.Notifications"
+          path_cs = ffi.cstr "/org/freedesktop/Notifications"
+          iface_cs = ffi.cstr "org.freedesktop.Notifications"
+          memb_cs = ffi.cstr "Notify"
+          msg = ffi.call4 fn_new_call dst_cs path_cs iface_cs memb_cs
+          ffi.free memb_cs
+          ffi.free iface_cs
+          ffi.free path_cs
+          ffi.free dst_cs
           if msg != 0
+            if fn_no_reply != 0
+              _ = ffi.call2 fn_no_reply msg 1
             iter = ffi.alloc 128
             sub = ffi.alloc 128
             str_ptr = ffi.alloc 8
             u32_ptr = ffi.alloc 4
             i32_ptr = ffi.alloc 4
+            app_cs = ffi.cstr "Canopy"
+            ico_cs = ffi.cstr "canopy"
+            sum_cs = ffi.cstr summary
+            body_cs = ffi.cstr body
+            sig_s = ffi.cstr "s"
+            sig_sv = ffi.cstr "{sv}"
             _ = ffi.call2 fn_iter_init msg iter
-            ffi.write_i64 str_ptr 0 (ffi.cstr "Canopy")
+            ffi.write_ptr str_ptr 0 app_cs
             _ = ffi.call3 fn_iter_basic iter 115 str_ptr
             ffi.write_i32 u32_ptr 0 0
             _ = ffi.call3 fn_iter_basic iter 117 u32_ptr
-            ffi.write_i64 str_ptr 0 (ffi.cstr "canopy")
+            ffi.write_ptr str_ptr 0 ico_cs
             _ = ffi.call3 fn_iter_basic iter 115 str_ptr
-            ffi.write_i64 str_ptr 0 (ffi.cstr summary)
+            ffi.write_ptr str_ptr 0 sum_cs
             _ = ffi.call3 fn_iter_basic iter 115 str_ptr
-            ffi.write_i64 str_ptr 0 (ffi.cstr body)
+            ffi.write_ptr str_ptr 0 body_cs
             _ = ffi.call3 fn_iter_basic iter 115 str_ptr
-            _ = ffi.call4 fn_iter_open iter 97 (ffi.cstr "s") sub
+            _ = ffi.call4 fn_iter_open iter 97 sig_s sub
             _ = ffi.call2 fn_iter_close iter sub
-            _ = ffi.call4 fn_iter_open iter 97 (ffi.cstr "{sv}") sub
+            _ = ffi.call4 fn_iter_open iter 97 sig_sv sub
             _ = ffi.call2 fn_iter_close iter sub
-            ffi.write_i32 i32_ptr 0 -1
+            ffi.write_i32 i32_ptr 0 8000
             _ = ffi.call3 fn_iter_basic iter 105 i32_ptr
-            ffi.free iter
-            ffi.free sub
-            ffi.free str_ptr
-            ffi.free u32_ptr
-            ffi.free i32_ptr
             _ = ffi.call3 fn_send conn msg 0
             if fn_flush != 0
               _ = ffi.call1 fn_flush conn
             if fn_unref != 0
               _ = ffi.call1 fn_unref msg
+            ffi.free sig_sv
+            ffi.free sig_s
+            ffi.free body_cs
+            ffi.free sum_cs
+            ffi.free ico_cs
+            ffi.free app_cs
+            ffi.free i32_ptr
+            ffi.free u32_ptr
+            ffi.free str_ptr
+            ffi.free sub
+            ffi.free iter
             sent = true
   sent
 
-## Copies text to the desktop clipboard in-process via session D-Bus (org.kde.klipper) using libdbus-1.so.3 FFI.
+## Copies text to the desktop clipboard in-process via session D-Bus (org.kde.klipper) with zero cstr leaks.
 def tray_set_clipboard text:String -> bool
   if text.is_empty
     return false
   mut copied = false
   unsafe
-    h = ffi.dlopen "libdbus-1.so.3"
+    mut h = ffi.dlopen "libdbus-1.so.3"
+    if h == 0
+      h = ffi.dlopen "libdbus-1.so"
     if h != 0
       fn_bus = ffi.dlsym h "dbus_bus_get"
       fn_new_call = ffi.dlsym h "dbus_message_new_method_call"
+      fn_no_reply = ffi.dlsym h "dbus_message_set_no_reply"
       fn_iter_init = ffi.dlsym h "dbus_message_iter_init_append"
       fn_iter_basic = ffi.dlsym h "dbus_message_iter_append_basic"
       fn_send = ffi.dlsym h "dbus_connection_send"
       fn_flush = ffi.dlsym h "dbus_connection_flush"
       fn_unref = ffi.dlsym h "dbus_message_unref"
+      fn_err_free = ffi.dlsym h "dbus_error_free"
       if fn_bus != 0 and fn_new_call != 0 and fn_iter_init != 0 and fn_iter_basic != 0 and fn_send != 0
         err = ffi.alloc 64
         ffi.memset err 0 64
         conn = ffi.call2 fn_bus 0 err
+        if fn_err_free != 0
+          _ = ffi.call1 fn_err_free err
         ffi.free err
         if conn != 0
-          msg = ffi.call4 fn_new_call (ffi.cstr "org.kde.klipper") (ffi.cstr "/klipper") (ffi.cstr "org.kde.klipper.klipper") (ffi.cstr "setClipboardContents")
+          dst_cs = ffi.cstr "org.kde.klipper"
+          path_cs = ffi.cstr "/klipper"
+          iface_cs = ffi.cstr "org.kde.klipper.klipper"
+          memb_cs = ffi.cstr "setClipboardContents"
+          msg = ffi.call4 fn_new_call dst_cs path_cs iface_cs memb_cs
+          ffi.free memb_cs
+          ffi.free iface_cs
+          ffi.free path_cs
+          ffi.free dst_cs
           if msg != 0
+            if fn_no_reply != 0
+              _ = ffi.call2 fn_no_reply msg 1
             iter = ffi.alloc 128
             str_ptr = ffi.alloc 8
+            txt_cs = ffi.cstr text
             _ = ffi.call2 fn_iter_init msg iter
-            ffi.write_i64 str_ptr 0 (ffi.cstr text)
+            ffi.write_ptr str_ptr 0 txt_cs
             _ = ffi.call3 fn_iter_basic iter 115 str_ptr
-            ffi.free iter
-            ffi.free str_ptr
             _ = ffi.call3 fn_send conn msg 0
             if fn_flush != 0
               _ = ffi.call1 fn_flush conn
             if fn_unref != 0
               _ = ffi.call1 fn_unref msg
+            ffi.free txt_cs
+            ffi.free str_ptr
+            ffi.free iter
             copied = true
   copied

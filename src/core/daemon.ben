@@ -2,6 +2,7 @@
 import ffi
 import fs
 import json
+import libc
 import net
 import sqlite
 import string
@@ -27,10 +28,37 @@ struct DaemonState
   cfg: CanopyConfig
   should_quit: bool
   last_poll: i64
+  last_tray_refresh: i64
+  active_transfers: i64
   has_login: bool
   active_login: OAuthLogin
   watch: InotifyWatch
   subscribers: Array[i64]
+  tray: core_tray.TrayService
+
+def daemon_overall_state state:DaemonState -> String
+  if state.cfg.accounts.length == 0
+    return "empty"
+  if state.cfg.paused
+    return "paused"
+  for a in state.cfg.accounts
+    if a.phase == "signed_out"
+      return "signed_out"
+  for a in state.cfg.accounts
+    if a.phase == "syncing"
+      return "syncing"
+  for a in state.cfg.accounts
+    if a.phase == "offline"
+      return "offline"
+  issues = core_db.canopy_load_issues_for state.cfg
+  if issues.length > 0
+    return "error"
+  "idle"
+
+def daemon_refresh_tray inout state:DaemonState -> ()
+  overall = daemon_overall_state state
+  core_tray.tray_update state.tray overall state.cfg.paused state.active_transfers
+  state.last_tray_refresh = time_unix_secs
 
 def daemon_ignore_sigpipe -> ()
   unsafe
@@ -314,6 +342,7 @@ def daemon_sync_all inout state:DaemonState -> i64
   state.last_poll = now_s
   if total_exec > 0
     daemon_broadcast state "activity" ""
+  daemon_refresh_tray state
   total_exec
 
 def daemon_status_json state:DaemonState -> String
@@ -497,16 +526,19 @@ def daemon_handle_line inout state:DaemonState line:String -> String
     state.cfg.settings.paused = true
     core_config.canopy_save_settings state.cfg.settings
     daemon_broadcast state "changed" ""
+    daemon_refresh_tray state
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"paused\":true}}"
   if cmd == "resume"
     state.cfg.paused = false
     state.cfg.settings.paused = false
     core_config.canopy_save_settings state.cfg.settings
     daemon_broadcast state "changed" ""
+    daemon_refresh_tray state
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"paused\":false}}"
   if cmd == "sync_now"
     exec_cnt = daemon_sync_all state
     daemon_broadcast state "changed" ""
+    daemon_refresh_tray state
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"syncing\":true,\"executed\":${exec_cnt}}}"
   if cmd == "activity"
     lim = core_json_util.j_i64_field line "limit" 20
@@ -558,6 +590,7 @@ def daemon_handle_line inout state:DaemonState line:String -> String
         state.cfg.settings.proxy.url = core_json_util.j_str_field s_raw "proxy.url" state.cfg.settings.proxy.url
       core_config.canopy_save_settings state.cfg.settings
       daemon_broadcast state "changed" ""
+      daemon_refresh_tray state
     return "{\"req\":${req_id},\"ok\":true,\"result\":${core_config.canopy_settings_to_json state.cfg.settings}}"
   if cmd == "login_begin"
     if state.has_login
@@ -581,6 +614,7 @@ def daemon_handle_line inout state:DaemonState line:String -> String
       return "{\"req\":${req_id},\"ok\":false,\"error\":${json.quote res.error}}"
     acc = daemon_add_or_update_account state res.email res.name ""
     daemon_broadcast state "changed" ""
+    daemon_refresh_tray state
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"id\":${json.quote acc.id},\"email\":${json.quote acc.email}}}"
   if cmd == "login_paste"
     mut raw_in = core_json_util.j_str_field line "url" ""
@@ -600,6 +634,7 @@ def daemon_handle_line inout state:DaemonState line:String -> String
       return "{\"req\":${req_id},\"ok\":false,\"error\":${json.quote res.error}}"
     acc = daemon_add_or_update_account state res.email res.name ""
     daemon_broadcast state "changed" ""
+    daemon_refresh_tray state
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"id\":${json.quote acc.id},\"email\":${json.quote acc.email}}}"
   if cmd == "login_cancel"
     if state.has_login
@@ -621,6 +656,7 @@ def daemon_handle_line inout state:DaemonState line:String -> String
     for ha in haccts
       if ha.id == hid or ha.email == hid
         acc = daemon_add_or_update_account state ha.email ha.name ha.id
+        daemon_refresh_tray state
         return "{\"req\":${req_id},\"ok\":true,\"result\":{\"id\":${json.quote acc.id},\"email\":${json.quote acc.email}}}"
     return "{\"req\":${req_id},\"ok\":false,\"error\":\"hearth account not found\"}"
   if cmd == "account_remove"
@@ -633,6 +669,7 @@ def daemon_handle_line inout state:DaemonState line:String -> String
       state.cfg.accounts = next_accts
       core_config.canopy_save_accounts state.cfg.accounts
       daemon_broadcast state "changed" ""
+      daemon_refresh_tray state
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"ok\":true}}"
   if cmd == "rclone_remotes"
     rems = core_cloud.rclone_list_remotes state.cfg
@@ -696,6 +733,7 @@ def daemon_handle_line inout state:DaemonState line:String -> String
     core_config.canopy_save_accounts state.cfg.accounts
     daemon_sync_watches state
     daemon_broadcast state "changed" ""
+    daemon_refresh_tray state
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"account\":${json.quote acc_id},\"email\":${json.quote rname},\"local\":${json.quote local_dir}}}"
   if cmd == "add_folder"
     acc_id = core_json_util.j_str_field line "account" ""
@@ -756,6 +794,7 @@ def daemon_handle_line inout state:DaemonState line:String -> String
         core_db.canopy_db_dismiss_issue state.cfg.accounts[idx].id iid
       else
         core_db.canopy_db_dismiss_all_issues state.cfg.accounts[idx].id
+    daemon_refresh_tray state
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"ok\":true}}"
   if cmd == "resolve"
     mut acc_id = core_json_util.j_str_field line "account" ""
@@ -800,6 +839,7 @@ def daemon_handle_line inout state:DaemonState line:String -> String
       state.cfg.accounts.set idx acc
       core_config.canopy_save_accounts state.cfg.accounts
     core_db.canopy_db_resolve_conflict state.cfg.accounts[idx].id iid choice
+    daemon_refresh_tray state
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"ok\":true,\"id\":${iid},\"choice\":${json.quote choice}}}"
   if cmd == "set_account"
     acc_id = core_json_util.j_str_field line "account" ""
@@ -830,6 +870,7 @@ def daemon_handle_line inout state:DaemonState line:String -> String
     state.cfg.accounts.set idx acc
     core_config.canopy_save_accounts state.cfg.accounts
     daemon_broadcast state "changed" ""
+    daemon_refresh_tray state
     return "{\"req\":${req_id},\"ok\":true,\"result\":${core_config.canopy_account_to_json acc}}"
   if cmd == "confirm"
     acc_id = core_json_util.j_str_field line "account" ""
@@ -986,22 +1027,35 @@ def daemon_handle_line inout state:DaemonState line:String -> String
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"quit\":true}}"
   "{\"req\":${req_id},\"ok\":false,\"error\":${json.quote "unknown command: ${cmd}"}}"
 
-def daemon_poll_readable fd:i64 timeout_ms:i64 -> bool
-  mut ready = false
-  unsafe
-    h = ffi.dlopen ""
-    fn_poll = ffi.dlsym h "poll"
-    if fn_poll != 0
-      pfd = ffi.alloc 8
-      ffi.write_i32 pfd 0 fd
-      ffi.write_i32 pfd 4 1
-      rc = core_ipc.ipc_sext (ffi.call3 fn_poll pfd 1 timeout_ms)
-      if rc > 0
-        rev = (ffi.read_u32 pfd 4) / 65536
-        if (rev % 2) == 1
-          ready = true
-      ffi.free pfd
-  ready
+def daemon_poll_fds lfd:i64 tray_fd:i64 timeout_ms:i64 -> (bool, bool)
+  mut fds: Array[libc.PollFd] = [libc.pollfd_new lfd libc.POLLIN]
+  if tray_fd >= 0
+    fds.push (libc.pollfd_new tray_fd libc.POLLIN)
+  rc = libc.poll_fds fds timeout_ms
+  if rc <= 0
+    return (false, false)
+  lfd_ready = (fds[0].revents & libc.POLLIN) != 0
+  tray_ready = if tray_fd >= 0 and fds.length > 1 then (fds[1].revents & (libc.POLLIN | libc.POLLERR | libc.POLLHUP)) != 0 else false
+  (lfd_ready, tray_ready)
+
+def daemon_handle_tray_events inout state:DaemonState -> ()
+  evs = core_tray.tray_poll state.tray
+  for ev in evs
+    if ev == "__activate__" or ev == "show_window"
+      core_tray.tray_open_window ()
+    elif ev == "toggle_pause"
+      next_paused = not state.cfg.paused
+      state.cfg.paused = next_paused
+      state.cfg.settings.paused = next_paused
+      core_config.canopy_save_settings state.cfg.settings
+      daemon_broadcast state "changed" ""
+      daemon_refresh_tray state
+    elif ev == "sync_now"
+      _ = daemon_sync_all state
+      daemon_broadcast state "changed" ""
+      daemon_refresh_tray state
+    elif ev == "quit"
+      state.should_quit = true
 
 def canopy_daemon_run -> i64
   daemon_ignore_sigpipe ()
@@ -1020,20 +1074,37 @@ def canopy_daemon_run -> i64
 
   cfg = core_config.canopy_load_config
   now_s = time_unix_secs
+  mut init_overall = "idle"
+  if cfg.accounts.length == 0
+    init_overall = "empty"
+  elif cfg.paused
+    init_overall = "paused"
+  else
+    init_issues = core_db.canopy_load_issues_for cfg
+    if init_issues.length > 0
+      init_overall = "error"
+  tray_svc = core_tray.tray_register init_overall cfg.paused 0
   mut state = DaemonState {
     cfg,
     should_quit: false,
     last_poll: now_s,
+    last_tray_refresh: now_s,
+    active_transfers: 0,
     has_login: false,
     active_login: empty_oauth_login,
     watch: core_watch.inotify_open,
-    subscribers: []
+    subscribers: [],
+    tray: tray_svc
   }
   daemon_sync_watches state
-  _ = core_tray.tray_register "idle"
+  daemon_handle_tray_events state
 
   while not state.should_quit
-    if daemon_poll_readable lfd 400
+    tray_fd = state.tray.fd ()
+    ready = daemon_poll_fds lfd tray_fd 400
+    if ready.1
+      daemon_handle_tray_events state
+    if ready.0 and (not state.should_quit)
       mut cfd: i64 = -1
       unsafe
         fn_acc = core_ipc.ipc_libc "accept"
@@ -1066,6 +1137,10 @@ def canopy_daemon_run -> i64
             net.unix_close cfd
         else
           net.unix_close cfd
+    if not state.should_quit
+      daemon_handle_tray_events state
+    if state.should_quit
+      break
     daemon_prune_subscribers state
     fs_evs = core_watch.inotify_poll state.watch
     cur_s = time_unix_secs
@@ -1074,7 +1149,10 @@ def canopy_daemon_run -> i64
       poll_sec = 5
     if (fs_evs > 0) or ((cur_s - state.last_poll) >= poll_sec)
       _ = daemon_sync_all state
+    elif (cur_s - state.last_tray_refresh) >= 2
+      daemon_refresh_tray state
 
+  state.tray.stop ()
   for sfd in state.subscribers
     net.unix_close sfd
   if state.has_login
