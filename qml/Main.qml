@@ -12,35 +12,52 @@ import Canopy
 ApplicationWindow {
     id: win
 
-    // The window's size, and whether it was maximized, come back at the next
-    // start (where it goes is arbor's: Wayland apps can't place themselves).
+    // The window's size, maximized state, and sidebar layout come back at the
+    // next start (where it goes is arbor's: Wayland apps can't place themselves).
+    property bool _windowRestored: false
+    property bool _maximizeWhenShown: false
+    property bool _sidebarReady: false
     QC.Settings {
         id: windowPlace
         category: "window"
-        location: QC.StandardPaths.writableLocation(QC.StandardPaths.AppConfigLocation) + "/window.ini"
+        location: {
+            const base = QC.StandardPaths.writableLocation(QC.StandardPaths.AppConfigLocation)
+            return (base.endsWith("/canopy") ? base : base + "/canopy") + "/window.ini"
+        }
         property int width: 0
         property int height: 0
         property bool maximized: false
-        property bool restored: false
-        property bool maximizeWhenShown: false
+        property bool sidebarShown: true
+        property int sidebarWidth: 0
         function note() {
-            if (!restored) return
+            if (!win._windowRestored) return
             if (win.visibility === Window.Maximized || win.visibility === Window.FullScreen) maximized = true
             else if (win.visibility === Window.Windowed) { maximized = false; width = win.width; height = win.height }
         }
         Component.onCompleted: {
             if (width >= win.minimumWidth && height >= win.minimumHeight) { win.width = width; win.height = height }
-            if (maximized) { if (win.visible) win.showMaximized(); else maximizeWhenShown = true }
-            restored = true
+            if (maximized) { if (win.visible) win.showMaximized(); else win._maximizeWhenShown = true }
+            if (!win.testing || canopy.env("BEN_TEST_RESTORE") === "1") {
+                win.sidebarShown = sidebarShown
+                if (sidebarWidth > 0) win.sidebarWidth = win.clampSidebarWidth(sidebarWidth)
+            }
+            win._windowRestored = true
+            win._sidebarReady = true
         }
     }
     Connections {
         target: win
-        function onWidthChanged() { windowPlace.note() }
+        function onWidthChanged() {
+            windowPlace.note()
+            if (win._sidebarReady && win.width >= win.minimumWidth) {
+                const clamped = win.clampSidebarWidth(win.sidebarWidth)
+                if (clamped !== win.sidebarWidth) win.sidebarWidth = clamped
+            }
+        }
         function onHeightChanged() { windowPlace.note() }
         function onVisibilityChanged() { windowPlace.note() }
         function onVisibleChanged() {
-            if (win.visible && windowPlace.maximizeWhenShown) { windowPlace.maximizeWhenShown = false; win.showMaximized() }
+            if (win.visible && win._maximizeWhenShown) { win._maximizeWhenShown = false; win.showMaximized() }
         }
     }
     // The toolbar is the title bar (the shared window chrome from
@@ -113,7 +130,26 @@ ApplicationWindow {
     property string page: "activity"          // activity, attention, conflicts, browse, folders, search
     property string account: ""               // the account of browse/folders pages
     property string section: "my_drive"       // my_drive, shared, shared_drives, starred
+    readonly property int defaultSidebarWidth: Math.round(230 * Theme.pt)
     property bool sidebarShown: true
+    property int sidebarWidth: defaultSidebarWidth
+    property real sidebarReveal: win.sidebarShown ? 1.0 : 0.0
+    Behavior on sidebarReveal {
+        enabled: win._sidebarReady && !Theme.reduceMotion
+        NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+    }
+    onSidebarShownChanged: if (win._sidebarReady) win.saveSidebarState()
+    function clampSidebarWidth(w) {
+        const lo = Math.round(170 * Theme.pt)
+        const hi = Math.max(lo, Math.min(Math.round(420 * Theme.pt), Math.round(win.width * 0.45)))
+        return Math.max(lo, Math.min(hi, Math.round(w)))
+    }
+    function saveSidebarState() {
+        if (!win._sidebarReady) return
+        windowPlace.sidebarShown = win.sidebarShown
+        windowPlace.sidebarWidth = Math.round(win.sidebarWidth)
+        windowPlace.sync()
+    }
     property var transfers: ({})              // "account/root/path" -> transfer
     readonly property int transferCount: Object.keys(transfers).length
     readonly property var acct: accounts.find(a => a.id === account) || accounts[0] || null
@@ -250,7 +286,7 @@ ApplicationWindow {
             mk("folders", "Synced Folders", "folder-sync|folder", hasAcct),
             mk("search", "Search", "edit-find|system-search", hasAccounts),
             { separator: true },
-            mk("sidebar", sidebarShown ? "Hide Sidebar" : "Show Sidebar", "sidebar-show|view-left-pane")
+            mk("sidebar", sidebarShown ? "Hide Sidebar" : "Show Sidebar", "sidebar-show-symbolic")
         ] },
         { title: "Help", items: [
             mk("help", "Canopy Help", "help-about"),
@@ -316,7 +352,7 @@ ApplicationWindow {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 10
                 GButton {
-                    iconName: "sidebar-show|view-left-pane|view-sidetree"
+                    iconName: "sidebar-show-symbolic"
                     checked: win.sidebarShown
                     tip: Help.tip("Show or hide the sidebar", "sidebar")
                     onClicked: win.sidebarShown = !win.sidebarShown
@@ -390,21 +426,97 @@ ApplicationWindow {
             }
         }
 
-        Sidebar {
-            id: sidebar
-            visible: win.sidebarShown
+        Item {
+            id: sidebarWrap
             anchors.top: toolbar.bottom
             anchors.bottom: parent.bottom
-            width: visible ? Math.round(230 * Theme.pt) : 0
-            win: win
-            Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.separator }
+            anchors.left: parent.left
+            width: visible ? Math.round(win.sidebarWidth * win.sidebarReveal) : 0
+            visible: win.sidebarReveal > 0.005
+            clip: true
+
+            Sidebar {
+                id: sidebar
+                x: parent.width - width
+                width: win.sidebarWidth
+                height: parent.height
+                win: win
+            }
+        }
+
+        Rectangle {
+            id: sidebarDivider
+            visible: sidebarWrap.visible
+            x: Math.max(0, sidebarWrap.width - width)
+            anchors.top: toolbar.bottom
+            anchors.bottom: parent.bottom
+            width: (sidebarResizeHandle.containsMouse || sidebarResizeHandle.dragging) ? 2 : 1
+            color: sidebarResizeHandle.dragging
+                ? Theme.accent
+                : sidebarResizeHandle.containsMouse
+                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.7)
+                    : Theme.separator
+            z: 999
+            Behavior on color { ColorAnimation { duration: 100 } }
+        }
+
+        MouseArea {
+            id: sidebarResizeHandle
+            visible: win.sidebarShown && win.sidebarReveal > 0.95
+            x: Math.max(0, sidebarWrap.width - 5)
+            anchors.top: toolbar.bottom
+            anchors.bottom: parent.bottom
+            width: 10
+            z: 1000
+            hoverEnabled: true
+            preventStealing: true
+            cursorShape: Qt.SplitHCursor
+            acceptedButtons: Qt.LeftButton
+            property bool dragging: false
+            property real startX: 0
+            property int startW: 0
+            onPressed: mouse => {
+                if (mouse.button !== Qt.LeftButton) return
+                const p = mapToItem(null, mouse.x, mouse.y)
+                if (!p || !isFinite(p.x) || !isFinite(p.y)) return
+                dragging = true
+                startX = p.x
+                startW = win.sidebarWidth
+            }
+            onPositionChanged: mouse => {
+                if (!dragging) return
+                const p = mapToItem(null, mouse.x, mouse.y)
+                if (!p || !isFinite(p.x)) return
+                win.sidebarWidth = win.clampSidebarWidth(startW + (p.x - startX))
+            }
+            onReleased: mouse => {
+                if (!dragging) return
+                dragging = false
+                win.saveSidebarState()
+            }
+            onCanceled: {
+                if (!dragging) return
+                dragging = false
+                win.saveSidebarState()
+            }
+            onDoubleClicked: mouse => {
+                dragging = false
+                win.sidebarWidth = win.defaultSidebarWidth
+                win.saveSidebarState()
+            }
+            GTip {
+                visible: sidebarResizeHandle.containsMouse && !sidebarResizeHandle.dragging
+                text: "Drag to resize · double-click to reset"
+                x: 12
+                y: Math.min(Math.max(12, sidebarResizeHandle.mouseY + 14), Math.max(12, sidebarResizeHandle.height - 36))
+            }
         }
 
         PageStack {
             id: pageStack
             anchors.top: toolbar.bottom
             anchors.bottom: parent.bottom
-            anchors.left: sidebar.right
+            anchors.left: sidebarWrap.right
             anchors.right: parent.right
             win: win
             searchText: searchField.text

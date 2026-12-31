@@ -37,6 +37,13 @@ struct ProbeResult
   crashes: Array[String]
   js_errors: Array[String]
 
+struct RectInfo
+  found: bool
+  x: i64
+  y: i64
+  w: i64
+  h: i64
+
 struct Point
   found: bool
   x: i64
@@ -564,7 +571,7 @@ def run_cli bin:String args:Array[String] td:String log_prefix:String timeout_se
   crashes = list_crash_files "$td/crashes"
   (r, crashes)
 
-def run_uiprobe_env bin:String script_lines:Array[String] td:String name:String extra_bg:bool timeout_sec:i64 = 45 -> ProbeResult
+def run_uiprobe_opts bin:String script_lines:Array[String] td:String name:String extra_bg:bool restore_settings:bool timeout_sec:i64 = 45 -> ProbeResult
   out_dir = "$td/probe_$name"
   _ = fs.mkdir_p out_dir
   script_path = "$td/script_${name}.txt"
@@ -572,6 +579,8 @@ def run_uiprobe_env bin:String script_lines:Array[String] td:String name:String 
   mut cmd = build_isolated_cmd bin [] td "probe_$name" timeout_sec script_path out_dir
   if extra_bg
     _ = cmd.env "CANOPY_BG_SUBSCRIBER" "1"
+  if restore_settings
+    _ = cmd.env "BEN_TEST_RESTORE" "1"
   r = exec_cmd cmd td "probe_$name"
   crashes = list_crash_files "$td/crashes"
   js_errs = extract_js_errors r.stdout r.stderr
@@ -583,8 +592,11 @@ def run_uiprobe_env bin:String script_lines:Array[String] td:String name:String 
     crashes: crashes
     js_errors: js_errs
 
+def run_uiprobe_env bin:String script_lines:Array[String] td:String name:String extra_bg:bool timeout_sec:i64 = 45 -> ProbeResult
+  run_uiprobe_opts bin script_lines td name extra_bg false timeout_sec
+
 def run_uiprobe bin:String script_lines:Array[String] td:String name:String timeout_sec:i64 = 45 -> ProbeResult
-  run_uiprobe_env bin script_lines td name false timeout_sec
+  run_uiprobe_opts bin script_lines td name false false timeout_sec
 
 ## ── JSON Scene Dump & Clickables Walkers ─────────────────────────────────────
 
@@ -660,6 +672,33 @@ def find_text_item dump:json.Json label:String fallback_x:i64 fallback_y:i64 -> 
         if hit.found
           return hit
   Point { found: true, x: fallback_x, y: fallback_y }
+
+def _walk_find_type node:json.Json type_name:String -> RectInfo
+  if not node.is_object
+    return RectInfo { found: false, x: 0, y: 0, w: 0, h: 0 }
+  if (node.s "t") == type_name
+    return RectInfo {
+      found: true,
+      x: round_f64 (node.f "x"),
+      y: round_f64 (node.f "y"),
+      w: round_f64 (node.f "w"),
+      h: round_f64 (node.f "h")
+    }
+  for child in (node.arr "c")
+    hit = _walk_find_type child type_name
+    if hit.found
+      return hit
+  RectInfo { found: false, x: 0, y: 0, w: 0, h: 0 }
+
+def find_rect_by_type dump:json.Json type_name:String -> RectInfo
+  if dump.is_array
+    for win in dump.items
+      root = win.g "root"
+      if root.is_object
+        hit = _walk_find_type root type_name
+        if hit.found
+          return hit
+  RectInfo { found: false, x: 0, y: 0, w: 0, h: 0 }
 
 def find_clickable clickables:json.Json label_contains:String path_contains:String fallback_x:i64 fallback_y:i64 -> Point
   if clickables.is_array
@@ -961,11 +1000,76 @@ def run_suite -> i64
       ## 18. Titlebar drag keeps window intact and responsive
       check tr "GUI Titlebar drag" (gui_clean and drag_t.length > 0 and (str_in_array drag_t "Activity")) "texts=${drag_t.length}"
 
-      ## 19. Clean close & global invariants (0 crashes, 0 JS errors)
-      total_crashes = res_empty.crashes.length + res_disc.crashes.length + res_gui.crashes.length
-      total_js_errs = res_empty.js_errors.length + new_js_disc.length + new_js_gui.length
-      all_clean = res_empty.rc == 0 and res_disc.rc == 0 and res_gui.rc == 0 and total_crashes == 0 and total_js_errs == 0
-      check tr "GUI Clean close (0 crashes, 0 JS errors)" all_clean "rcs=(${res_empty.rc}, ${res_disc.rc}, ${res_gui.rc}), crashes=$total_crashes, js_errors=$total_js_errs"
+      ## 19. Sidebar animated toggle, drag-to-resize, double-click reset & persistence across restarts
+      sb_btn = find_clickable disc_clicks "Show or hide the sidebar" "" 28 30
+      sb_ini_path = "$td_conn/config/canopy/window.ini"
+      _ = fs.remove_file sb_ini_path
+      res_sb1 = run_uiprobe_opts binary [
+        "wait 200",
+        "dump sb_default",
+        "press 259 300",
+        "move 340 300",
+        "release 340 300",
+        "wait 100",
+        "dump sb_dragged",
+        "dblclick 340 300",
+        "wait 100",
+        "dump sb_reset",
+        "press 259 300",
+        "move 330 300",
+        "release 330 300",
+        "wait 100",
+        "click ${sb_btn.x} ${sb_btn.y}",
+        "wait 350",
+        "dump sb_hidden",
+        "quit"
+      ] td_conn "sidebar_drag_and_hide" false true 45
+
+      ps_def = find_rect_by_type (load_json_file "${res_sb1.out_dir}/sb_default.json") "PageStack"
+      ps_drag = find_rect_by_type (load_json_file "${res_sb1.out_dir}/sb_dragged.json") "PageStack"
+      sb_drag = find_rect_by_type (load_json_file "${res_sb1.out_dir}/sb_dragged.json") "Sidebar"
+      ps_reset = find_rect_by_type (load_json_file "${res_sb1.out_dir}/sb_reset.json") "PageStack"
+      ps_hidden = find_rect_by_type (load_json_file "${res_sb1.out_dir}/sb_hidden.json") "PageStack"
+      sb_ini1 = load_json_file sb_ini_path
+      sb1_clean = res_sb1.rc == 0 and res_sb1.crashes.is_empty and (filter_new_js res_sb1.js_errors baseline_js).is_empty
+
+      drag_ok = sb1_clean and ps_def.found and ps_def.x == 259 and ps_drag.found and ps_drag.x >= 335 and ps_drag.x <= 345 and sb_drag.found and sb_drag.w == ps_drag.x
+      check tr "GUI Sidebar drag-to-resize updates width smoothly" drag_ok "def_x=${ps_def.x}, drag_x=${ps_drag.x}, sb_w=${sb_drag.w}"
+
+      reset_ok = sb1_clean and ps_reset.found and ps_reset.x == 259
+      check tr "GUI Sidebar double-click resets width to default (259)" reset_ok "reset_x=${ps_reset.x}"
+
+      ini_shown_ok = (sb_ini1.has "sidebarShown") and (not ((sb_ini1.get "sidebarShown").is_truthy))
+      hide_ok = sb1_clean and ps_hidden.found and ps_hidden.x == 0 and ini_shown_ok and (sb_ini1.i "sidebarWidth") >= 325 and (sb_ini1.i "sidebarWidth") <= 335
+      check tr "GUI Sidebar collapses smoothly & persists hidden + width" hide_ok "hidden_x=${ps_hidden.x}, ini_shown_false=$ini_shown_ok, ini_w=${sb_ini1.i "sidebarWidth"}"
+
+      ## Restart 1: verify restored hidden on initial frame, then Ctrl+Alt+S re-opens to persisted width ~330
+      res_sb2 = run_uiprobe_opts binary [
+        "dump sb_restored_hidden",
+        "key S Ctrl+Alt",
+        "wait 350",
+        "dump sb_reopened",
+        "quit"
+      ] td_conn "sidebar_restore_hidden" false true 45
+      ps_rest_hid = find_rect_by_type (load_json_file "${res_sb2.out_dir}/sb_restored_hidden.json") "PageStack"
+      ps_reopen = find_rect_by_type (load_json_file "${res_sb2.out_dir}/sb_reopened.json") "PageStack"
+      sb2_clean = res_sb2.rc == 0 and res_sb2.crashes.is_empty and (filter_new_js res_sb2.js_errors baseline_js).is_empty
+      check tr "GUI Sidebar restores hidden before frame 0 & Ctrl+Alt+S reopens to saved width" (sb2_clean and ps_rest_hid.found and ps_rest_hid.x == 0 and ps_reopen.found and ps_reopen.x >= 325 and ps_reopen.x <= 335) "restored_x=${ps_rest_hid.x}, reopened_x=${ps_reopen.x}"
+
+      ## Restart 2: verify restored shown at saved width ~330 on initial frame
+      res_sb3 = run_uiprobe_opts binary [
+        "dump sb_restored_shown",
+        "quit"
+      ] td_conn "sidebar_restore_shown" false true 45
+      ps_rest_show = find_rect_by_type (load_json_file "${res_sb3.out_dir}/sb_restored_shown.json") "PageStack"
+      sb3_clean = res_sb3.rc == 0 and res_sb3.crashes.is_empty and (filter_new_js res_sb3.js_errors baseline_js).is_empty
+      check tr "GUI Sidebar restores shown + saved width before frame 0" (sb3_clean and ps_rest_show.found and ps_rest_show.x >= 325 and ps_rest_show.x <= 335) "restored_shown_x=${ps_rest_show.x}"
+
+      ## 20. Clean close & global invariants (0 crashes, 0 JS errors)
+      total_crashes = res_empty.crashes.length + res_disc.crashes.length + res_gui.crashes.length + res_sb1.crashes.length + res_sb2.crashes.length + res_sb3.crashes.length
+      total_js_errs = res_empty.js_errors.length + new_js_disc.length + new_js_gui.length + (filter_new_js res_sb1.js_errors baseline_js).length + (filter_new_js res_sb2.js_errors baseline_js).length + (filter_new_js res_sb3.js_errors baseline_js).length
+      all_clean = res_empty.rc == 0 and res_disc.rc == 0 and res_gui.rc == 0 and res_sb1.rc == 0 and res_sb2.rc == 0 and res_sb3.rc == 0 and total_crashes == 0 and total_js_errs == 0
+      check tr "GUI Clean close (0 crashes, 0 JS errors)" all_clean "rcs=(${res_empty.rc}, ${res_disc.rc}, ${res_gui.rc}, ${res_sb1.rc}, ${res_sb2.rc}, ${res_sb3.rc}), crashes=$total_crashes, js_errors=$total_js_errs"
 
       stop_mock_daemon dchild
 
