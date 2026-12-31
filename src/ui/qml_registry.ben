@@ -53,55 +53,55 @@ import Help
 import Theme
 
 pub def register_all -> ()
-  AccountSheet.register ()
-  ActivityView.register ()
-  AddFolderSheet.register ()
-  AppMenu.register ()
-  BrowserView.register ()
-  BusyDots.register ()
-  ChromeButtons.register ()
-  ChromeResizeEdges.register ()
-  ChromeTitleArea.register ()
-  ConfirmSheet.register ()
-  EmptyState.register ()
-  FoldersView.register ()
-  GButton.register ()
-  GCheck.register ()
-  GCombo.register ()
-  GField.register ()
-  GIcon.register ()
-  GLabel.register ()
-  GSwitch.register ()
-  GTip.register ()
-  GlassMenu.register ()
-  GlassPanel.register ()
-  HelpWindow.register ()
-  IssuesView.register ()
-  Kinetic.register ()
-  KineticWheel.register ()
-  MacComboBox.register ()
-  MacComboItem.register ()
-  MacComboPopup.register ()
-  MacMenu.register ()
-  MacMenuBackground.register ()
-  MacMenuButton.register ()
-  MacMenuIcon.register ()
-  MacMenuItem.register ()
-  MacMenuSeparator.register ()
-  MacMenuStyle.register ()
-  Main.register ()
-  PageStack.register ()
-  PreviewSheet.register ()
-  ProgressPopup.register ()
-  PushButton.register ()
-  Segmented.register ()
-  SettingsSheet.register ()
-  ShareSheet.register ()
-  Sheet.register ()
-  Sidebar.register ()
-  SignInSheet.register ()
-  SyncBadge.register ()
-  Toast.register ()
-  Async.register ()
-  Help.register ()
-  Theme.register ()
+  AccountSheet.register
+  ActivityView.register
+  AddFolderSheet.register
+  AppMenu.register
+  BrowserView.register
+  BusyDots.register
+  ChromeButtons.register
+  ChromeResizeEdges.register
+  ChromeTitleArea.register
+  ConfirmSheet.register
+  EmptyState.register
+  FoldersView.register
+  GButton.register
+  GCheck.register
+  GCombo.register
+  GField.register
+  GIcon.register
+  GLabel.register
+  GSwitch.register
+  GTip.register
+  GlassMenu.register
+  GlassPanel.register
+  HelpWindow.register
+  IssuesView.register
+  Kinetic.register
+  KineticWheel.register
+  MacComboBox.register
+  MacComboItem.register
+  MacComboPopup.register
+  MacMenu.register
+  MacMenuBackground.register
+  MacMenuButton.register
+  MacMenuIcon.register
+  MacMenuItem.register
+  MacMenuSeparator.register
+  MacMenuStyle.register
+  Main.register
+  PageStack.register
+  PreviewSheet.register
+  ProgressPopup.register
+  PushButton.register
+  Segmented.register
+  SettingsSheet.register
+  ShareSheet.register
+  Sheet.register
+  Sidebar.register
+  SignInSheet.register
+  SyncBadge.register
+  Toast.register
+  Async.register
+  Help.register
+  Theme.register

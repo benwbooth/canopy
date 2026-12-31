@@ -49,7 +49,7 @@ def _is_test_env -> bool
 
 ## Show file in file manager: grove --select first, else FileManager1 D-Bus, else open parent folder.
 def desktop_show_in_file_manager target_path:String -> bool
-  if _is_test_env () or target_path.trim.is_empty
+  if _is_test_env or target_path.trim.is_empty
     return false
   grove_bin = process.which "grove"
   if not grove_bin.is_empty
@@ -59,7 +59,7 @@ def desktop_show_in_file_manager target_path:String -> bool
 
 ## Open grove in a new window.
 def desktop_open_grove -> bool
-  if _is_test_env ()
+  if _is_test_env
     return false
   grove_bin = process.which "grove"
   if grove_bin.is_empty
@@ -68,7 +68,7 @@ def desktop_open_grove -> bool
 
 ## Opens a URL or file via org.freedesktop.portal.OpenURI (or grove for directories).
 def desktop_open_file target_path:String -> bool
-  if _is_test_env () or target_path.trim.is_empty
+  if _is_test_env or target_path.trim.is_empty
     return false
   mut uri = target_path.trim
   if not (uri.starts_with "http://") and not (uri.starts_with "https://") and not (uri.starts_with "file://")
@@ -88,7 +88,7 @@ def _sanitize_sender raw_name:String -> String
 
 ## Ask the desktop for a folder via org.freedesktop.portal.FileChooser.
 def desktop_choose_folder current:String -> Result[Option[String], String]
-  if _is_test_env ()
+  if _is_test_env
     return Ok None
   conn = dbus.connect dbus.BUS_SESSION
   if conn == 0

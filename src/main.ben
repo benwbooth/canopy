@@ -117,21 +117,21 @@ def main -> ()
     if app.is_object
       env.set_env "CANOPY_HEARTH" app.stringify
 
-  ui_controls_basic.init ()
-  bridge.register_canopy ()
-  ui.qml_registry.register_all ()
+  ui_controls_basic.init
+  bridge.register_canopy
+  ui.qml_registry.register_all
 
-  win = ui_core.create "Main" (ui_core.root_ctx ()) -1
+  win = ui_core.create "Main" ui_core.root_ctx -1
   ui_items.polish_all
-  bridge.pump ()
+  bridge.pump
   ui_items.polish_all
 
-  pump_timer = ui_core.create "Timer" (ui_core.root_ctx ()) win
+  pump_timer = ui_core.create "Timer" ui_core.root_ctx win
   ui_core.write_raw pump_timer "interval" (ui_js.num 150.0)
   ui_core.write_raw pump_timer "repeat" (ui_js.bool true)
   ui_core.write_raw pump_timer "running" (ui_js.bool true)
   _ = ui_core.connect pump_timer "triggered" (fn (_a:Array[ui_js.Val]) -> ui_js.Val
-    bridge.pump ()
+    bridge.pump
     ui_js.Val.Undef
   ) false
 

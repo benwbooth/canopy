@@ -1042,7 +1042,7 @@ def daemon_handle_tray_events inout state:DaemonState -> ()
   evs = core_tray.tray_poll state.tray
   for ev in evs
     if ev == "__activate__" or ev == "show_window"
-      core_tray.tray_open_window ()
+      core_tray.tray_open_window
     elif ev == "toggle_pause"
       next_paused = not state.cfg.paused
       state.cfg.paused = next_paused
@@ -1058,7 +1058,7 @@ def daemon_handle_tray_events inout state:DaemonState -> ()
       state.should_quit = true
 
 def canopy_daemon_run -> i64
-  daemon_ignore_sigpipe ()
+  daemon_ignore_sigpipe
   lock_path = "${core_paths.canopy_runtime_dir}/canopyd.lock"
   lock_fd = daemon_acquire_lock lock_path
   if lock_fd == -2
@@ -1100,7 +1100,7 @@ def canopy_daemon_run -> i64
   daemon_handle_tray_events state
 
   while not state.should_quit
-    tray_fd = state.tray.fd ()
+    tray_fd = state.tray.fd
     ready = daemon_poll_fds lfd tray_fd 400
     if ready.1
       daemon_handle_tray_events state
@@ -1152,7 +1152,7 @@ def canopy_daemon_run -> i64
     elif (cur_s - state.last_tray_refresh) >= 2
       daemon_refresh_tray state
 
-  state.tray.stop ()
+  state.tray.stop
   for sfd in state.subscribers
     net.unix_close sfd
   if state.has_login

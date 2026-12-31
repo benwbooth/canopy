@@ -450,7 +450,7 @@ def mock_handle_req req:json.Json local_root:String -> String
   ]
 
 def run_mock_daemon sock_path:String sync_dir:String -> i64
-  ignore_sigpipe ()
+  ignore_sigpipe
   _ = fs.mkdir_p (fs.parent_dir sock_path)
   _ = fs.remove_file sock_path
   ready_path = "${sock_path}.ready"
@@ -483,7 +483,7 @@ def run_mock_daemon sock_path:String sync_dir:String -> i64
   0
 
 def spawn_mock_daemon sock_path:String sync_dir:String -> Result[process.Child, String]
-  exe = self_exe_path ()
+  exe = self_exe_path
   if exe.is_empty
     return Err "could not determine current executable path"
   mut cmd = process.Command.new exe
@@ -702,8 +702,8 @@ def check inout tr:TestRunner name:String ok:bool detail:String -> ()
     print "  [$status] $name ($detail)"
 
 def run_suite -> i64
-  t0_ms = os_monotonic_ms ()
-  binary = resolve_binary ()
+  t0_ms = os_monotonic_ms
+  binary = resolve_binary
   if binary.is_empty or (not (path.new binary).is_file)
     print "FAIL: canopy binary not found"
     return 1
@@ -971,7 +971,7 @@ def run_suite -> i64
 
   print "\n=== Canopy Real canopyd + Live Subscriber Regression Tests ==="
 
-  daemon_bin = resolve_daemon_binary ()
+  daemon_bin = resolve_daemon_binary
   if daemon_bin.is_empty or (not (path.new daemon_bin).is_file)
     check tr "Real canopyd binary resolved" false "canopyd binary not found"
   else
@@ -1076,7 +1076,7 @@ def run_suite -> i64
 
   _ = fs.remove_tree td
 
-  elapsed = fmt_secs ((os_monotonic_ms ()) - t0_ms)
+  elapsed = fmt_secs (os_monotonic_ms - t0_ms)
   print "\nSUMMARY: ${tr.passed}/${tr.total} checks passed ($elapsed)"
   if tr.passed == tr.total and tr.total > 0
     return 0
@@ -1089,6 +1089,6 @@ def main -> ()
     if rc_d != 0
       process.exit rc_d
     return ()
-  rc = run_suite ()
+  rc = run_suite
   if rc != 0
     process.exit rc

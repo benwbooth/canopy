@@ -26,16 +26,16 @@ impl TrayService
   pub def fd self -> i64
     if not self.active
       return -1
-    self.handle.fd ()
+    self.handle.fd
 
   pub def poll_events self -> Array[String]
     if not self.active
       return []
-    self.handle.poll_events ()
+    self.handle.poll_events
 
   pub def stop self -> ()
     if self.active
-      self.handle.stop ()
+      self.handle.stop
 
 def _tray_self_dir -> String
   mut out = ""
@@ -68,7 +68,7 @@ def tray_icon_dir -> String
     return env_dir
   if _tray_has_icons "/home/ben/src/canopy/icons/tray"
     return "/home/ben/src/canopy/icons/tray"
-  sdir = _tray_self_dir ()
+  sdir = _tray_self_dir
   if not sdir.is_empty
     share_dir = "${fs.parent_dir sdir}/share/icons"
     if _tray_has_icons share_dir
@@ -115,7 +115,7 @@ def tray_dark_bar -> bool
   if mode == "light"
     return false
   if mode == "auto"
-    h = _tray_local_hour ()
+    h = _tray_local_hour
     return not (h >= 7 and h < 19)
   true
 
@@ -136,7 +136,7 @@ def tray_icon_name_for state:String dark:bool -> String
   "canopy-tray-${base}-${suffix}"
 
 def tray_icon_name state:String -> String
-  tray_icon_name_for state (tray_dark_bar ())
+  tray_icon_name_for state tray_dark_bar
 
 def tray_sni_status state:String -> String
   if state == "error" or state == "signed_out"
@@ -206,7 +206,7 @@ def tray_register state:String paused:bool transfers:i64 -> TrayService
   no_tray = ((env.get "CANOPY_NO_TRAY") ?? "").trim
   if dbus_addr.is_empty or (not no_tray.is_empty)
     return TrayService {
-      handle: sni.inactive_handle (),
+      handle: sni.inactive_handle,
       active: false,
       state,
       paused,
@@ -214,8 +214,8 @@ def tray_register state:String paused:bool transfers:i64 -> TrayService
       dark: true,
       icon_path: ""
     }
-  dark = tray_dark_bar ()
-  icon_path = tray_icon_dir ()
+  dark = tray_dark_bar
+  icon_path = tray_icon_dir
   cfg = tray_build_config state paused transfers dark icon_path
   h = sni.start cfg
   TrayService {
@@ -232,7 +232,7 @@ def tray_register state:String paused:bool transfers:i64 -> TrayService
 def tray_update inout svc:TrayService state:String paused:bool transfers:i64 -> ()
   if not svc.active
     return ()
-  dark = tray_dark_bar ()
+  dark = tray_dark_bar
   if state == svc.state and paused == svc.paused and transfers == svc.transfers and dark == svc.dark
     return ()
   cfg = tray_build_config state paused transfers dark svc.icon_path
@@ -246,15 +246,15 @@ def tray_update inout svc:TrayService state:String paused:bool transfers:i64 -> 
 def tray_poll svc:TrayService -> Array[String]
   if not svc.active
     return []
-  svc.handle.poll_events ()
+  svc.handle.poll_events
 
 def tray_stop inout svc:TrayService -> ()
   if svc.active
-    svc.handle.stop ()
+    svc.handle.stop
     svc.active = false
 
 def _tray_find_canopy_bin -> String
-  sdir = _tray_self_dir ()
+  sdir = _tray_self_dir
   if not sdir.is_empty
     sib = "${sdir}/canopy"
     if fs_exists sib
@@ -348,9 +348,9 @@ def _tray_activate_window_dbus -> bool
 ## Non-blockingly raises the Canopy window via D-Bus Activate("{}") or spawns `canopy` in the background.
 def tray_open_window -> ()
   _ = spawn fn () -> ()
-    if _tray_activate_window_dbus ()
+    if _tray_activate_window_dbus
       return ()
-    bin = _tray_find_canopy_bin ()
+    bin = _tray_find_canopy_bin
     if not bin.is_empty
       _ = core_ipc.ipc_spawn_detached bin
 
