@@ -3,22 +3,22 @@ import ffi
 import fs
 import string
 
-struct InotifyWatch
-  fd: i64
-  wd_paths: Array[String]
+pub struct InotifyWatch
+  pub fd: i64
+  pub wd_paths: Array[String]
 
-def inotify_libc sym:String -> i64
+pub def inotify_libc sym:String -> i64
   unsafe
     h = ffi.dlopen ""
     ffi.dlsym h sym
 
-def inotify_sext v:i64 -> i64
+pub def inotify_sext v:i64 -> i64
   u = v & 4294967295
   if u >= 2147483648
     return u - 4294967296
   u
 
-def inotify_open -> InotifyWatch
+pub def inotify_open -> InotifyWatch
   mut fd: i64 = -1
   unsafe
     fn_init = inotify_libc "inotify_init1"
@@ -27,14 +27,14 @@ def inotify_open -> InotifyWatch
       fd = inotify_sext (ffi.call1 fn_init 526336)
   InotifyWatch { fd, wd_paths: [] }
 
-def inotify_has_dir w:InotifyWatch dir:String -> bool
+pub def inotify_has_dir w:InotifyWatch dir:String -> bool
   suffix = "\t${dir}"
   for entry in w.wd_paths
     if entry.ends_with suffix
       return true
   false
 
-def inotify_add_dir inout w:InotifyWatch dir:String -> i64
+pub def inotify_add_dir inout w:InotifyWatch dir:String -> i64
   if w.fd < 0 or not (fs_is_dir dir)
     return -1
   if inotify_has_dir w dir
@@ -49,7 +49,7 @@ def inotify_add_dir inout w:InotifyWatch dir:String -> i64
     w.wd_paths.push "${wd}\t${dir}"
   wd
 
-def inotify_poll w:InotifyWatch -> i64
+pub def inotify_poll w:InotifyWatch -> i64
   if w.fd < 0
     return 0
   mut count: i64 = 0
@@ -66,7 +66,7 @@ def inotify_poll w:InotifyWatch -> i64
     ffi.free buf
   count
 
-def inotify_close inout w:InotifyWatch -> ()
+pub def inotify_close inout w:InotifyWatch -> ()
   if w.fd >= 0
     unsafe
       fn_close = inotify_libc "close"

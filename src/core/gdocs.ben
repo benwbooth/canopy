@@ -3,23 +3,23 @@ import fs
 import string
 import core_json_util
 
-struct GdocFmt
-  kind: String
-  link_ext: String
-  office_ext: String
-  office_mime: String
-  odf_ext: String
-  odf_mime: String
+pub struct GdocFmt
+  pub kind: String
+  pub link_ext: String
+  pub office_ext: String
+  pub office_mime: String
+  pub odf_ext: String
+  pub odf_mime: String
 
-struct GdocLinkFile
-  url: String
-  file_id: String
-  account_email: String
+pub struct GdocLinkFile
+  pub url: String
+  pub file_id: String
+  pub account_email: String
 
-def gdoc_ga_prefix -> String
+pub def gdoc_ga_prefix -> String
   "application/vnd.google-apps."
 
-def gdoc_formats -> Array[GdocFmt]
+pub def gdoc_formats -> Array[GdocFmt]
   [
     GdocFmt { kind: "document", link_ext: "gddoc", office_ext: "docx", office_mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", odf_ext: "odt", odf_mime: "application/vnd.oasis.opendocument.text" },
     GdocFmt { kind: "spreadsheet", link_ext: "gdsheet", office_ext: "xlsx", office_mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", odf_ext: "ods", odf_mime: "application/vnd.oasis.opendocument.spreadsheet" },
@@ -34,13 +34,13 @@ def gdoc_formats -> Array[GdocFmt]
     GdocFmt { kind: "shortcut", link_ext: "gdlink", office_ext: "", office_mime: "", odf_ext: "", odf_mime: "" }
   ]
 
-def gdoc_is_link_name name:String -> bool
+pub def gdoc_is_link_name name:String -> bool
   for f in gdoc_formats
     if name.ends_with ".${f.link_ext}"
       return true
   false
 
-def gdoc_local_ext mime:String export_opt:String -> String
+pub def gdoc_local_ext mime:String export_opt:String -> String
   pfx = gdoc_ga_prefix
   if not (mime.starts_with pfx)
     return ""
@@ -55,7 +55,7 @@ def gdoc_local_ext mime:String export_opt:String -> String
       return f.link_ext
   "gdlink"
 
-def gdoc_local_name name:String mime:String export_opt:String -> String
+pub def gdoc_local_name name:String mime:String export_opt:String -> String
   ext = gdoc_local_ext mime export_opt
   if ext.is_empty
     return name
@@ -64,7 +64,7 @@ def gdoc_local_name name:String mime:String export_opt:String -> String
     return name
   "${name}${sfx}"
 
-def gdoc_web_url id:String mime:String web_link:String -> String
+pub def gdoc_web_url id:String mime:String web_link:String -> String
   if not web_link.is_empty
     return web_link
   pfx = gdoc_ga_prefix
@@ -81,7 +81,7 @@ def gdoc_web_url id:String mime:String web_link:String -> String
     return "https://drive.google.com/drive/folders/${id}"
   "https://drive.google.com/open?id=${id}"
 
-def gdoc_read_link path:String -> Option[GdocLinkFile]
+pub def gdoc_read_link path:String -> Option[GdocLinkFile]
   raw = (fs.read_text path) ?? ""
   if raw.is_empty or raw.length > 65536
     return None

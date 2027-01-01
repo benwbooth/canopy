@@ -3,13 +3,13 @@
 import ffi
 import time
 
-struct ThrottleBucket
-  rate_bps: i64
-  tokens: i64
-  last_ms: i64
-  initialized: bool
+pub struct ThrottleBucket
+  pub rate_bps: i64
+  pub tokens: i64
+  pub last_ms: i64
+  pub initialized: bool
 
-def bucket_new -> ThrottleBucket
+pub def bucket_new -> ThrottleBucket
   ThrottleBucket {
     rate_bps: 0,
     tokens: 0,
@@ -17,7 +17,7 @@ def bucket_new -> ThrottleBucket
     initialized: false
   }
 
-def bucket_set_kib inout b:ThrottleBucket kib:i64 -> ()
+pub def bucket_set_kib inout b:ThrottleBucket kib:i64 -> ()
   if kib <= 0
     b.rate_bps = 0
   else
@@ -25,7 +25,7 @@ def bucket_set_kib inout b:ThrottleBucket kib:i64 -> ()
   b.initialized = false
 
 ## Consumes `n` bytes from the bucket and returns wait milliseconds required (0 = unlimited/ready).
-def bucket_take_wait_ms inout b:ThrottleBucket n:i64 now_ms:i64 -> i64
+pub def bucket_take_wait_ms inout b:ThrottleBucket n:i64 now_ms:i64 -> i64
   if b.rate_bps <= 0 or n <= 0
     return 0
   rate = b.rate_bps
@@ -49,7 +49,7 @@ def bucket_take_wait_ms inout b:ThrottleBucket n:i64 now_ms:i64 -> i64
     return (deficit * 1000) / rate
   0
 
-def bucket_take inout b:ThrottleBucket n:i64 -> ()
+pub def bucket_take inout b:ThrottleBucket n:i64 -> ()
   now_ms = time_unix_secs * 1000
   wait_ms = bucket_take_wait_ms b n now_ms
   if wait_ms > 0

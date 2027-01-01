@@ -4,13 +4,13 @@ import string
 import core_db
 import core_fake
 
-struct MirrorRefresh
-  changed: Array[String]
-  removed: Array[String]
-  full: bool
-  new_token: String
+pub struct MirrorRefresh
+  pub changed: Array[String]
+  pub removed: Array[String]
+  pub full: bool
+  pub new_token: String
 
-def mirror_refresh_empty -> MirrorRefresh
+pub def mirror_refresh_empty -> MirrorRefresh
   MirrorRefresh {
     changed: [],
     removed: [],
@@ -18,11 +18,11 @@ def mirror_refresh_empty -> MirrorRefresh
     new_token: ""
   }
 
-def mirror_refresh_is_empty r:MirrorRefresh -> bool
+pub def mirror_refresh_is_empty r:MirrorRefresh -> bool
   r.changed.is_empty and r.removed.is_empty and not r.full
 
 ## Refreshes cloud metadata from a FakeCloud (full scan if token is empty, else incremental changes).
-def mirror_refresh_fake fc:FakeCloud token:String -> MirrorRefresh
+pub def mirror_refresh_fake fc:FakeCloud token:String -> MirrorRefresh
   mut out = mirror_refresh_empty
   if token.is_empty
     out.full = true

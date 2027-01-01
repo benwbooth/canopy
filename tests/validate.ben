@@ -6,67 +6,67 @@ import fs
 import process
 import string
 
-struct CmdResult
-  exit_code: i64
-  output: String
+pub struct CmdResult
+  pub exit_code: i64
+  pub output: String
 
-struct CaseRecord
-  suite: String
-  name: String
-  status: String
-  message: String
+pub struct CaseRecord
+  pub suite: String
+  pub name: String
+  pub status: String
+  pub message: String
 
-struct GapRecord
-  category: String
-  severity: String
-  description: String
+pub struct GapRecord
+  pub category: String
+  pub severity: String
+  pub description: String
 
-struct BinBuf
-  ok: bool
-  err: String
-  ptr: i64
-  size: i64
+pub struct BinBuf
+  pub ok: bool
+  pub err: String
+  pub ptr: i64
+  pub size: i64
 
-struct PpmImage
-  ok: bool
-  err: String
-  width: i64
-  height: i64
-  maxval: i64
-  buf_ptr: i64
-  buf_size: i64
-  pixel_offset: i64
+pub struct PpmImage
+  pub ok: bool
+  pub err: String
+  pub width: i64
+  pub height: i64
+  pub maxval: i64
+  pub buf_ptr: i64
+  pub buf_size: i64
+  pub pixel_offset: i64
 
-struct PpmStats
-  total_pixels: i64
-  non_bg_pixels: i64
-  bright_pixels: i64
-  accent_pixels: i64
-  bg_r: i64
-  bg_g: i64
-  bg_b: i64
+pub struct PpmStats
+  pub total_pixels: i64
+  pub non_bg_pixels: i64
+  pub bright_pixels: i64
+  pub accent_pixels: i64
+  pub bg_r: i64
+  pub bg_g: i64
+  pub bg_b: i64
 
-struct PpmDiff
-  ok: bool
-  err: String
-  total_pixels: i64
-  diff_pixels: i64
-  diff_pct_x100: i64
-  mae_pct_x100: i64
+pub struct PpmDiff
+  pub ok: bool
+  pub err: String
+  pub total_pixels: i64
+  pub diff_pixels: i64
+  pub diff_pct_x100: i64
+  pub mae_pct_x100: i64
 
-def abs_i64 x:i64 -> i64
+pub def abs_i64 x:i64 -> i64
   if x < 0
     return 0 - x
   x
 
-def fmt_x100 val:i64 -> String
+pub def fmt_x100 val:i64 -> String
   whole = val / 100
   frac = abs_i64 (val % 100)
   if frac < 10
     return "$whole.0$frac"
   "$whole.$frac"
 
-def make_ppm_err msg:String w:i64 h:i64 maxv:i64 -> PpmImage
+pub def make_ppm_err msg:String w:i64 h:i64 maxv:i64 -> PpmImage
   PpmImage
     ok: false
     err: msg
@@ -77,7 +77,7 @@ def make_ppm_err msg:String w:i64 h:i64 maxv:i64 -> PpmImage
     buf_size: 0
     pixel_offset: 0
 
-def run_sh_capture cmd:String log_path:String -> CmdResult
+pub def run_sh_capture cmd:String log_path:String -> CmdResult
   rc_path = "${log_path}.rc"
   wrapped = "($cmd) > '$log_path' 2>&1; printf '%s' \"$?\" > '$rc_path'"
   _ = proc_exec "/bin/sh" ["-c", wrapped]
@@ -88,7 +88,7 @@ def run_sh_capture cmd:String log_path:String -> CmdResult
     exit_code: code
     output
 
-def first_error_line txt:String -> String
+pub def first_error_line txt:String -> String
   for line in txt.lines
     t = line.trim
     if (t.contains "error:") or (t.contains "error[E")
@@ -97,14 +97,14 @@ def first_error_line txt:String -> String
       return t
   ""
 
-def count_error_lines txt:String -> i64
+pub def count_error_lines txt:String -> i64
   mut cnt: i64 = 0
   for line in txt.lines
     if (line.contains "error:") or (line.contains "error[E")
       cnt += 1
   cnt
 
-def read_binary_file path:String -> BinBuf
+pub def read_binary_file path:String -> BinBuf
   if not (fs_exists path)
     return BinBuf
       ok: false
@@ -158,15 +158,15 @@ def read_binary_file path:String -> BinBuf
     ptr
     size
 
-def free_bin_buf ptr:i64 -> ()
+pub def free_bin_buf ptr:i64 -> ()
   if ptr != 0
     unsafe
       ffi.free ptr
 
-def is_ws_byte b:i64 -> bool
+pub def is_ws_byte b:i64 -> bool
   b == 32 or b == 9 or b == 10 or b == 13
 
-def skip_ppm_ws_and_comments ptr:i64 size:i64 start:i64 -> i64
+pub def skip_ppm_ws_and_comments ptr:i64 size:i64 start:i64 -> i64
   mut pos = start
   unsafe
     while pos < size
@@ -180,7 +180,7 @@ def skip_ppm_ws_and_comments ptr:i64 size:i64 start:i64 -> i64
         break
   pos
 
-def read_ppm_int ptr:i64 size:i64 start:i64 -> Array[i64]
+pub def read_ppm_int ptr:i64 size:i64 start:i64 -> Array[i64]
   mut pos = skip_ppm_ws_and_comments ptr size start
   mut val: i64 = 0
   mut digits: i64 = 0
@@ -197,7 +197,7 @@ def read_ppm_int ptr:i64 size:i64 start:i64 -> Array[i64]
     return [-1, pos]
   [val, pos]
 
-def parse_ppm path:String -> PpmImage
+pub def parse_ppm path:String -> PpmImage
   buf = read_binary_file path
   if not buf.ok
     return make_ppm_err buf.err 0 0 0
@@ -245,7 +245,7 @@ def parse_ppm path:String -> PpmImage
     buf_size: buf.size
     pixel_offset: px_off
 
-def analyze_ppm img:PpmImage -> PpmStats
+pub def analyze_ppm img:PpmImage -> PpmStats
   total = img.width * img.height
   mut non_bg: i64 = 0
   mut bright: i64 = 0
@@ -281,7 +281,7 @@ def analyze_ppm img:PpmImage -> PpmStats
     bg_g
     bg_b
 
-def diff_ppm ref_img:PpmImage ben_img:PpmImage -> PpmDiff
+pub def diff_ppm ref_img:PpmImage ben_img:PpmImage -> PpmDiff
   if ref_img.width != ben_img.width or ref_img.height != ben_img.height
     return PpmDiff
       ok: false
@@ -320,7 +320,7 @@ def diff_ppm ref_img:PpmImage ben_img:PpmImage -> PpmDiff
     diff_pct_x100
     mae_pct_x100
 
-def count_ben_recursive dir:String -> i64
+pub def count_ben_recursive dir:String -> i64
   mut cnt: i64 = 0
   for name in (fs.list_dir dir)
     if name == "." or name == ".." or name == "out" or name == ".git" or name == ".ben-cache"
@@ -332,7 +332,7 @@ def count_ben_recursive dir:String -> i64
       cnt += 1
   cnt
 
-def count_qml_files dir:String -> i64
+pub def count_qml_files dir:String -> i64
   mut cnt: i64 = 0
   if not (fs_exists dir)
     return 0
@@ -341,7 +341,7 @@ def count_qml_files dir:String -> i64
       cnt += 1
   cnt
 
-def record_case inout cases:Array[CaseRecord] suite:String name:String status:String msg:String -> ()
+pub def record_case inout cases:Array[CaseRecord] suite:String name:String status:String msg:String -> ()
   cases.push CaseRecord
     suite
     name
@@ -349,13 +349,13 @@ def record_case inout cases:Array[CaseRecord] suite:String name:String status:St
     message: msg
   print "  [$status] $suite::$name — $msg"
 
-def push_gap inout gaps:Array[GapRecord] category:String severity:String description:String -> ()
+pub def push_gap inout gaps:Array[GapRecord] category:String severity:String description:String -> ()
   gaps.push GapRecord
     category
     severity
     description
 
-def run_validation write_db:bool -> i64
+pub def run_validation write_db:bool -> i64
   proj_dir = "/home/ben/src/canopy-ben"
   orig_dir = "/home/ben/src/canopy"
   ben_bin = "/home/ben/.local/bin/ben"
@@ -604,7 +604,7 @@ def run_validation write_db:bool -> i64
 
   0
 
-def main_cli args:Array[String] -> i64
+pub def main_cli args:Array[String] -> i64
   mut write_db = true
   for a in args
     if a == "--no-db"

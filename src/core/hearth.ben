@@ -7,20 +7,20 @@ import string
 import core_paths
 import core_json_util
 
-def hearth_bus_name -> String
+pub def hearth_bus_name -> String
   "io.github.benwbooth.Accounts"
 
-def hearth_bus_path -> String
+pub def hearth_bus_path -> String
   "/io/github/benwbooth/Accounts"
 
-def hearth_bus_iface -> String
+pub def hearth_bus_iface -> String
   "io.github.benwbooth.Accounts1"
 
-def hearth_purpose -> String
+pub def hearth_purpose -> String
   "sync"
 
 ## Whether Hearth Internet Accounts D-Bus service is reachable on the session bus via libdbus-1.so.3.
-def hearth_available -> bool
+pub def hearth_available -> bool
   no_h = (env.get "CANOPY_NO_HEARTH") ?? ""
   if not no_h.is_empty
     return false
@@ -63,20 +63,20 @@ def hearth_available -> bool
   ok
 
 ## Reads Hearth settings JSON from CANOPY_HEARTH env override or ~/.config/hearth/settings.json.
-def hearth_settings_raw -> String
+pub def hearth_settings_raw -> String
   mut raw = ((env.get "CANOPY_HEARTH") ?? "").trim
   if raw.is_empty
     raw = ((fs.read_text core_paths.canopy_hearth_settings_path) ?? "").trim
   raw
 
-def hearth_appearance_obj raw:String -> String
+pub def hearth_appearance_obj raw:String -> String
   app_raw = (core_json_util.j_raw_field raw "appearance").trim
   if app_raw.starts_with "{"
     return app_raw
   raw
 
 ## Returns true when Hearth settings explicitly request light mode.
-def hearth_prefers_light -> bool
+pub def hearth_prefers_light -> bool
   raw = hearth_settings_raw
   if raw.is_empty
     return false
@@ -99,7 +99,7 @@ def hearth_prefers_light -> bool
   cs = (core_json_util.j_str_field obj "colorScheme" "").to_ascii_lower
   cs.contains "light"
 
-def hearth_reduce_motion -> bool
+pub def hearth_reduce_motion -> bool
   raw = hearth_settings_raw
   if raw.is_empty
     return false
@@ -108,7 +108,7 @@ def hearth_reduce_motion -> bool
     return core_json_util.j_bool_field obj "reduceMotion" false
   core_json_util.j_bool_field raw "reduceMotion" false
 
-def hearth_accent_hex -> String
+pub def hearth_accent_hex -> String
   raw = hearth_settings_raw
   if raw.is_empty
     return ""

@@ -4,7 +4,7 @@ import string
 import core_api
 import core_json_util
 
-def handlers_is_known_cmd cmd:String -> bool
+pub def handlers_is_known_cmd cmd:String -> bool
   if cmd == "status" or cmd == "file_status" or cmd == "folder_status"
     return true
   if cmd == "pause" or cmd == "resume" or cmd == "sync_now" or cmd == "sync"
@@ -25,8 +25,8 @@ def handlers_is_known_cmd cmd:String -> bool
     return true
   false
 
-def handlers_ok req_id:i64 result_json:String -> String
+pub def handlers_ok req_id:i64 result_json:String -> String
   core_api.api_ok_json req_id result_json
 
-def handlers_err req_id:i64 msg:String -> String
+pub def handlers_err req_id:i64 msg:String -> String
   core_api.api_err_json req_id msg

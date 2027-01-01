@@ -3,28 +3,28 @@ import env
 import fs
 import ffi
 
-def env_nonempty key:String -> String
+pub def env_nonempty key:String -> String
   (env.get key) ?? ""
 
-def canopy_home -> String
+pub def canopy_home -> String
   h = env_nonempty "HOME"
   if not h.is_empty
     return h
   "/home/ben"
 
-def canopy_config_home -> String
+pub def canopy_config_home -> String
   x = env_nonempty "XDG_CONFIG_HOME"
   if not x.is_empty
     return x
   "${canopy_home}/.config"
 
-def canopy_config_dir -> String
+pub def canopy_config_dir -> String
   c = env_nonempty "CANOPY_CONFIG_DIR"
   if not c.is_empty
     return c
   "${canopy_config_home}/canopy"
 
-def canopy_data_dir -> String
+pub def canopy_data_dir -> String
   d = env_nonempty "CANOPY_DATA_DIR"
   if not d.is_empty
     return d
@@ -33,13 +33,13 @@ def canopy_data_dir -> String
     return "${x}/canopy"
   "${canopy_home}/.local/share/canopy"
 
-def canopy_uid -> i64
+pub def canopy_uid -> i64
   unsafe
     h = ffi.dlopen ""
     fn_getuid = ffi.dlsym h "getuid"
     ffi.call0 fn_getuid
 
-def canopy_runtime_dir -> String
+pub def canopy_runtime_dir -> String
   r = env_nonempty "CANOPY_RUNTIME_DIR"
   if not r.is_empty
     return r
@@ -48,45 +48,45 @@ def canopy_runtime_dir -> String
     return "${x}/canopy"
   "/tmp/canopy-${canopy_uid}"
 
-def canopy_socket_path -> String
+pub def canopy_socket_path -> String
   "${canopy_runtime_dir}/canopy.sock"
 
-def canopy_accounts_path -> String
+pub def canopy_accounts_path -> String
   "${canopy_config_dir}/accounts.json"
 
-def canopy_settings_path -> String
+pub def canopy_settings_path -> String
   "${canopy_config_dir}/settings.json"
 
-def canopy_hearth_settings_path -> String
+pub def canopy_hearth_settings_path -> String
   "${canopy_config_home}/hearth/settings.json"
 
-def canopy_account_dir account:String -> String
+pub def canopy_account_dir account:String -> String
   "${canopy_data_dir}/accounts/${account}"
 
-def canopy_account_db_path account:String -> String
+pub def canopy_account_db_path account:String -> String
   "${canopy_account_dir account}/state.db"
 
-def canopy_default_base -> String
+pub def canopy_default_base -> String
   "${canopy_home}/Canopy"
 
-def canopy_hostname -> String
+pub def canopy_hostname -> String
   raw = ((fs.read_text "/etc/hostname") ?? "").trim
   if not raw.is_empty
     return raw
   "this computer"
 
-def canopy_is_demo -> bool
+pub def canopy_is_demo -> bool
   not ((env_nonempty "CANOPY_DEMO").is_empty)
 
 ## Always persist to canopy_config_dir / canopy_data_dir (matches main:core/src/paths.rs)
-def canopy_can_persist_live -> bool
+pub def canopy_can_persist_live -> bool
   true
 
-def canopy_shadow_dir -> String
+pub def canopy_shadow_dir -> String
   "${canopy_runtime_dir}/state"
 
-def canopy_shadow_accounts_path -> String
+pub def canopy_shadow_accounts_path -> String
   "${canopy_shadow_dir}/accounts.json"
 
-def canopy_shadow_settings_path -> String
+pub def canopy_shadow_settings_path -> String
   "${canopy_shadow_dir}/settings.json"

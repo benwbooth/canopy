@@ -3,7 +3,7 @@
 import ffi
 import string
 
-def _dbus_open -> i64
+pub def _dbus_open -> i64
   unsafe
     h = ffi.dlopen "libdbus-1.so.3"
     if h != 0
@@ -11,7 +11,7 @@ def _dbus_open -> i64
     ffi.dlopen "libdbus-1.so"
 
 ## org.freedesktop.systemd1.Manager.StartUnit(unit, "replace") via libdbus-1.so.3.
-def desktop_start_unit unit:String -> bool
+pub def desktop_start_unit unit:String -> bool
   if unit.is_empty
     return false
   mut ok = false
@@ -62,7 +62,7 @@ def desktop_start_unit unit:String -> bool
   ok
 
 ## Opens a web address via org.freedesktop.portal.OpenURI.OpenURI over libdbus-1.so.3.
-def desktop_open_uri uri:String -> bool
+pub def desktop_open_uri uri:String -> bool
   if uri.is_empty
     return false
   mut sent = false
@@ -111,7 +111,7 @@ def desktop_open_uri uri:String -> bool
   sent
 
 ## Opens a folder in the file manager via org.freedesktop.FileManager1.ShowFolders (libdbus-1.so.3).
-def desktop_show_folder path:String -> bool
+pub def desktop_show_folder path:String -> bool
   if path.is_empty
     return false
   mut uri = path

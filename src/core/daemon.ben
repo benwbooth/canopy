@@ -24,19 +24,19 @@ import core_cloud
 import core_tray
 import core_ipc
 
-struct DaemonState
-  cfg: CanopyConfig
-  should_quit: bool
-  last_poll: i64
-  last_tray_refresh: i64
-  active_transfers: i64
-  has_login: bool
-  active_login: OAuthLogin
-  watch: InotifyWatch
-  subscribers: Array[i64]
-  tray: core_tray.TrayService
+pub struct DaemonState
+  pub cfg: CanopyConfig
+  pub should_quit: bool
+  pub last_poll: i64
+  pub last_tray_refresh: i64
+  pub active_transfers: i64
+  pub has_login: bool
+  pub active_login: OAuthLogin
+  pub watch: InotifyWatch
+  pub subscribers: Array[i64]
+  pub tray: core_tray.TrayService
 
-def daemon_overall_state state:DaemonState -> String
+pub def daemon_overall_state state:DaemonState -> String
   if state.cfg.accounts.length == 0
     return "empty"
   if state.cfg.paused
@@ -55,19 +55,19 @@ def daemon_overall_state state:DaemonState -> String
     return "error"
   "idle"
 
-def daemon_refresh_tray inout state:DaemonState -> ()
+pub def daemon_refresh_tray inout state:DaemonState -> ()
   overall = daemon_overall_state state
   core_tray.tray_update state.tray overall state.cfg.paused state.active_transfers
   state.last_tray_refresh = time_unix_secs
 
-def daemon_ignore_sigpipe -> ()
+pub def daemon_ignore_sigpipe -> ()
   unsafe
     fn_sig = core_ipc.ipc_libc "signal"
     if fn_sig != 0
       ## SIGPIPE = 13, SIG_IGN = 1
       _ = ffi.call2 fn_sig 13 1
 
-def daemon_fd_is_closed fd:i64 -> bool
+pub def daemon_fd_is_closed fd:i64 -> bool
   mut closed = false
   unsafe
     fn_poll = core_ipc.ipc_libc "poll"
@@ -93,7 +93,7 @@ def daemon_fd_is_closed fd:i64 -> bool
       ffi.free pfd
   closed
 
-def daemon_prune_subscribers inout state:DaemonState -> ()
+pub def daemon_prune_subscribers inout state:DaemonState -> ()
   if state.subscribers.length == 0
     return ()
   mut alive: Array[i64] = []
@@ -104,7 +104,7 @@ def daemon_prune_subscribers inout state:DaemonState -> ()
       alive.push sfd
   state.subscribers = alive
 
-def daemon_broadcast inout state:DaemonState ev_name:String payload_fields:String -> ()
+pub def daemon_broadcast inout state:DaemonState ev_name:String payload_fields:String -> ()
   if state.subscribers.length == 0
     return ()
   msg = core_api.api_event_json ev_name payload_fields
@@ -120,13 +120,13 @@ def daemon_broadcast inout state:DaemonState ev_name:String payload_fields:Strin
         alive.push sfd
   state.subscribers = alive
 
-def daemon_sync_watches inout state:DaemonState -> ()
+pub def daemon_sync_watches inout state:DaemonState -> ()
   for a in state.cfg.accounts
     for r in a.roots
       if fs_is_dir r.local and not (core_watch.inotify_has_dir state.watch r.local)
         _ = core_watch.inotify_add_dir state.watch r.local
 
-def empty_oauth_login -> OAuthLogin
+pub def empty_oauth_login -> OAuthLogin
   OAuthLogin {
     login_id: "",
     url: "",
@@ -136,7 +136,7 @@ def empty_oauth_login -> OAuthLogin
     redirect_uri: ""
   }
 
-def daemon_find_account_idx state:DaemonState account:String -> i64
+pub def daemon_find_account_idx state:DaemonState account:String -> i64
   if state.cfg.accounts.length == 0
     return -1
   if account.is_empty
@@ -149,7 +149,7 @@ def daemon_find_account_idx state:DaemonState account:String -> i64
     i += 1
   0
 
-def daemon_add_or_update_account inout state:DaemonState email:String name:String hearth_id:String -> CanopyAccount
+pub def daemon_add_or_update_account inout state:DaemonState email:String name:String hearth_id:String -> CanopyAccount
   base = "${core_paths.canopy_default_base}/${email}"
   root_dir = "${base}/My Drive"
   _ = fs.mkdir_p root_dir
@@ -198,7 +198,7 @@ def daemon_add_or_update_account inout state:DaemonState email:String name:Strin
   daemon_sync_watches state
   acc
 
-def daemon_poll_drive_changes state:DaemonState acc:CanopyAccount bearer:String -> i64
+pub def daemon_poll_drive_changes state:DaemonState acc:CanopyAccount bearer:String -> i64
   if bearer.is_empty
     return 0
   mut discovered: i64 = 0
@@ -253,7 +253,7 @@ def daemon_poll_drive_changes state:DaemonState acc:CanopyAccount bearer:String 
       core_db.canopy_db_set_token acc.id "mydrive" next_start
   discovered
 
-def daemon_execute_root_sync state:DaemonState acc:CanopyAccount rt:CanopyRoot -> i64
+pub def daemon_execute_root_sync state:DaemonState acc:CanopyAccount rt:CanopyRoot -> i64
   if rt.paused
     return 0
   mut executed: i64 = 0
@@ -325,7 +325,7 @@ def daemon_execute_root_sync state:DaemonState acc:CanopyAccount rt:CanopyRoot -
             executed += 1
   executed
 
-def daemon_sync_all inout state:DaemonState -> i64
+pub def daemon_sync_all inout state:DaemonState -> i64
   if state.cfg.paused
     return 0
   now_s = time_unix_secs
@@ -345,7 +345,7 @@ def daemon_sync_all inout state:DaemonState -> i64
   daemon_refresh_tray state
   total_exec
 
-def daemon_status_json state:DaemonState -> String
+pub def daemon_status_json state:DaemonState -> String
   issues = core_db.canopy_load_issues_for state.cfg
   mut overall = "idle"
   if state.cfg.accounts.length == 0
@@ -373,21 +373,21 @@ def daemon_status_json state:DaemonState -> String
     acc_parts.push "{\"id\":${json.quote a.id},\"email\":${json.quote a.email},\"name\":${json.quote a.name},\"kind\":${json.quote kind_v},\"base\":${json.quote a.base},\"paused\":${a.paused},\"export\":${json.quote a.export_opt},\"roots\":[${r_parts.join ","}],\"state\":{\"phase\":${json.quote ph},\"message\":${json.quote a.state_message},\"last_sync\":${a.last_sync}}}"
   "{\"state\":${json.quote overall},\"paused\":${state.cfg.paused},\"version\":\"0.1.0\",\"accounts\":[${acc_parts.join ","}]}"
 
-def daemon_activity_json state:DaemonState limit:i64 -> String
+pub def daemon_activity_json state:DaemonState limit:i64 -> String
   evs = core_db.canopy_load_events_for state.cfg limit
   mut arr: Array[String] = []
   for e in evs
     arr.push "{\"id\":${e.id},\"at\":${e.at},\"kind\":${json.quote e.kind},\"path\":${json.quote e.path},\"filename\":${json.quote e.filename},\"detail\":${json.quote e.detail},\"date_group\":${json.quote e.date_group},\"time_str\":${json.quote e.time_str}}"
   "[${arr.join ","}]"
 
-def daemon_issues_json state:DaemonState -> String
+pub def daemon_issues_json state:DaemonState -> String
   iss = core_db.canopy_load_issues_for state.cfg
   mut arr: Array[String] = []
   for i in iss
     arr.push "{\"id\":${i.id},\"account\":${json.quote i.account},\"root\":${json.quote i.root},\"root_name\":${json.quote i.root_name},\"path\":${json.quote i.path},\"local\":${json.quote i.local},\"kind\":${json.quote i.kind},\"sub\":${json.quote i.sub},\"message\":${json.quote i.message}}"
   "[${arr.join ","}]"
 
-def daemon_preview_json state:DaemonState acc_id:String -> String
+pub def daemon_preview_json state:DaemonState acc_id:String -> String
   idx = daemon_find_account_idx state acc_id
   if idx < 0
     return "{}"
@@ -401,7 +401,7 @@ def daemon_preview_json state:DaemonState acc_id:String -> String
     parts.push "${json.quote r.id}:{\"name\":${json.quote r.name},\"local\":${json.quote r.local},\"plan\":[${p_strs.join ","}]}"
   "{${parts.join ","}}"
 
-def daemon_file_state_code state:DaemonState abs_path:String -> String
+pub def daemon_file_state_code state:DaemonState abs_path:String -> String
   if abs_path.is_empty
     return "U"
   issues = core_db.canopy_load_issues_for state.cfg
@@ -426,7 +426,7 @@ def daemon_file_state_code state:DaemonState abs_path:String -> String
         return "U"
   "U"
 
-def daemon_acquire_lock lock_path:String -> i64
+pub def daemon_acquire_lock lock_path:String -> i64
   _ = fs.mkdir_p (fs.parent_dir lock_path)
   mut fd: i64 = -1
   unsafe
@@ -445,7 +445,7 @@ def daemon_acquire_lock lock_path:String -> i64
           return -2
   fd
 
-def daemon_cloud_items_json items:Array[CanopyCloudItem] -> String
+pub def daemon_cloud_items_json items:Array[CanopyCloudItem] -> String
   mut arr: Array[String] = []
   for it in items
     root_json = if it.root.is_empty then "null" else json.quote it.root
@@ -454,7 +454,7 @@ def daemon_cloud_items_json items:Array[CanopyCloudItem] -> String
     arr.push "{\"id\":${json.quote it.id},\"name\":${json.quote it.name},\"mime\":${json.quote it.mime},\"size\":${size_json},\"mtime\":${it.mtime},\"shared\":${it.shared},\"starred\":${it.starred},\"folder\":${it.folder},\"google\":${it.google},\"sync\":${json.quote it.sync},\"rel\":${json.quote it.rel},\"root\":${root_json},\"local\":${local_json},\"web\":${json.quote it.web}}"
   "[${arr.join ","}]"
 
-def daemon_handle_line inout state:DaemonState line:String -> String
+pub def daemon_handle_line inout state:DaemonState line:String -> String
   req_id = core_json_util.j_i64_field line "req" 1
   cmd = core_json_util.j_str_field line "cmd" ""
   if not (core_handlers.handlers_is_known_cmd cmd) and not cmd.is_empty
@@ -1027,7 +1027,7 @@ def daemon_handle_line inout state:DaemonState line:String -> String
     return "{\"req\":${req_id},\"ok\":true,\"result\":{\"quit\":true}}"
   "{\"req\":${req_id},\"ok\":false,\"error\":${json.quote "unknown command: ${cmd}"}}"
 
-def daemon_poll_fds lfd:i64 tray_fd:i64 timeout_ms:i64 -> (bool, bool)
+pub def daemon_poll_fds lfd:i64 tray_fd:i64 timeout_ms:i64 -> (bool, bool)
   mut fds: Array[libc.PollFd] = [libc.pollfd_new lfd libc.POLLIN]
   if tray_fd >= 0
     fds.push (libc.pollfd_new tray_fd libc.POLLIN)
@@ -1038,7 +1038,7 @@ def daemon_poll_fds lfd:i64 tray_fd:i64 timeout_ms:i64 -> (bool, bool)
   tray_ready = if tray_fd >= 0 and fds.length > 1 then (fds[1].revents & (libc.POLLIN | libc.POLLERR | libc.POLLHUP)) != 0 else false
   (lfd_ready, tray_ready)
 
-def daemon_handle_tray_events inout state:DaemonState -> ()
+pub def daemon_handle_tray_events inout state:DaemonState -> ()
   evs = core_tray.tray_poll state.tray
   for ev in evs
     if ev == "__activate__" or ev == "show_window"
@@ -1057,7 +1057,7 @@ def daemon_handle_tray_events inout state:DaemonState -> ()
     elif ev == "quit"
       state.should_quit = true
 
-def canopy_daemon_run -> i64
+pub def canopy_daemon_run -> i64
   daemon_ignore_sigpipe
   lock_path = "${core_paths.canopy_runtime_dir}/canopyd.lock"
   lock_fd = daemon_acquire_lock lock_path

@@ -18,7 +18,7 @@ import ui_items
 import ui_js
 import ui_scene
 
-def _eprintln msg:String -> ()
+pub def _eprintln msg:String -> ()
   _ = libc.write_str 2 "$msg\n"
 
 def main -> ()

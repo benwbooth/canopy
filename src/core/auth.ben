@@ -4,16 +4,16 @@ import encoding
 import http_client
 import string
 
-def auth_google_auth_endpoint -> String
+pub def auth_google_auth_endpoint -> String
   "https://accounts.google.com/o/oauth2/v2/auth"
 
-def auth_google_token_endpoint -> String
+pub def auth_google_token_endpoint -> String
   "https://oauth2.googleapis.com/token"
 
-def auth_drive_scope -> String
+pub def auth_drive_scope -> String
   "https://www.googleapis.com/auth/drive"
 
-def auth_hex_val b:i64 -> i64
+pub def auth_hex_val b:i64 -> i64
   if b >= 48 and b <= 57
     return b - 48
   if b >= 97 and b <= 102
@@ -23,7 +23,7 @@ def auth_hex_val b:i64 -> i64
   -1
 
 ## Pure-BenLang RFC 7636 PKCE S256 challenge = BASE64URL_NOPAD(SHA256(verifier)).
-def auth_pkce_s256 verifier:String -> String
+pub def auth_pkce_s256 verifier:String -> String
   hex_digest = encoding.sha256_hex verifier
   mut raw_bytes = ""
   mut i: i64 = 0
@@ -48,7 +48,7 @@ def auth_pkce_s256 verifier:String -> String
   url_safe
 
 ## Posts an application/x-www-form-urlencoded token exchange via std/http_client (libcurl.so.4 FFI).
-def auth_post_token_form form_body:String -> HttpResponse
+pub def auth_post_token_form form_body:String -> HttpResponse
   hdrs: Array[String] = ["Content-Type: application/x-www-form-urlencoded"]
   http_client.http_request "POST" auth_google_token_endpoint form_body hdrs 15000
 

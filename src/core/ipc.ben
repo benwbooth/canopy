@@ -11,18 +11,18 @@ import core_desktop
 import core_paths
 import core_json_util
 
-def ipc_libc sym:String -> i64
+pub def ipc_libc sym:String -> i64
   unsafe
     h = ffi.dlopen ""
     ffi.dlsym h sym
 
-def ipc_sext v:i64 -> i64
+pub def ipc_sext v:i64 -> i64
   u = v & 4294967295
   if u >= 2147483648
     return u - 4294967296
   u
 
-def ipc_unix_listen sock_path:String -> i64
+pub def ipc_unix_listen sock_path:String -> i64
   _ = fs.mkdir_p (fs.parent_dir sock_path)
   _ = fs.remove_file sock_path
   unsafe
@@ -55,7 +55,7 @@ def ipc_unix_listen sock_path:String -> i64
       return -1
     fd
 
-def ipc_read_line fd:i64 -> String
+pub def ipc_read_line fd:i64 -> String
   mut bytes: Array[u8] = []
   unsafe
     fn_read = ipc_libc "read"
@@ -71,7 +71,7 @@ def ipc_read_line fd:i64 -> String
     ffi.free buf
   libc.bytes_to_string bytes
 
-def ipc_read_response fd:i64 -> String
+pub def ipc_read_response fd:i64 -> String
   mut bytes: Array[u8] = []
   unsafe
     fn_read = ipc_libc "read"
@@ -92,10 +92,10 @@ def ipc_read_response fd:i64 -> String
     ffi.free buf
   libc.bytes_to_string bytes
 
-def ipc_connect -> i64
+pub def ipc_connect -> i64
   net.unix_connect core_paths.canopy_socket_path 2500
 
-def ipc_self_dir -> String
+pub def ipc_self_dir -> String
   mut out = ""
   unsafe
     fn_rl = ipc_libc "readlink"
@@ -112,7 +112,7 @@ def ipc_self_dir -> String
     return fs.parent_dir out
   ""
 
-def ipc_spawn_detached bin_path:String -> bool
+pub def ipc_spawn_detached bin_path:String -> bool
   mut ok = false
   unsafe
     fn_fork = ipc_libc "fork"
@@ -152,7 +152,7 @@ def ipc_spawn_detached bin_path:String -> bool
         ok = true
   ok
 
-def ipc_start_daemon -> bool
+pub def ipc_start_daemon -> bool
   mut d_bin = ""
   sdir = ipc_self_dir
   sibling_ben_dev = if not sdir.is_empty then "${fs.parent_dir (fs.parent_dir sdir)}/canopy-daemon/bin/canopyd" else ""
@@ -186,7 +186,7 @@ def ipc_start_daemon -> bool
       i += 1
   false
 
-def ipc_send_on_fd fd:i64 cmd:String args_json:String -> String
+pub def ipc_send_on_fd fd:i64 cmd:String args_json:String -> String
   mut payload = args_json.trim
   if payload.is_empty or payload == "{}"
     payload = core_api.api_request_json 1 cmd ""
@@ -201,13 +201,13 @@ def ipc_send_on_fd fd:i64 cmd:String args_json:String -> String
   resp
 
 ## Calls an already-running canopyd without spawning one (safe for tests & offline inspection).
-def ipc_call_existing cmd:String args_json:String -> String
+pub def ipc_call_existing cmd:String args_json:String -> String
   fd = ipc_connect
   if fd < 0
     return ""
   ipc_send_on_fd fd cmd args_json
 
-def ipc_call cmd:String args_json:String -> String
+pub def ipc_call cmd:String args_json:String -> String
   mut fd = ipc_connect
   if fd < 0
     _ = ipc_start_daemon

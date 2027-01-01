@@ -22,50 +22,50 @@ import process
 import sqlite
 import string
 
-def REPO_DIR -> String = "/home/ben/src/canopy"
+pub def REPO_DIR -> String = "/home/ben/src/canopy"
 
-struct CmdResult
-  rc: i64
-  stdout: String
-  stderr: String
+pub struct CmdResult
+  pub rc: i64
+  pub stdout: String
+  pub stderr: String
 
-struct ProbeResult
-  rc: i64
-  stdout: String
-  stderr: String
-  out_dir: String
-  crashes: Array[String]
-  js_errors: Array[String]
+pub struct ProbeResult
+  pub rc: i64
+  pub stdout: String
+  pub stderr: String
+  pub out_dir: String
+  pub crashes: Array[String]
+  pub js_errors: Array[String]
 
-struct RectInfo
-  found: bool
-  x: i64
-  y: i64
-  w: i64
-  h: i64
+pub struct RectInfo
+  pub found: bool
+  pub x: i64
+  pub y: i64
+  pub w: i64
+  pub h: i64
 
-struct Point
-  found: bool
-  x: i64
-  y: i64
+pub struct Point
+  pub found: bool
+  pub x: i64
+  pub y: i64
 
-struct TestRunner
-  passed: i64
-  failed: i64
-  total: i64
+pub struct TestRunner
+  pub passed: i64
+  pub failed: i64
+  pub total: i64
 
-def kv_raw key:String raw_val:String -> String
+pub def kv_raw key:String raw_val:String -> String
   "${json.quote key}:$raw_val"
 
-def round_f64 v:f64 -> i64
+pub def round_f64 v:f64 -> i64
   if v >= 0.0
     return (v + 0.5) as i64
   (v - 0.5) as i64
 
-def max_f64 a:f64 b:f64 -> f64
+pub def max_f64 a:f64 b:f64 -> f64
   if a >= b then a else b
 
-def fmt_secs ms:i64 -> String
+pub def fmt_secs ms:i64 -> String
   centis = if ms < 0 then 0 else (ms / 10)
   whole = centis / 100
   frac = centis % 100
@@ -73,19 +73,19 @@ def fmt_secs ms:i64 -> String
     return "${whole}.0${frac}s"
   "${whole}.${frac}s"
 
-def str_in_array xs:Array[String] needle:String -> bool
+pub def str_in_array xs:Array[String] needle:String -> bool
   for x in xs
     if x == needle
       return true
   false
 
-def any_contains xs:Array[String] needle:String -> bool
+pub def any_contains xs:Array[String] needle:String -> bool
   for x in xs
     if x.contains needle
       return true
   false
 
-def arrays_equal a:Array[String] b:Array[String] -> bool
+pub def arrays_equal a:Array[String] b:Array[String] -> bool
   if a.length != b.length
     return false
   mut i: i64 = 0
@@ -95,7 +95,7 @@ def arrays_equal a:Array[String] b:Array[String] -> bool
     i += 1
   true
 
-def expand_home raw:String -> String
+pub def expand_home raw:String -> String
   if raw == "~"
     return env.get_env_or "HOME" "/tmp"
   if raw.starts_with "~/"
@@ -103,7 +103,7 @@ def expand_home raw:String -> String
     return "$home/${raw[2:]}"
   raw
 
-def resolve_binary -> String
+pub def resolve_binary -> String
   ov = env.get_env_or "CANOPY_BIN" ""
   if (not ov.is_empty) and (path.new ov).is_file
     return ov
@@ -127,7 +127,7 @@ def resolve_binary -> String
       return cand
   ""
 
-def resolve_daemon_binary -> String
+pub def resolve_daemon_binary -> String
   ov = env.get_env_or "CANOPYD_BIN" ""
   if (not ov.is_empty) and (path.new ov).is_file
     return ov
@@ -142,7 +142,7 @@ def resolve_daemon_binary -> String
       return cand
   ""
 
-def spawn_real_daemon daemon_bin:String td:String -> Result[process.Child, String]
+pub def spawn_real_daemon daemon_bin:String td:String -> Result[process.Child, String]
   for sub in ["config", "data", "cache", "state", "run", "crashes", "logs"]
     _ = fs.mkdir_p "$td/$sub"
   sock_path = "$td/run/canopy.sock"
@@ -171,7 +171,7 @@ def spawn_real_daemon daemon_bin:String td:String -> Result[process.Child, Strin
   _ = child.wait
   Err "real canopyd did not create socket at $sock_path within 4s"
 
-def test_subscribe_event sock_path:String bin:String td:String -> (bool, String)
+pub def test_subscribe_event sock_path:String bin:String td:String -> (bool, String)
   fd = net.unix_connect sock_path 2000
   if fd < 0
     return (false, "connect failed")
@@ -192,7 +192,7 @@ def test_subscribe_event sock_path:String bin:String td:String -> (bool, String)
   _ = run_cli bin ["resume"] td "real_resume_ev" 15
   (true, "ack+changed event verified")
 
-def seed_real_state_db db_path:String -> bool
+pub def seed_real_state_db db_path:String -> bool
   _ = fs.mkdir_p (fs.parent_dir db_path)
   mut db = sqlite.open db_path
   if not (sqlite.is_open db)
@@ -215,7 +215,7 @@ def seed_real_state_db db_path:String -> bool
   sqlite.close db
   true
 
-def query_sock_json sock_path:String req_line:String -> String
+pub def query_sock_json sock_path:String req_line:String -> String
   fd = net.unix_connect sock_path 2000
   if fd < 0
     return ""
@@ -231,7 +231,7 @@ def query_sock_json sock_path:String req_line:String -> String
   net.unix_close fd
   out.trim
 
-def self_exe_path -> String
+pub def self_exe_path -> String
   match env.current_exe
     Ok(p) -> return p.str
     Err(_) -> ()
@@ -240,7 +240,7 @@ def self_exe_path -> String
     return args[0]
   ""
 
-def ignore_sigpipe -> ()
+pub def ignore_sigpipe -> ()
   unsafe
     h = ffi.dlopen ""
     fn_sig = ffi.dlsym h "signal"
@@ -251,13 +251,13 @@ def ignore_sigpipe -> ()
 
 ## ── JS Error & Crash Detection ───────────────────────────────────────────────
 
-def is_word_byte b:i64 -> bool
+pub def is_word_byte b:i64 -> bool
   (b >= 48 and b <= 57) or (b >= 65 and b <= 90) or (b >= 97 and b <= 122) or b == 95
 
-def is_ws_byte b:i64 -> bool
+pub def is_ws_byte b:i64 -> bool
   b == 32 or b == 9 or b == 10 or b == 13
 
-def normalize_ws_lower s:String -> String
+pub def normalize_ws_lower s:String -> String
   lo = s.to_lower
   n = lo.length
   mut parts: Array[String] = []
@@ -275,7 +275,7 @@ def normalize_ws_lower s:String -> String
     i += 1
   parts.join ""
 
-def has_word_token text:String tok:String -> bool
+pub def has_word_token text:String tok:String -> bool
   n = text.length
   m = tok.length
   if m == 0 or m > n
@@ -290,14 +290,14 @@ def has_word_token text:String tok:String -> bool
     i += 1
   false
 
-def line_has_js_error line:String -> bool
+pub def line_has_js_error line:String -> bool
   norm = normalize_ws_lower line
   for tok in ["typeerror", "referenceerror", "syntaxerror", "rangeerror", "uncaught error", "unhandled js"]
     if has_word_token norm tok
       return true
   false
 
-def extract_js_errors stdout:String stderr:String -> Array[String]
+pub def extract_js_errors stdout:String stderr:String -> Array[String]
   mut out: Array[String] = []
   combined = "$stderr\n$stdout"
   for line in (combined.split "\n")
@@ -309,14 +309,14 @@ def extract_js_errors stdout:String stderr:String -> Array[String]
         out.push t
   out
 
-def filter_new_js js_list:Array[String] baseline:Array[String] -> Array[String]
+pub def filter_new_js js_list:Array[String] baseline:Array[String] -> Array[String]
   mut out: Array[String] = []
   for e in js_list
     if not (str_in_array baseline e)
       out.push e
   out
 
-def list_crash_files crash_dir:String -> Array[String]
+pub def list_crash_files crash_dir:String -> Array[String]
   mut out: Array[String] = []
   if not (fs.path_exists crash_dir)
     return out
@@ -330,7 +330,7 @@ def list_crash_files crash_dir:String -> Array[String]
 
 ## ── Pure-BenLang AF_UNIX JSON-Line MockCanopyDaemon ──────────────────────────
 
-def mock_handle_req req:json.Json local_root:String -> String
+pub def mock_handle_req req:json.Json local_root:String -> String
   req_id = if req.has "req" then (req.i "req") else 1
   cmd = req.s "cmd"
 
@@ -456,7 +456,7 @@ def mock_handle_req req:json.Json local_root:String -> String
     kv_raw "result" "{}"
   ]
 
-def run_mock_daemon sock_path:String sync_dir:String -> i64
+pub def run_mock_daemon sock_path:String sync_dir:String -> i64
   ignore_sigpipe
   _ = fs.mkdir_p (fs.parent_dir sock_path)
   _ = fs.remove_file sock_path
@@ -489,7 +489,7 @@ def run_mock_daemon sock_path:String sync_dir:String -> i64
         process.sleep_ms 10
   0
 
-def spawn_mock_daemon sock_path:String sync_dir:String -> Result[process.Child, String]
+pub def spawn_mock_daemon sock_path:String sync_dir:String -> Result[process.Child, String]
   exe = self_exe_path
   if exe.is_empty
     return Err "could not determine current executable path"
@@ -512,14 +512,14 @@ def spawn_mock_daemon sock_path:String sync_dir:String -> Result[process.Child, 
   _ = child.wait
   Err "mock daemon did not become ready at $sock_path within 3s"
 
-def stop_mock_daemon inout child:process.Child -> ()
+pub def stop_mock_daemon inout child:process.Child -> ()
   _ = child.kill
   _ = child.wait
   ()
 
 ## ── Isolated Subprocess & UIPROBE Helpers (File-Backed Capture) ──────────────
 
-def build_isolated_cmd bin:String args:Array[String] td:String log_prefix:String timeout_sec:i64 script_path:String out_dir:String -> process.Command
+pub def build_isolated_cmd bin:String args:Array[String] td:String log_prefix:String timeout_sec:i64 script_path:String out_dir:String -> process.Command
   for sub in ["config", "data", "cache", "state", "run", "crashes", "logs"]
     _ = fs.mkdir_p "$td/$sub"
   out_log = "$td/logs/${log_prefix}.out"
@@ -553,7 +553,7 @@ def build_isolated_cmd bin:String args:Array[String] td:String log_prefix:String
   _ = cmd.stdin 2
   cmd
 
-def exec_cmd cmd:process.Command td:String log_prefix:String -> CmdResult
+pub def exec_cmd cmd:process.Command td:String log_prefix:String -> CmdResult
   out_log = "$td/logs/${log_prefix}.out"
   err_log = "$td/logs/${log_prefix}.err"
   match cmd.status
@@ -565,13 +565,13 @@ def exec_cmd cmd:process.Command td:String log_prefix:String -> CmdResult
     Err(e) ->
       CmdResult { rc: -1, stdout: "", stderr: e }
 
-def run_cli bin:String args:Array[String] td:String log_prefix:String timeout_sec:i64 = 20 -> (CmdResult, Array[String])
+pub def run_cli bin:String args:Array[String] td:String log_prefix:String timeout_sec:i64 = 20 -> (CmdResult, Array[String])
   cmd = build_isolated_cmd bin args td log_prefix timeout_sec "" ""
   r = exec_cmd cmd td log_prefix
   crashes = list_crash_files "$td/crashes"
   (r, crashes)
 
-def run_uiprobe_opts bin:String script_lines:Array[String] td:String name:String extra_bg:bool restore_settings:bool timeout_sec:i64 = 45 -> ProbeResult
+pub def run_uiprobe_opts bin:String script_lines:Array[String] td:String name:String extra_bg:bool restore_settings:bool timeout_sec:i64 = 45 -> ProbeResult
   out_dir = "$td/probe_$name"
   _ = fs.mkdir_p out_dir
   script_path = "$td/script_${name}.txt"
@@ -592,15 +592,15 @@ def run_uiprobe_opts bin:String script_lines:Array[String] td:String name:String
     crashes: crashes
     js_errors: js_errs
 
-def run_uiprobe_env bin:String script_lines:Array[String] td:String name:String extra_bg:bool timeout_sec:i64 = 45 -> ProbeResult
+pub def run_uiprobe_env bin:String script_lines:Array[String] td:String name:String extra_bg:bool timeout_sec:i64 = 45 -> ProbeResult
   run_uiprobe_opts bin script_lines td name extra_bg false timeout_sec
 
-def run_uiprobe bin:String script_lines:Array[String] td:String name:String timeout_sec:i64 = 45 -> ProbeResult
+pub def run_uiprobe bin:String script_lines:Array[String] td:String name:String timeout_sec:i64 = 45 -> ProbeResult
   run_uiprobe_opts bin script_lines td name false false timeout_sec
 
 ## ── JSON Scene Dump & Clickables Walkers ─────────────────────────────────────
 
-def load_json_file file_path:String -> json.Json
+pub def load_json_file file_path:String -> json.Json
   if not (path.new file_path).is_file
     return json.parse "[]"
   raw = (fs.read_text file_path) ?? ""
@@ -608,7 +608,7 @@ def load_json_file file_path:String -> json.Json
     return json.parse "[]"
   json.parse raw
 
-def _walk_texts node:json.Json inout out:Array[String] -> ()
+pub def _walk_texts node:json.Json inout out:Array[String] -> ()
   if not node.is_object
     return ()
   txt = node.s "text"
@@ -617,7 +617,7 @@ def _walk_texts node:json.Json inout out:Array[String] -> ()
   for child in (node.arr "c")
     _walk_texts child out
 
-def collect_texts dump:json.Json -> Array[String]
+pub def collect_texts dump:json.Json -> Array[String]
   mut out: Array[String] = []
   if not dump.is_array
     return out
@@ -627,7 +627,7 @@ def collect_texts dump:json.Json -> Array[String]
       _walk_texts root out
   out
 
-def _walk_types node:json.Json inout out:Array[String] -> ()
+pub def _walk_types node:json.Json inout out:Array[String] -> ()
   if not node.is_object
     return ()
   t = node.s "t"
@@ -636,7 +636,7 @@ def _walk_types node:json.Json inout out:Array[String] -> ()
   for child in (node.arr "c")
     _walk_types child out
 
-def collect_types dump:json.Json -> Array[String]
+pub def collect_types dump:json.Json -> Array[String]
   mut out: Array[String] = []
   if not dump.is_array
     return out
@@ -646,7 +646,7 @@ def collect_types dump:json.Json -> Array[String]
       _walk_types root out
   out
 
-def _walk_find_text node:json.Json label:String -> Point
+pub def _walk_find_text node:json.Json label:String -> Point
   if not node.is_object
     return Point { found: false, x: 0, y: 0 }
   if (node.s "text") == label
@@ -663,7 +663,7 @@ def _walk_find_text node:json.Json label:String -> Point
       return hit
   Point { found: false, x: 0, y: 0 }
 
-def find_text_item dump:json.Json label:String fallback_x:i64 fallback_y:i64 -> Point
+pub def find_text_item dump:json.Json label:String fallback_x:i64 fallback_y:i64 -> Point
   if dump.is_array
     for win in dump.items
       root = win.g "root"
@@ -673,7 +673,7 @@ def find_text_item dump:json.Json label:String fallback_x:i64 fallback_y:i64 -> 
           return hit
   Point { found: true, x: fallback_x, y: fallback_y }
 
-def _walk_find_type node:json.Json type_name:String -> RectInfo
+pub def _walk_find_type node:json.Json type_name:String -> RectInfo
   if not node.is_object
     return RectInfo { found: false, x: 0, y: 0, w: 0, h: 0 }
   if (node.s "t") == type_name
@@ -690,7 +690,7 @@ def _walk_find_type node:json.Json type_name:String -> RectInfo
       return hit
   RectInfo { found: false, x: 0, y: 0, w: 0, h: 0 }
 
-def find_rect_by_type dump:json.Json type_name:String -> RectInfo
+pub def find_rect_by_type dump:json.Json type_name:String -> RectInfo
   if dump.is_array
     for win in dump.items
       root = win.g "root"
@@ -700,7 +700,7 @@ def find_rect_by_type dump:json.Json type_name:String -> RectInfo
           return hit
   RectInfo { found: false, x: 0, y: 0, w: 0, h: 0 }
 
-def find_clickable clickables:json.Json label_contains:String path_contains:String fallback_x:i64 fallback_y:i64 -> Point
+pub def find_clickable clickables:json.Json label_contains:String path_contains:String fallback_x:i64 fallback_y:i64 -> Point
   if clickables.is_array
     for item in clickables.items
       if not item.is_object
@@ -714,7 +714,7 @@ def find_clickable clickables:json.Json label_contains:String path_contains:Stri
       return Point { found: true, x: item.i "x", y: item.i "y" }
   Point { found: true, x: fallback_x, y: fallback_y }
 
-def is_valid_png file_path:String -> (bool, i64, String)
+pub def is_valid_png file_path:String -> (bool, i64, String)
   if not (path.new file_path).is_file
     return (false, 0, "file missing")
   raw = (fs.read_bytes file_path).value_or []
@@ -728,7 +728,7 @@ def is_valid_png file_path:String -> (bool, i64, String)
 
 ## ── Test Reporting ───────────────────────────────────────────────────────────
 
-def check inout tr:TestRunner name:String ok:bool detail:String -> ()
+pub def check inout tr:TestRunner name:String ok:bool detail:String -> ()
   tr.total += 1
   if ok
     tr.passed += 1
@@ -740,7 +740,7 @@ def check inout tr:TestRunner name:String ok:bool detail:String -> ()
   else
     print "  [$status] $name ($detail)"
 
-def run_suite -> i64
+pub def run_suite -> i64
   t0_ms = os_monotonic_ms
   binary = resolve_binary
   if binary.is_empty or (not (path.new binary).is_file)

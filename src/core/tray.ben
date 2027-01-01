@@ -13,14 +13,14 @@ import core_ipc
 import core_json_util
 import core_paths
 
-struct TrayService
-  handle: sni.SniHandle
-  active: bool
-  state: String
-  paused: bool
-  transfers: i64
-  dark: bool
-  icon_path: String
+pub struct TrayService
+  pub handle: sni.SniHandle
+  pub active: bool
+  pub state: String
+  pub paused: bool
+  pub transfers: i64
+  pub dark: bool
+  pub icon_path: String
 
 impl TrayService
   pub def fd self -> i64
@@ -37,7 +37,7 @@ impl TrayService
     if self.active
       self.handle.stop
 
-def _tray_self_dir -> String
+pub def _tray_self_dir -> String
   mut out = ""
   unsafe
     fn_rl = core_ipc.ipc_libc "readlink"
@@ -56,13 +56,13 @@ def _tray_self_dir -> String
     return fs.parent_dir out
   ""
 
-def _tray_has_icons dir:String -> bool
+pub def _tray_has_icons dir:String -> bool
   if dir.is_empty
     return false
   fs_exists "${dir}/canopy-tray-synced-dark.svg"
 
 ## Resolves the tray icon theme directory containing `canopy-tray-*-{dark,light}.svg`.
-def tray_icon_dir -> String
+pub def tray_icon_dir -> String
   env_dir = ((env.get "CANOPY_ICON_DIR") ?? "").trim
   if not env_dir.is_empty and (fs_is_dir env_dir)
     return env_dir
@@ -77,7 +77,7 @@ def tray_icon_dir -> String
     return "/run/current-system/sw/share/icons/hicolor/scalable/status"
   ""
 
-def _tray_local_hour -> i64
+pub def _tray_local_hour -> i64
   mut hour: i64 = 12
   now_s = time_unix_secs
   unsafe
@@ -105,7 +105,7 @@ def _tray_local_hour -> i64
   hour
 
 ## Reads Hearth's appearance mode (`light` / `dark` / `auto`) from `~/.config/hearth/settings.json`.
-def tray_dark_bar -> bool
+pub def tray_dark_bar -> bool
   raw = ((fs.read_text core_paths.canopy_hearth_settings_path) ?? "").trim
   if raw.is_empty
     return true
@@ -119,7 +119,7 @@ def tray_dark_bar -> bool
     return not (h >= 7 and h < 19)
   true
 
-def tray_icon_base state:String -> String
+pub def tray_icon_base state:String -> String
   if state == "syncing"
     return "syncing"
   if state == "paused"
@@ -130,20 +130,20 @@ def tray_icon_base state:String -> String
     return "error"
   "synced"
 
-def tray_icon_name_for state:String dark:bool -> String
+pub def tray_icon_name_for state:String dark:bool -> String
   base = tray_icon_base state
   suffix = if dark then "dark" else "light"
   "canopy-tray-${base}-${suffix}"
 
-def tray_icon_name state:String -> String
+pub def tray_icon_name state:String -> String
   tray_icon_name_for state tray_dark_bar
 
-def tray_sni_status state:String -> String
+pub def tray_sni_status state:String -> String
   if state == "error" or state == "signed_out"
     return "NeedsAttention"
   "Active"
 
-def tray_status_label_n state:String transfers:i64 -> String
+pub def tray_status_label_n state:String transfers:i64 -> String
   if state == "syncing"
     if transfers > 0
       pl = if transfers == 1 then "" else "s"
@@ -161,12 +161,12 @@ def tray_status_label_n state:String transfers:i64 -> String
     return "No accounts yet: open canopy to add one"
   "Up to date"
 
-def tray_status_label state:String -> String
+pub def tray_status_label state:String -> String
   tray_status_label_n state 0
 
 ## Builds a `stdlib/sni.ben` DBusMenu spec matching `main:core/src/tray.rs`:
 ## top-level `I\t<action>\t<label>\t<en>\t<chkable>\t<chked>\t<icon>` and `S` items under root `id=0`.
-def tray_build_menu_spec_n paused:bool state:String transfers:i64 -> String
+pub def tray_build_menu_spec_n paused:bool state:String transfers:i64 -> String
   lbl = tray_status_label_n state transfers
   p_lbl = if paused then "Resume Syncing" else "Pause Syncing"
   p_icon = if paused then "media-playback-start" else "media-playback-pause"
@@ -182,10 +182,10 @@ def tray_build_menu_spec_n paused:bool state:String transfers:i64 -> String
   lines.push "I\tquit\tQuit Canopy\t1\t0\t0\tapplication-exit"
   lines.join "\n"
 
-def tray_build_menu_spec paused:bool state:String -> String
+pub def tray_build_menu_spec paused:bool state:String -> String
   tray_build_menu_spec_n paused state 0
 
-def tray_build_config state:String paused:bool transfers:i64 dark:bool icon_path:String -> sni.SniConfig
+pub def tray_build_config state:String paused:bool transfers:i64 dark:bool icon_path:String -> sni.SniConfig
   icon = tray_icon_name_for state dark
   mut cfg = sni.default_config "canopy" "canopy"
   cfg.category = "ApplicationStatus"
@@ -201,7 +201,7 @@ def tray_build_config state:String paused:bool transfers:i64 dark:bool icon_path
   cfg
 
 ## Registers a StatusNotifierItem + DBusMenu service on the session D-Bus via `stdlib/sni.ben`.
-def tray_register state:String paused:bool transfers:i64 -> TrayService
+pub def tray_register state:String paused:bool transfers:i64 -> TrayService
   dbus_addr = ((env.get "DBUS_SESSION_BUS_ADDRESS") ?? "").trim
   no_tray = ((env.get "CANOPY_NO_TRAY") ?? "").trim
   if dbus_addr.is_empty or (not no_tray.is_empty)
@@ -229,7 +229,7 @@ def tray_register state:String paused:bool transfers:i64 -> TrayService
   }
 
 ## Updates the SNI icon, status, tooltip, and right-click menu when state, pause, transfers, or Hearth theme changes.
-def tray_update inout svc:TrayService state:String paused:bool transfers:i64 -> ()
+pub def tray_update inout svc:TrayService state:String paused:bool transfers:i64 -> ()
   if not svc.active
     return ()
   dark = tray_dark_bar
@@ -243,17 +243,17 @@ def tray_update inout svc:TrayService state:String paused:bool transfers:i64 -> 
   svc.dark = dark
 
 ## Non-blockingly drains pending D-Bus messages and returns triggered tray actions.
-def tray_poll svc:TrayService -> Array[String]
+pub def tray_poll svc:TrayService -> Array[String]
   if not svc.active
     return []
   svc.handle.poll_events
 
-def tray_stop inout svc:TrayService -> ()
+pub def tray_stop inout svc:TrayService -> ()
   if svc.active
     svc.handle.stop
     svc.active = false
 
-def _tray_find_canopy_bin -> String
+pub def _tray_find_canopy_bin -> String
   sdir = _tray_self_dir
   if not sdir.is_empty
     sib = "${sdir}/canopy"
@@ -273,7 +273,7 @@ def _tray_find_canopy_bin -> String
     return "/home/ben/src/canopy/out/canopy"
   ""
 
-def _tray_activate_window_dbus -> bool
+pub def _tray_activate_window_dbus -> bool
   mut ok = false
   unsafe
     mut h = ffi.dlopen "libdbus-1.so.3"
@@ -346,7 +346,7 @@ def _tray_activate_window_dbus -> bool
   ok
 
 ## Non-blockingly raises the Canopy window via D-Bus Activate("{}") or spawns `canopy` in the background.
-def tray_open_window -> ()
+pub def tray_open_window -> ()
   _ = spawn fn () -> ()
     if _tray_activate_window_dbus
       return ()
@@ -355,13 +355,13 @@ def tray_open_window -> ()
       _ = core_ipc.ipc_spawn_detached bin
 
 ## Sends a desktop notification via `sni` when active, falling back to zero-leak libdbus Notify.
-def tray_notify_on svc:TrayService summary:String body:String -> bool
+pub def tray_notify_on svc:TrayService summary:String body:String -> bool
   if svc.active
     svc.handle.send_notification "Canopy" summary body "canopy" 1 8000
     return true
   tray_notify summary body
 
-def tray_notify summary:String body:String -> bool
+pub def tray_notify summary:String body:String -> bool
   mut sent = false
   unsafe
     mut h = ffi.dlopen "libdbus-1.so.3"
@@ -447,7 +447,7 @@ def tray_notify summary:String body:String -> bool
   sent
 
 ## Copies text to the desktop clipboard in-process via session D-Bus (org.kde.klipper) with zero cstr leaks.
-def tray_set_clipboard text:String -> bool
+pub def tray_set_clipboard text:String -> bool
   if text.is_empty
     return false
   mut copied = false

@@ -5,78 +5,78 @@ import string
 import core_paths
 import core_json_util
 
-struct CanopySelRule
-  path: String
-  synced: bool
+pub struct CanopySelRule
+  pub path: String
+  pub synced: bool
 
-struct CanopyRoot
-  id: String
-  kind: String
-  local: String
-  cloud_id: String
-  drive_id: String
-  name: String
-  mode: String
-  selection: Array[CanopySelRule]
-  paused: bool
+pub struct CanopyRoot
+  pub id: String
+  pub kind: String
+  pub local: String
+  pub cloud_id: String
+  pub drive_id: String
+  pub name: String
+  pub mode: String
+  pub selection: Array[CanopySelRule]
+  pub paused: bool
 
-struct CanopyConflictPolicy
-  edit_edit: String
-  local_edit_cloud_delete: String
-  local_delete_cloud_edit: String
+pub struct CanopyConflictPolicy
+  pub edit_edit: String
+  pub local_edit_cloud_delete: String
+  pub local_delete_cloud_edit: String
 
-struct CanopyAccount
-  id: String
-  email: String
-  name: String
-  photo: String
-  base: String
-  roots: Array[CanopyRoot]
-  export_opt: String
-  conflicts: CanopyConflictPolicy
-  ignore_rules: Array[String]
-  paused: bool
-  sync_shared_with_me: bool
-  sync_shared_drives: bool
-  hearth_id: String
-  rclone: String
-  kind: String = "google"
-  phase: String
-  state_message: String = ""
-  last_sync: i64
-  quota_used: i64
-  quota_total: i64
+pub struct CanopyAccount
+  pub id: String
+  pub email: String
+  pub name: String
+  pub photo: String
+  pub base: String
+  pub roots: Array[CanopyRoot]
+  pub export_opt: String
+  pub conflicts: CanopyConflictPolicy
+  pub ignore_rules: Array[String]
+  pub paused: bool
+  pub sync_shared_with_me: bool
+  pub sync_shared_drives: bool
+  pub hearth_id: String
+  pub rclone: String
+  pub kind: String = "google"
+  pub phase: String
+  pub state_message: String = ""
+  pub last_sync: i64
+  pub quota_used: i64
+  pub quota_total: i64
 
-struct CanopyProxy
-  mode: String
-  url: String
+pub struct CanopyProxy
+  pub mode: String
+  pub url: String
 
-struct CanopySettings
-  paused: bool
-  notifications: bool
-  symlink_warnings: bool
-  sync_offline_deletions: bool
-  upload_limit: i64
-  download_limit: i64
-  transfers: i64
-  proxy: CanopyProxy
-  client_id: String
-  client_secret: String
-  poll_seconds: i64
-  appearance: String
-  start_at_login: bool
+pub struct CanopySettings
+  pub paused: bool
+  pub notifications: bool
+  pub symlink_warnings: bool
+  pub sync_offline_deletions: bool
+  pub upload_limit: i64
+  pub download_limit: i64
+  pub transfers: i64
+  pub proxy: CanopyProxy
+  pub client_id: String
+  pub client_secret: String
+  pub poll_seconds: i64
+  pub appearance: String
+  pub start_at_login: bool
 
-struct CanopyConfig
-  email: String
-  paused: bool
-  overall_state: String = "idle"
-  connected: bool = false
-  synced_folders: i64
-  poll_seconds: i64
-  settings: CanopySettings
-  accounts: Array[CanopyAccount]
+pub struct CanopyConfig
+  pub email: String
+  pub paused: bool
+  pub overall_state: String = "idle"
+  pub connected: bool = false
+  pub synced_folders: i64
+  pub poll_seconds: i64
+  pub settings: CanopySettings
+  pub accounts: Array[CanopyAccount]
 
-def canopy_default_settings -> CanopySettings
+pub def canopy_default_settings -> CanopySettings
   CanopySettings {
     paused: false,
     notifications: true,
@@ -93,14 +93,14 @@ def canopy_default_settings -> CanopySettings
     start_at_login: true
   }
 
-def canopy_default_conflict_policy -> CanopyConflictPolicy
+pub def canopy_default_conflict_policy -> CanopyConflictPolicy
   CanopyConflictPolicy {
     edit_edit: "keep_both",
     local_edit_cloud_delete: "keep_both",
     local_delete_cloud_edit: "keep_both"
   }
 
-def canopy_root_selected root:CanopyRoot rel:String -> bool
+pub def canopy_root_selected root:CanopyRoot rel:String -> bool
   mut p = rel
   while true
     for r in root.selection
@@ -120,7 +120,7 @@ def canopy_root_selected root:CanopyRoot rel:String -> bool
       p = ""
   true
 
-def canopy_root_selected_below root:CanopyRoot rel:String -> bool
+pub def canopy_root_selected_below root:CanopyRoot rel:String -> bool
   if canopy_root_selected root rel
     return true
   pfx = "${rel}/"
@@ -129,7 +129,7 @@ def canopy_root_selected_below root:CanopyRoot rel:String -> bool
       return true
   false
 
-def canopy_root_set_selection inout root:CanopyRoot rel:String synced:bool -> ()
+pub def canopy_root_set_selection inout root:CanopyRoot rel:String synced:bool -> ()
   mut found = false
   mut i: i64 = 0
   while i < root.selection.length
@@ -143,7 +143,7 @@ def canopy_root_set_selection inout root:CanopyRoot rel:String synced:bool -> ()
   if not found
     root.selection.push (CanopySelRule { path: rel, synced })
 
-def parse_root_obj raw:String -> CanopyRoot
+pub def parse_root_obj raw:String -> CanopyRoot
   mut sel: Array[CanopySelRule] = []
   sel_raw = core_json_util.j_raw_field raw "selection"
   if not sel_raw.is_empty
@@ -163,7 +163,7 @@ def parse_root_obj raw:String -> CanopyRoot
     paused: core_json_util.j_bool_field raw "paused" false
   }
 
-def parse_account_obj raw:String -> CanopyAccount
+pub def parse_account_obj raw:String -> CanopyAccount
   id = core_json_util.j_str_field raw "id" ""
   email = core_json_util.j_str_field raw "email" id
   mut acc_id = id
@@ -234,10 +234,10 @@ def parse_account_obj raw:String -> CanopyAccount
     quota_total: 0
   }
 
-def read_cfg_file live_path:String _unused_shadow:String -> String
+pub def read_cfg_file live_path:String _unused_shadow:String -> String
   (fs.read_text live_path) ?? ""
 
-def canopy_settings_from_json raw_in:String -> CanopySettings
+pub def canopy_settings_from_json raw_in:String -> CanopySettings
   raw = raw_in.trim
   mut s = canopy_default_settings
   if raw.is_empty
@@ -266,11 +266,11 @@ def canopy_settings_from_json raw_in:String -> CanopySettings
   s.start_at_login = core_json_util.j_bool_field raw "start_at_login" true
   s
 
-def canopy_load_settings -> CanopySettings
+pub def canopy_load_settings -> CanopySettings
   raw = (read_cfg_file core_paths.canopy_settings_path core_paths.canopy_shadow_settings_path).trim
   canopy_settings_from_json raw
 
-def canopy_load_accounts -> Array[CanopyAccount]
+pub def canopy_load_accounts -> Array[CanopyAccount]
   raw = (read_cfg_file core_paths.canopy_accounts_path "").trim
   mut out: Array[CanopyAccount] = []
   if not raw.is_empty
@@ -286,7 +286,7 @@ def canopy_load_accounts -> Array[CanopyAccount]
     out.push (parse_account_obj "{\"id\":\"demo@example.com\",\"email\":\"demo@example.com\",\"name\":\"Demo Account\"}")
   out
 
-def canopy_settings_to_json s:CanopySettings -> String
+pub def canopy_settings_to_json s:CanopySettings -> String
   p_json = "{\"mode\":${json.quote s.proxy.mode},\"url\":${json.quote s.proxy.url}}"
   mut parts: Array[String] = [
     json.kv_bool "paused" s.paused,
@@ -305,7 +305,7 @@ def canopy_settings_to_json s:CanopySettings -> String
   ]
   "{${parts.join ","}}"
 
-def canopy_root_to_json r:CanopyRoot -> String
+pub def canopy_root_to_json r:CanopyRoot -> String
   mut sel_parts: Array[String] = []
   for sr in r.selection
     sel_parts.push "${json.quote sr.path}:${sr.synced}"
@@ -324,7 +324,7 @@ def canopy_root_to_json r:CanopyRoot -> String
     parts.push (json.kv "drive_id" r.drive_id)
   "{${parts.join ","}}"
 
-def canopy_account_to_json a:CanopyAccount -> String
+pub def canopy_account_to_json a:CanopyAccount -> String
   mut r_parts: Array[String] = []
   for r in a.roots
     r_parts.push (canopy_root_to_json r)
@@ -350,23 +350,23 @@ def canopy_account_to_json a:CanopyAccount -> String
   ]
   "{${parts.join ","}}"
 
-def canopy_accounts_to_json accts:Array[CanopyAccount] -> String
+pub def canopy_accounts_to_json accts:Array[CanopyAccount] -> String
   mut items: Array[String] = []
   for a in accts
     items.push (canopy_account_to_json a)
   "{\"accounts\":[${items.join ","}]}"
 
-def canopy_save_settings s:CanopySettings -> ()
+pub def canopy_save_settings s:CanopySettings -> ()
   dst = core_paths.canopy_settings_path
   _ = fs.mkdir_p (fs.parent_dir dst)
   _ = fs.write_text dst (canopy_settings_to_json s)
 
-def canopy_save_accounts accts:Array[CanopyAccount] -> ()
+pub def canopy_save_accounts accts:Array[CanopyAccount] -> ()
   dst = core_paths.canopy_accounts_path
   _ = fs.mkdir_p (fs.parent_dir dst)
   _ = fs.write_text dst (canopy_accounts_to_json accts)
 
-def canopy_load_config -> CanopyConfig
+pub def canopy_load_config -> CanopyConfig
   s = canopy_load_settings
   accts = canopy_load_accounts
   mut email = ""

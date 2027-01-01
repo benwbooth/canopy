@@ -8,25 +8,25 @@ import core_ignore
 import core_gdocs
 import core_trash
 
-struct PlanAction
-  kind: String
-  rel: String
-  summary: String
-  cl_id: String
+pub struct PlanAction
+  pub kind: String
+  pub rel: String
+  pub summary: String
+  pub cl_id: String
 
-struct LocalEntry
-  rel: String
-  is_dir: bool
-  mtime: i64
-  size: i64
+pub struct LocalEntry
+  pub rel: String
+  pub is_dir: bool
+  pub mtime: i64
+  pub size: i64
 
-def engine_sext v:i64 -> i64
+pub def engine_sext v:i64 -> i64
   u = v & 4294967295
   if u >= 2147483648
     return u - 4294967296
   u
 
-def engine_local_stat path:String -> Array[i64]
+pub def engine_local_stat path:String -> Array[i64]
   ## Returns [mtime_secs, size_bytes] on Linux x86_64 via libc stat
   mut mtime: i64 = 0
   mut size: i64 = 0
@@ -43,7 +43,7 @@ def engine_local_stat path:String -> Array[i64]
       ffi.free buf
   [mtime, size]
 
-def scan_local_tree base_dir:String rel_pfx:String rules:Array[String] inout out:Array[LocalEntry] -> ()
+pub def scan_local_tree base_dir:String rel_pfx:String rules:Array[String] inout out:Array[LocalEntry] -> ()
   if not (fs_exists base_dir)
     return ()
   for name in (fs.list_dir base_dir)
@@ -66,7 +66,7 @@ def scan_local_tree base_dir:String rel_pfx:String rules:Array[String] inout out
     if is_d and out.length < 2000
       scan_local_tree full rel rules out
 
-def find_base_idx base_rows:Array[CanopyBaseRow] rel:String -> i64
+pub def find_base_idx base_rows:Array[CanopyBaseRow] rel:String -> i64
   mut i: i64 = 0
   while i < base_rows.length
     if base_rows[i].path == rel
@@ -74,16 +74,16 @@ def find_base_idx base_rows:Array[CanopyBaseRow] rel:String -> i64
     i += 1
   -1
 
-def has_base_path base_rows:Array[CanopyBaseRow] rel:String -> bool
+pub def has_base_path base_rows:Array[CanopyBaseRow] rel:String -> bool
   (find_base_idx base_rows rel) >= 0
 
-def has_local_path entries:Array[LocalEntry] rel:String -> bool
+pub def has_local_path entries:Array[LocalEntry] rel:String -> bool
   for e in entries
     if e.rel == rel
       return true
   false
 
-def resolve_cloud_rel items:Array[CanopyCloudItem] it:CanopyCloudItem root_cloud_id:String -> String
+pub def resolve_cloud_rel items:Array[CanopyCloudItem] it:CanopyCloudItem root_cloud_id:String -> String
   mut parts: Array[String] = [it.name]
   mut cur_parent = it.parent
   mut depth: i64 = 0
@@ -109,7 +109,7 @@ def resolve_cloud_rel items:Array[CanopyCloudItem] it:CanopyCloudItem root_cloud
   rev.join "/"
 
 ## Computes what syncing `root` would do right now (used by `preview` CLI & `PreviewSheet`).
-def engine_plan_root acc:CanopyAccount rt:CanopyRoot -> Array[PlanAction]
+pub def engine_plan_root acc:CanopyAccount rt:CanopyRoot -> Array[PlanAction]
   mut plan: Array[PlanAction] = []
   base_rows = core_db.canopy_db_base_all acc.id rt.id
   mut locals: Array[LocalEntry] = []

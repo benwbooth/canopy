@@ -5,15 +5,15 @@ import fs
 import process
 import string
 
-struct RcloneRemoteInfo
-  name: String
-  kind: String
-  label: String
+pub struct RcloneRemoteInfo
+  pub name: String
+  pub kind: String
+  pub label: String
 
-def rclone_available -> bool
+pub def rclone_available -> bool
   not ((process.which "rclone").is_empty)
 
-def rclone_config_path -> String
+pub def rclone_config_path -> String
   explicit = (env.get "RCLONE_CONFIG") ?? ""
   if not explicit.is_empty
     return explicit
@@ -24,7 +24,7 @@ def rclone_config_path -> String
   "${home}/.config/rclone/rclone.conf"
 
 ## Parses configured remotes directly from rclone.conf (pure BenLang, no subprocess needed).
-def rclone_list_remotes -> Array[RcloneRemoteInfo]
+pub def rclone_list_remotes -> Array[RcloneRemoteInfo]
   mut out: Array[RcloneRemoteInfo] = []
   raw = (fs.read_text rclone_config_path) ?? ""
   if raw.is_empty

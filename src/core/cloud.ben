@@ -15,56 +15,56 @@ import core_json_util
 import core_paths
 import core_rclone
 
-struct CloudHttpResp
-  status: i64
-  body: String
-  success: bool
+pub struct CloudHttpResp
+  pub status: i64
+  pub body: String
+  pub success: bool
 
-struct RcloneRemote
-  name: String
-  kind: String
-  label: String
-  added: bool
+pub struct RcloneRemote
+  pub name: String
+  pub kind: String
+  pub label: String
+  pub added: bool
 
-struct OAuthLogin
-  login_id: String
-  url: String
-  verifier: String
-  port: i64
-  listen_fd: i64
-  redirect_uri: String
+pub struct OAuthLogin
+  pub login_id: String
+  pub url: String
+  pub verifier: String
+  pub port: i64
+  pub listen_fd: i64
+  pub redirect_uri: String
 
-struct OAuthTokenResult
-  success: bool
-  email: String
-  name: String
-  access_token: String
-  refresh_token: String
-  error: String
+pub struct OAuthTokenResult
+  pub success: bool
+  pub email: String
+  pub name: String
+  pub access_token: String
+  pub refresh_token: String
+  pub error: String
 
-struct HearthAccount
-  id: String
-  email: String
-  name: String
-  provider: String
-  linked: bool
+pub struct HearthAccount
+  pub id: String
+  pub email: String
+  pub name: String
+  pub provider: String
+  pub linked: bool
 
-def google_auth_endpoint -> String
+pub def google_auth_endpoint -> String
   core_auth.auth_google_auth_endpoint
 
-def google_token_endpoint -> String
+pub def google_token_endpoint -> String
   core_auth.auth_google_token_endpoint
 
-def google_drive_api -> String
+pub def google_drive_api -> String
   core_drive.drive_api_base
 
-def cloud_sext v:i64 -> i64
+pub def cloud_sext v:i64 -> i64
   u = v & 4294967295
   if u >= 2147483648
     return u - 4294967296
   u
 
-def cloud_random_hex nbytes:i64 -> String
+pub def cloud_random_hex nbytes:i64 -> String
   hex_chars = "0123456789abcdef"
   mut out = ""
   unsafe
@@ -89,7 +89,7 @@ def cloud_random_hex nbytes:i64 -> String
         ffi.free buf
   out
 
-def cloud_alloc_cstr s:String -> i64
+pub def cloud_alloc_cstr s:String -> i64
   mut ptr: i64 = 0
   unsafe
     ptr = ffi.alloc (s.length + 1)
@@ -101,7 +101,7 @@ def cloud_alloc_cstr s:String -> i64
       ffi.write_u8 ptr s.length 0
   ptr
 
-def cloud_read_cstr ptr:i64 -> String
+pub def cloud_read_cstr ptr:i64 -> String
   if ptr == 0
     return ""
   mut out = ""
@@ -116,7 +116,7 @@ def cloud_read_cstr ptr:i64 -> String
   out
 
 ## Native in-process HTTP client via libcurl.so.4 FFI (zero external `curl` binary dependency).
-def cloud_curl_request cfg:CanopySettings method:String target_url:String bearer:String content_type:String body_ptr:i64 body_len:i64 out_file:String -> CloudHttpResp
+pub def cloud_curl_request cfg:CanopySettings method:String target_url:String bearer:String content_type:String body_ptr:i64 body_len:i64 out_file:String -> CloudHttpResp
   mut status: i64 = 0
   mut body = ""
   mut success = false
@@ -200,7 +200,7 @@ def cloud_curl_request cfg:CanopySettings method:String target_url:String bearer
     _ = fs.remove_file dest_path
   CloudHttpResp { status, body, success }
 
-def cloud_http_text cfg:CanopySettings method:String target_url:String bearer:String content_type:String body_str:String -> CloudHttpResp
+pub def cloud_http_text cfg:CanopySettings method:String target_url:String bearer:String content_type:String body_str:String -> CloudHttpResp
   if body_str.is_empty
     return cloud_curl_request cfg method target_url bearer content_type 0 0 ""
   buf = cloud_alloc_cstr body_str
@@ -210,12 +210,12 @@ def cloud_http_text cfg:CanopySettings method:String target_url:String bearer:St
       ffi.free buf
   resp
 
-def cloud_http_get cfg:CanopySettings target_url:String bearer_token:String -> String
+pub def cloud_http_get cfg:CanopySettings target_url:String bearer_token:String -> String
   resp = cloud_curl_request cfg "GET" target_url bearer_token "" 0 0 ""
   resp.body
 
 ## Native Secret Service keyring via libsecret-1.so.0 + libglib-2.0.so.0 FFI (zero `secret-tool` / `/bin/sh`).
-def keyring_get account:String -> String
+pub def keyring_get account:String -> String
   if account.is_empty
     return ""
   mut out = ""
@@ -269,7 +269,7 @@ def keyring_get account:String -> String
         ffi.free s_name
   out
 
-def keyring_store account:String token_json:String -> bool
+pub def keyring_store account:String token_json:String -> bool
   if account.is_empty or token_json.is_empty
     return false
   mut ok = false
@@ -325,7 +325,7 @@ def keyring_store account:String token_json:String -> bool
         ffi.free c_tok
   ok
 
-def oauth_loopback_listen -> Array[i64]
+pub def oauth_loopback_listen -> Array[i64]
   ## Binds AF_INET 127.0.0.1:0 and returns [listen_fd, port]
   mut fd: i64 = -1
   mut port: i64 = 0
@@ -372,7 +372,7 @@ def oauth_loopback_listen -> Array[i64]
         ffi.free addr
   [fd, port]
 
-def oauth_hex_val b:i64 -> i64
+pub def oauth_hex_val b:i64 -> i64
   if b >= 48 and b <= 57
     return b - 48
   elif b >= 65 and b <= 70
@@ -383,10 +383,10 @@ def oauth_hex_val b:i64 -> i64
     return -1
 
 ## Pure-BenLang RFC 7636 PKCE S256 challenge delegating to transpiled core_auth.auth_pkce_s256.
-def oauth_pkce_challenge verifier:String -> Array[String]
+pub def oauth_pkce_challenge verifier:String -> Array[String]
   [core_auth.auth_pkce_s256 verifier, "S256"]
 
-def oauth_percent_decode s:String -> String
+pub def oauth_percent_decode s:String -> String
   mut out = ""
   mut i: i64 = 0
   while i < s.length
@@ -408,7 +408,7 @@ def oauth_percent_decode s:String -> String
       i += 1
   out
 
-def oauth_percent_encode s:String -> String
+pub def oauth_percent_encode s:String -> String
   hex = "0123456789ABCDEF"
   mut out = ""
   mut i: i64 = 0
@@ -424,12 +424,12 @@ def oauth_percent_encode s:String -> String
     i += 1
   out
 
-def oauth_effective_client_id cfg:CanopySettings -> String
+pub def oauth_effective_client_id cfg:CanopySettings -> String
   if not cfg.client_id.is_empty
     return cfg.client_id
   "canopy-desktop-client"
 
-def oauth_begin_pkce cfg:CanopySettings -> OAuthLogin
+pub def oauth_begin_pkce cfg:CanopySettings -> OAuthLogin
   cid = oauth_effective_client_id cfg
   state = cloud_random_hex 16
   verifier = cloud_random_hex 32
@@ -450,7 +450,7 @@ def oauth_begin_pkce cfg:CanopySettings -> OAuthLogin
     redirect_uri: redir
   }
 
-def oauth_close_listener fd:i64 -> ()
+pub def oauth_close_listener fd:i64 -> ()
   if fd < 0
     return ()
   unsafe
@@ -459,7 +459,7 @@ def oauth_close_listener fd:i64 -> ()
     if fn_close != 0
       _ = ffi.call1 fn_close fd
 
-def oauth_parse_query_param query:String key:String -> String
+pub def oauth_parse_query_param query:String key:String -> String
   mut q = query
   qpos = q.index_of "?"
   if qpos >= 0
@@ -473,7 +473,7 @@ def oauth_parse_query_param query:String key:String -> String
       return oauth_percent_decode part[pfx.length:]
   ""
 
-def oauth_parse_redirect_code input:String -> String
+pub def oauth_parse_redirect_code input:String -> String
   t = input.trim
   if t.is_empty
     return ""
@@ -481,7 +481,7 @@ def oauth_parse_redirect_code input:String -> String
     return oauth_parse_query_param t "code"
   t
 
-def oauth_wait_callback login:OAuthLogin timeout_ms:i64 -> String
+pub def oauth_wait_callback login:OAuthLogin timeout_ms:i64 -> String
   ## Waits on loopback listener for OAuth redirect, validates state, returns auth code or ""
   if login.listen_fd < 0
     return ""
@@ -543,7 +543,7 @@ def oauth_wait_callback login:OAuthLogin timeout_ms:i64 -> String
   oauth_close_listener login.listen_fd
   code
 
-def oauth_exchange_code cfg:CanopySettings login:OAuthLogin code:String -> OAuthTokenResult
+pub def oauth_exchange_code cfg:CanopySettings login:OAuthLogin code:String -> OAuthTokenResult
   if code.is_empty
     return OAuthTokenResult { success: false, email: "", name: "", access_token: "", refresh_token: "", error: "Missing authorization code" }
   cid = oauth_effective_client_id cfg
@@ -564,7 +564,7 @@ def oauth_exchange_code cfg:CanopySettings login:OAuthLogin code:String -> OAuth
     _ = keyring_store em raw
   OAuthTokenResult { success: true, email: em, name: nm, access_token: at, refresh_token: rt, error: "" }
 
-def oauth_refresh_access_token cfg:CanopySettings account:String -> String
+pub def oauth_refresh_access_token cfg:CanopySettings account:String -> String
   tok_json = keyring_get account
   if tok_json.is_empty
     return ""
@@ -583,7 +583,7 @@ def oauth_refresh_access_token cfg:CanopySettings account:String -> String
   core_json_util.j_str_field tok_json "access_token" ""
 
 ## Reads raw binary file bytes into a newly allocated buffer; returns [ptr, size]. Caller must ffi.free ptr.
-def cloud_read_file_buf path:String -> Array[i64]
+pub def cloud_read_file_buf path:String -> Array[i64]
   mut ptr: i64 = 0
   mut total: i64 = 0
   unsafe
@@ -612,7 +612,7 @@ def cloud_read_file_buf path:String -> Array[i64]
         _ = ffi.call1 fn_close fd
   [ptr, total]
 
-def drive_upload_file cfg:CanopySettings bearer:String local_path:String name:String -> String
+pub def drive_upload_file cfg:CanopySettings bearer:String local_path:String name:String -> String
   if bearer.is_empty or not (fs_exists local_path)
     return ""
   fbuf = cloud_read_file_buf local_path
@@ -650,7 +650,7 @@ def drive_upload_file cfg:CanopySettings bearer:String local_path:String name:St
     ffi.free mp_ptr
   core_json_util.j_str_field resp.body "id" ""
 
-def drive_update_file cfg:CanopySettings bearer:String file_id:String local_path:String -> bool
+pub def drive_update_file cfg:CanopySettings bearer:String file_id:String local_path:String -> bool
   if bearer.is_empty or file_id.is_empty or not (fs_exists local_path)
     return false
   fbuf = cloud_read_file_buf local_path
@@ -664,7 +664,7 @@ def drive_update_file cfg:CanopySettings bearer:String file_id:String local_path
     ffi.free fptr
   resp.success and not (core_json_util.j_str_field resp.body "id" "").is_empty
 
-def drive_list_files cfg:CanopySettings bearer:String page_token:String -> String
+pub def drive_list_files cfg:CanopySettings bearer:String page_token:String -> String
   if bearer.is_empty
     return ""
   mut url = "${google_drive_api}/files?pageSize=100&supportsAllDrives=true&includeItemsFromAllDrives=true&fields=nextPageToken,files(id,name,mimeType,parents,trashed,size,modifiedTime,webViewLink,shared,starred,driveId)"
@@ -672,25 +672,25 @@ def drive_list_files cfg:CanopySettings bearer:String page_token:String -> Strin
     url = "${url}&pageToken=${oauth_percent_encode page_token}"
   cloud_http_get cfg url bearer
 
-def drive_get_start_page_token cfg:CanopySettings bearer:String -> String
+pub def drive_get_start_page_token cfg:CanopySettings bearer:String -> String
   if bearer.is_empty
     return ""
   raw = cloud_http_get cfg "${google_drive_api}/changes/startPageToken?supportsAllDrives=true" bearer
   core_json_util.j_str_field raw "startPageToken" ""
 
-def drive_list_changes cfg:CanopySettings bearer:String page_token:String -> String
+pub def drive_list_changes cfg:CanopySettings bearer:String page_token:String -> String
   if bearer.is_empty or page_token.is_empty
     return ""
   url = "${google_drive_api}/changes?pageToken=${oauth_percent_encode page_token}&supportsAllDrives=true&includeItemsFromAllDrives=true&fields=nextPageToken,newStartPageToken,changes(fileId,removed,file(id,name,mimeType,parents,trashed,size,modifiedTime,webViewLink,shared,starred,driveId))"
   cloud_http_get cfg url bearer
 
-def drive_permissions_list cfg:CanopySettings bearer:String file_id:String -> String
+pub def drive_permissions_list cfg:CanopySettings bearer:String file_id:String -> String
   if bearer.is_empty or file_id.is_empty
     return ""
   url = "${google_drive_api}/files/${file_id}/permissions?supportsAllDrives=true&fields=permissions(id,type,role,emailAddress,displayName,allowFileDiscovery)"
   cloud_http_get cfg url bearer
 
-def drive_share_add cfg:CanopySettings bearer:String file_id:String perm_type:String email:String role:String notify:bool message:String -> String
+pub def drive_share_add cfg:CanopySettings bearer:String file_id:String perm_type:String email:String role:String notify:bool message:String -> String
   if bearer.is_empty or file_id.is_empty
     return ""
   mut notify_s = "false"
@@ -705,7 +705,7 @@ def drive_share_add cfg:CanopySettings bearer:String file_id:String perm_type:St
   resp = cloud_http_text cfg "POST" url bearer "application/json" body
   resp.body
 
-def drive_permission_update cfg:CanopySettings bearer:String file_id:String perm_id:String role:String -> bool
+pub def drive_permission_update cfg:CanopySettings bearer:String file_id:String perm_id:String role:String -> bool
   if bearer.is_empty or file_id.is_empty or perm_id.is_empty or role.is_empty
     return false
   url = "${google_drive_api}/files/${file_id}/permissions/${perm_id}?supportsAllDrives=true"
@@ -716,31 +716,31 @@ def drive_permission_update cfg:CanopySettings bearer:String file_id:String perm
     return false
   true
 
-def drive_permission_remove cfg:CanopySettings bearer:String file_id:String perm_id:String -> bool
+pub def drive_permission_remove cfg:CanopySettings bearer:String file_id:String perm_id:String -> bool
   if bearer.is_empty or file_id.is_empty or perm_id.is_empty
     return false
   url = "${google_drive_api}/files/${file_id}/permissions/${perm_id}?supportsAllDrives=true"
   resp = cloud_curl_request cfg "DELETE" url bearer "" 0 0 ""
   resp.success
 
-def drive_download_file cfg:CanopySettings bearer:String file_id:String dest_path:String -> bool
+pub def drive_download_file cfg:CanopySettings bearer:String file_id:String dest_path:String -> bool
   if bearer.is_empty or file_id.is_empty
     return false
   url = "${google_drive_api}/files/${file_id}?alt=media"
   resp = cloud_curl_request cfg "GET" url bearer "" 0 0 dest_path
   resp.success
 
-def drive_trash_file cfg:CanopySettings bearer:String file_id:String -> bool
+pub def drive_trash_file cfg:CanopySettings bearer:String file_id:String -> bool
   if bearer.is_empty or file_id.is_empty
     return false
   url = "${google_drive_api}/files/${file_id}"
   resp = cloud_http_text cfg "PATCH" url bearer "application/json" "{\"trashed\":true}"
   resp.success
 
-def rclone_available -> bool
+pub def rclone_available -> bool
   core_rclone.rclone_available
 
-def rclone_list_remotes cfg:CanopyConfig -> Array[RcloneRemote]
+pub def rclone_list_remotes cfg:CanopyConfig -> Array[RcloneRemote]
   mut out: Array[RcloneRemote] = []
   if not rclone_available
     return out
@@ -766,7 +766,7 @@ def rclone_list_remotes cfg:CanopyConfig -> Array[RcloneRemote]
     out.push (RcloneRemote { name: rname, kind: rtype, label: lbl, added })
   out
 
-def rclone_sync_root remote:String local_dir:String mode:String -> bool
+pub def rclone_sync_root remote:String local_dir:String mode:String -> bool
   if not rclone_available or remote.is_empty or local_dir.is_empty
     return false
   _ = fs.mkdir_p local_dir
@@ -779,7 +779,7 @@ def rclone_sync_root remote:String local_dir:String mode:String -> bool
   res = proc_exec "rclone" ["bisync", local_dir, remote, "--resync-mode", "newer"]
   res.is_ok
 
-def hearth_list_accounts cfg:CanopyConfig -> Array[HearthAccount]
+pub def hearth_list_accounts cfg:CanopyConfig -> Array[HearthAccount]
   mut out: Array[HearthAccount] = []
   hp = "${core_paths.canopy_config_home}/hearth/accounts.json"
   raw = ((fs.read_text hp) ?? "").trim
@@ -803,7 +803,7 @@ def hearth_list_accounts cfg:CanopyConfig -> Array[HearthAccount]
     out.push (HearthAccount { id, email: em, name: nm, provider: prov, linked })
   out
 
-def cloud_open_uri uri:String -> bool
+pub def cloud_open_uri uri:String -> bool
   if uri.is_empty
     return false
   if not (((env.get "CANOPY_NO_BROWSER") ?? "").is_empty) or not (((env.get "CANOPY_TEST") ?? "").is_empty)

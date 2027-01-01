@@ -6,58 +6,58 @@ import core_cloud
 import core_ipc
 import core_json_util
 
-struct CanopyController
-  cfg: CanopyConfig
-  events: Array[CanopyEvent]
-  issues: Array[CanopyIssue]
-  browse_items: Array[CanopyCloudItem]
-  active_page: String
-  active_account: String
-  filter_kind: String
-  sidebar_open: bool
-  should_quit: bool
-  search_text: String
-  focused_field: String
-  browse_stack_ids: Array[String]
-  browse_stack_names: Array[String]
-  menu_open: bool
-  new_menu_open: bool
-  progress_open: bool
-  active_sheet: String
-  settings_tab: i64
-  account_tab: String
-  signin_tab: i64
-  help_tab: i64
-  help_topic: i64
-  add_folder_path: String
-  add_folder_mode: i64
-  share_path: String
-  share_item_id: String
-  share_url: String
-  share_anyone: bool
-  share_role: String
-  share_email: String
-  share_people: Array[String]
-  share_perm_ids: Array[String]
-  share_error: String
-  scroll_reset: bool
-  confirm_title: String
-  confirm_msg: String
-  confirm_ok: String
-  confirm_action: String
-  conflict_always: bool
-  toast_msg: String
-  preview_lines: Array[String]
-  rclone_remotes: Array[RcloneRemote]
-  hearth_accounts: Array[HearthAccount]
-  signin_login_id: String
-  signin_url: String
-  signin_waiting: bool
-  signin_paste_input: String
-  signin_error: String
-  ignore_rule_input: String
+pub struct CanopyController
+  pub cfg: CanopyConfig
+  pub events: Array[CanopyEvent]
+  pub issues: Array[CanopyIssue]
+  pub browse_items: Array[CanopyCloudItem]
+  pub active_page: String
+  pub active_account: String
+  pub filter_kind: String
+  pub sidebar_open: bool
+  pub should_quit: bool
+  pub search_text: String
+  pub focused_field: String
+  pub browse_stack_ids: Array[String]
+  pub browse_stack_names: Array[String]
+  pub menu_open: bool
+  pub new_menu_open: bool
+  pub progress_open: bool
+  pub active_sheet: String
+  pub settings_tab: i64
+  pub account_tab: String
+  pub signin_tab: i64
+  pub help_tab: i64
+  pub help_topic: i64
+  pub add_folder_path: String
+  pub add_folder_mode: i64
+  pub share_path: String
+  pub share_item_id: String
+  pub share_url: String
+  pub share_anyone: bool
+  pub share_role: String
+  pub share_email: String
+  pub share_people: Array[String]
+  pub share_perm_ids: Array[String]
+  pub share_error: String
+  pub scroll_reset: bool
+  pub confirm_title: String
+  pub confirm_msg: String
+  pub confirm_ok: String
+  pub confirm_action: String
+  pub conflict_always: bool
+  pub toast_msg: String
+  pub preview_lines: Array[String]
+  pub rclone_remotes: Array[RcloneRemote]
+  pub hearth_accounts: Array[HearthAccount]
+  pub signin_login_id: String
+  pub signin_url: String
+  pub signin_waiting: bool
+  pub signin_paste_input: String
+  pub signin_error: String
+  pub ignore_rule_input: String
 
-def canopy_controller_reload_browse inout ctl:CanopyController -> ()
+pub def canopy_controller_reload_browse inout ctl:CanopyController -> ()
   if ctl.active_page == "search"
     ctl.browse_items = core_db.canopy_search_items ctl.cfg ctl.search_text
     return ()
@@ -76,7 +76,7 @@ def canopy_controller_reload_browse inout ctl:CanopyController -> ()
     prels.push nm
   ctl.browse_items = core_db.canopy_browse_items ctl.cfg ctl.active_account sec fid (prels.join "/")
 
-def canopy_controller_reload_preview inout ctl:CanopyController -> ()
+pub def canopy_controller_reload_preview inout ctl:CanopyController -> ()
   mut lines: Array[String] = []
   if ctl.cfg.accounts.length > 0
     acc = ctl.cfg.accounts[0]
@@ -90,7 +90,7 @@ def canopy_controller_reload_preview inout ctl:CanopyController -> ()
           lines.push "  ${p.summary}"
   ctl.preview_lines = lines
 
-def canopy_controller_apply_status_json inout ctl:CanopyController resp_st:String -> bool
+pub def canopy_controller_apply_status_json inout ctl:CanopyController resp_st:String -> bool
   if resp_st.is_empty or not (core_json_util.j_bool_field resp_st "ok" false)
     return false
   res = core_json_util.j_raw_field resp_st "result"
@@ -125,7 +125,7 @@ def canopy_controller_apply_status_json inout ctl:CanopyController resp_st:Strin
       ctl.cfg.email = ""
   true
 
-def canopy_controller_refresh_ipc inout ctl:CanopyController start_daemon:bool=false -> bool
+pub def canopy_controller_refresh_ipc inout ctl:CanopyController start_daemon:bool=false -> bool
   mut resp_st = ""
   if start_daemon
     resp_st = core_ipc.ipc_call "status" "{}"
@@ -151,7 +151,7 @@ def canopy_controller_refresh_ipc inout ctl:CanopyController start_daemon:bool=f
       ctl.issues = core_db.canopy_issues_from_json ctl.cfg arr_iss
   true
 
-def canopy_controller_new -> CanopyController
+pub def canopy_controller_new -> CanopyController
   cfg = core_config.canopy_load_config
   evs = core_db.canopy_load_events_for cfg 100
   iss = core_db.canopy_load_issues_for cfg

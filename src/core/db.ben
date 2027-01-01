@@ -9,67 +9,67 @@ import core_paths
 import core_config
 import core_json_util
 
-struct CanopyEvent
-  id: i64
-  at: i64
-  date_group: String
-  filename: String
-  action_label: String
-  kind: String
-  raw_kind: String = ""
-  path: String
-  detail: String
-  time_str: String
+pub struct CanopyEvent
+  pub id: i64
+  pub at: i64
+  pub date_group: String
+  pub filename: String
+  pub action_label: String
+  pub kind: String
+  pub raw_kind: String = ""
+  pub path: String
+  pub detail: String
+  pub time_str: String
 
-struct CanopyIssue
-  id: i64
-  at: i64
-  account: String
-  root: String
-  root_name: String
-  path: String
-  local: String
-  kind: String
-  sub: String
-  message: String
+pub struct CanopyIssue
+  pub id: i64
+  pub at: i64
+  pub account: String
+  pub root: String
+  pub root_name: String
+  pub path: String
+  pub local: String
+  pub kind: String
+  pub sub: String
+  pub message: String
 
-struct CanopyCloudItem
-  id: String
-  parent: String
-  name: String
-  mime: String
-  size: i64
-  mtime: i64
-  modified: String
-  trashed: bool
-  shared: bool
-  starred: bool
-  drive_id: String
-  web: String
-  folder: bool
-  google: bool
-  sync: String
-  rel: String
-  root: String
-  local: String
+pub struct CanopyCloudItem
+  pub id: String
+  pub parent: String
+  pub name: String
+  pub mime: String
+  pub size: i64
+  pub mtime: i64
+  pub modified: String
+  pub trashed: bool
+  pub shared: bool
+  pub starred: bool
+  pub drive_id: String
+  pub web: String
+  pub folder: bool
+  pub google: bool
+  pub sync: String
+  pub rel: String
+  pub root: String
+  pub local: String
 
-struct CanopyBaseRow
-  root: String
-  path: String
-  kind: String
-  cl_id: String
-  ino: i64
-  l_mtime: i64
-  l_size: i64
-  c_md5: String
-  c_version: i64
+pub struct CanopyBaseRow
+  pub root: String
+  pub path: String
+  pub kind: String
+  pub cl_id: String
+  pub ino: i64
+  pub l_mtime: i64
+  pub l_size: i64
+  pub c_md5: String
+  pub c_version: i64
 
 ## Read-only helper note: open_best_read_db opens existing DBs via sqlite.open and runs SELECT-only queries.
 
-def db_writable_path account:String -> String
+pub def db_writable_path account:String -> String
   core_paths.canopy_account_db_path account
 
-def db_ensure_schema db:sqlite.Db -> ()
+pub def db_ensure_schema db:sqlite.Db -> ()
   if not (sqlite.is_open db)
     return ()
   _ = sqlite.exec db "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;"
@@ -87,7 +87,7 @@ def db_ensure_schema db:sqlite.Db -> ()
   _ = sqlite.exec db "CREATE TABLE IF NOT EXISTS uploads (root TEXT NOT NULL, path TEXT NOT NULL, session TEXT NOT NULL, size INTEGER NOT NULL, mtime REAL NOT NULL, started REAL NOT NULL, PRIMARY KEY(root, path));"
   _ = sqlite.exec db "CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);"
 
-def db_open_writable account:String -> sqlite.Db
+pub def db_open_writable account:String -> sqlite.Db
   p = db_writable_path account
   _ = fs.mkdir_p (fs.parent_dir p)
   mut db = sqlite.open p
@@ -95,7 +95,7 @@ def db_open_writable account:String -> sqlite.Db
     db_ensure_schema db
   db
 
-def format_unix_parts ts:i64 fmt:String -> String
+pub def format_unix_parts ts:i64 fmt:String -> String
   if ts <= 0
     return ""
   mut out = ""
@@ -120,7 +120,7 @@ def format_unix_parts ts:i64 fmt:String -> String
       ffi.free sbuf
   out
 
-def format_date_group ts:i64 now_ts:i64 -> String
+pub def format_date_group ts:i64 now_ts:i64 -> String
   if ts <= 0
     return "Today"
   d_ev = format_unix_parts ts "%Y-%m-%d"
@@ -135,13 +135,13 @@ def format_date_group ts:i64 now_ts:i64 -> String
     return lbl
   "Today"
 
-def format_hm ts:i64 -> String
+pub def format_hm ts:i64 -> String
   hm = format_unix_parts ts "%H:%M"
   if not hm.is_empty
     return hm
   "00:00"
 
-def map_event_kind raw_kind:String -> String
+pub def map_event_kind raw_kind:String -> String
   k = raw_kind.to_ascii_lower
   if k == "upload" or k == "add" or k == "edit" or k == "uploads"
     return "uploads"
@@ -153,7 +153,7 @@ def map_event_kind raw_kind:String -> String
     return "deletions"
   "other"
 
-def verb_for_kind raw_kind:String cloud_name:String="Google Drive" -> String
+pub def verb_for_kind raw_kind:String cloud_name:String="Google Drive" -> String
   k = raw_kind.to_ascii_lower
   if k == "download"
     return "Downloaded"
@@ -181,7 +181,7 @@ def verb_for_kind raw_kind:String cloud_name:String="Google Drive" -> String
     return "Ignored"
   raw_kind
 
-def account_cloud_name cfg:CanopyConfig acc_id:String -> String
+pub def account_cloud_name cfg:CanopyConfig acc_id:String -> String
   for a in cfg.accounts
     if a.id == acc_id or acc_id.is_empty
       if a.kind == "rclone" and not a.name.is_empty
@@ -189,7 +189,7 @@ def account_cloud_name cfg:CanopyConfig acc_id:String -> String
       return "Google Drive"
   "Google Drive"
 
-def build_event_action_label cfg:CanopyConfig acc_id:String root_id:String raw_kind:String path:String detail:String -> String
+pub def build_event_action_label cfg:CanopyConfig acc_id:String root_id:String raw_kind:String path:String detail:String -> String
   verb = verb_for_kind raw_kind (account_cloud_name cfg acc_id)
   mut loc = root_display_name cfg root_id
   if path.contains "/"
@@ -203,7 +203,7 @@ def build_event_action_label cfg:CanopyConfig acc_id:String root_id:String raw_k
     return "${verb} · ${detail} · ${loc}"
   "${verb} · ${loc}"
 
-def parse_ts_i64 raw:String fallback:i64 -> i64
+pub def parse_ts_i64 raw:String fallback:i64 -> i64
   s = raw.trim
   if s.is_empty
     return fallback
@@ -212,7 +212,7 @@ def parse_ts_i64 raw:String fallback:i64 -> i64
     return s[0:dot].parse_i64 fallback
   s.parse_i64 fallback
 
-def root_display_name cfg:CanopyConfig root_id:String -> String
+pub def root_display_name cfg:CanopyConfig root_id:String -> String
   for a in cfg.accounts
     for r in a.roots
       if r.id == root_id
@@ -221,7 +221,7 @@ def root_display_name cfg:CanopyConfig root_id:String -> String
     return "My Drive"
   root_id
 
-def db_seed_demo_if_empty db:sqlite.Db -> ()
+pub def db_seed_demo_if_empty db:sqlite.Db -> ()
   if not core_paths.canopy_is_demo
     return ()
   rows = sqlite.query db "SELECT count(*) FROM activity;"
@@ -234,7 +234,7 @@ def db_seed_demo_if_empty db:sqlite.Db -> ()
     _ = sqlite.exec db "INSERT OR REPLACE INTO items (id, parent, name, trashed, drive, json) VALUES ('f_docs', 'root', 'Documents', 0, '', '{\"id\":\"f_docs\",\"name\":\"Documents\",\"mime\":\"application/vnd.google-apps.folder\",\"parents\":[\"root\"],\"trashed\":false,\"size\":null,\"modified\":\"2026-12-09T08:55:00Z\",\"web_link\":\"https://drive.google.com\"}');"
     _ = sqlite.exec db "INSERT OR REPLACE INTO items (id, parent, name, trashed, drive, json) VALUES ('f_notes', 'f_docs', 'Project Plan', 0, '', '{\"id\":\"f_notes\",\"name\":\"Project Plan\",\"mime\":\"application/vnd.google-apps.document\",\"parents\":[\"f_docs\"],\"trashed\":false,\"size\":null,\"modified\":\"2026-12-08T14:20:00Z\",\"web_link\":\"https://docs.google.com/document/d/f_notes/edit\",\"starred\":true}');"
 
-def open_best_read_db account:String -> sqlite.Db
+pub def open_best_read_db account:String -> sqlite.Db
   if account.is_empty
     return sqlite.open ""
   live_p = core_paths.canopy_account_db_path account
@@ -248,7 +248,7 @@ def open_best_read_db account:String -> sqlite.Db
     db_seed_demo_if_empty wdb
   wdb
 
-def canopy_load_events_for cfg:CanopyConfig limit:i64=100 -> Array[CanopyEvent]
+pub def canopy_load_events_for cfg:CanopyConfig limit:i64=100 -> Array[CanopyEvent]
   mut evs: Array[CanopyEvent] = []
   if cfg.accounts.length == 0
     return evs
@@ -286,7 +286,7 @@ def canopy_load_events_for cfg:CanopyConfig limit:i64=100 -> Array[CanopyEvent]
     sqlite.close db
   evs
 
-def canopy_events_from_json cfg:CanopyConfig arr_json:String -> Array[CanopyEvent]
+pub def canopy_events_from_json cfg:CanopyConfig arr_json:String -> Array[CanopyEvent]
   mut evs: Array[CanopyEvent] = []
   now_s = time_unix_secs
   for elem in core_json_util.j_array_elems arr_json
@@ -316,7 +316,7 @@ def canopy_events_from_json cfg:CanopyConfig arr_json:String -> Array[CanopyEven
     })
   evs
 
-def canopy_issues_from_json cfg:CanopyConfig arr_json:String -> Array[CanopyIssue]
+pub def canopy_issues_from_json cfg:CanopyConfig arr_json:String -> Array[CanopyIssue]
   mut out: Array[CanopyIssue] = []
   for elem in core_json_util.j_array_elems arr_json
     acc_id = core_json_util.j_str_field elem "account" ""
@@ -347,11 +347,11 @@ def canopy_issues_from_json cfg:CanopyConfig arr_json:String -> Array[CanopyIssu
     })
   out
 
-def canopy_load_events -> Array[CanopyEvent]
+pub def canopy_load_events -> Array[CanopyEvent]
   cfg = core_config.canopy_load_config
   canopy_load_events_for cfg 100
 
-def canopy_load_issues_for cfg:CanopyConfig -> Array[CanopyIssue]
+pub def canopy_load_issues_for cfg:CanopyConfig -> Array[CanopyIssue]
   mut out: Array[CanopyIssue] = []
   for a in cfg.accounts
     mut db = open_best_read_db a.id
@@ -381,7 +381,7 @@ def canopy_load_issues_for cfg:CanopyConfig -> Array[CanopyIssue]
       sqlite.close db
   out
 
-def _parse_json_unix_secs json_str:String key:String -> i64
+pub def _parse_json_unix_secs json_str:String key:String -> i64
   raw = (core_json_util.j_raw_field json_str key).trim
   if raw.is_empty or raw == "null"
     return 0
@@ -390,7 +390,7 @@ def _parse_json_unix_secs json_str:String key:String -> i64
     return raw[0:dot].parse_i64 0
   raw.parse_i64 0
 
-def parse_cloud_item_row json_str:String acc:CanopyAccount section:String parent_rel:String -> CanopyCloudItem
+pub def parse_cloud_item_row json_str:String acc:CanopyAccount section:String parent_rel:String -> CanopyCloudItem
   id = core_json_util.j_str_field json_str "id" ""
   name = core_json_util.j_str_field json_str "name" ""
   mime = core_json_util.j_str_field json_str "mime" "application/octet-stream"
@@ -457,7 +457,7 @@ def parse_cloud_item_row json_str:String acc:CanopyAccount section:String parent
     local: local_p
   }
 
-def canopy_browse_items cfg:CanopyConfig account_id:String section:String folder_id:String parent_rel:String -> Array[CanopyCloudItem]
+pub def canopy_browse_items cfg:CanopyConfig account_id:String section:String folder_id:String parent_rel:String -> Array[CanopyCloudItem]
   mut out: Array[CanopyCloudItem] = []
   mut acc_idx: i64 = 0
   mut i: i64 = 0
@@ -501,7 +501,7 @@ def canopy_browse_items cfg:CanopyConfig account_id:String section:String folder
   sqlite.close db
   out
 
-def canopy_search_items cfg:CanopyConfig query:String -> Array[CanopyCloudItem]
+pub def canopy_search_items cfg:CanopyConfig query:String -> Array[CanopyCloudItem]
   mut out: Array[CanopyCloudItem] = []
   q = query.trim
   if q.is_empty or cfg.accounts.length == 0
@@ -519,7 +519,7 @@ def canopy_search_items cfg:CanopyConfig query:String -> Array[CanopyCloudItem]
     sqlite.close db
   out
 
-def canopy_record_activity account:String root:String kind:String path:String detail:String -> ()
+pub def canopy_record_activity account:String root:String kind:String path:String detail:String -> ()
   mut db = db_open_writable account
   if not (sqlite.is_open db)
     return ()
@@ -527,7 +527,7 @@ def canopy_record_activity account:String root:String kind:String path:String de
   _ = sqlite.exec db "INSERT INTO activity (at, root, kind, path, detail) VALUES (${now_s}, ${sqlite.sql_quote root}, ${sqlite.sql_quote kind}, ${sqlite.sql_quote path}, ${sqlite.sql_quote detail});"
   sqlite.close db
 
-def canopy_db_base_all account:String root:String -> Array[CanopyBaseRow]
+pub def canopy_db_base_all account:String root:String -> Array[CanopyBaseRow]
   mut out: Array[CanopyBaseRow] = []
   mut db = open_best_read_db account
   if not (sqlite.is_open db)
@@ -549,35 +549,35 @@ def canopy_db_base_all account:String root:String -> Array[CanopyBaseRow]
   sqlite.close db
   out
 
-def canopy_db_base_upsert account:String root:String path:String kind:String cl_id:String l_mtime:i64 l_size:i64 -> ()
+pub def canopy_db_base_upsert account:String root:String path:String kind:String cl_id:String l_mtime:i64 l_size:i64 -> ()
   mut db = db_open_writable account
   if not (sqlite.is_open db)
     return ()
   _ = sqlite.exec db "INSERT OR REPLACE INTO base (root, path, kind, cl_id, ino, l_mtime, l_size, c_md5, c_version) VALUES (${sqlite.sql_quote root}, ${sqlite.sql_quote path}, ${sqlite.sql_quote kind}, ${sqlite.sql_quote cl_id}, 0, ${l_mtime}, ${l_size}, '', 1);"
   sqlite.close db
 
-def canopy_db_base_delete account:String root:String path:String -> ()
+pub def canopy_db_base_delete account:String root:String path:String -> ()
   mut db = db_open_writable account
   if not (sqlite.is_open db)
     return ()
   _ = sqlite.exec db "DELETE FROM base WHERE root = ${sqlite.sql_quote root} AND path = ${sqlite.sql_quote path};"
   sqlite.close db
 
-def canopy_db_dismiss_issue account:String issue_id:i64 -> ()
+pub def canopy_db_dismiss_issue account:String issue_id:i64 -> ()
   mut db = db_open_writable account
   if not (sqlite.is_open db)
     return ()
   _ = sqlite.exec db "DELETE FROM issues WHERE id = ${issue_id};"
   sqlite.close db
 
-def canopy_db_dismiss_all_issues account:String -> ()
+pub def canopy_db_dismiss_all_issues account:String -> ()
   mut db = db_open_writable account
   if not (sqlite.is_open db)
     return ()
   _ = sqlite.exec db "DELETE FROM issues WHERE kind != 'conflict';"
   sqlite.close db
 
-def canopy_db_resolve_conflict account:String issue_id:i64 choice:String -> ()
+pub def canopy_db_resolve_conflict account:String issue_id:i64 choice:String -> ()
   mut db = db_open_writable account
   if not (sqlite.is_open db)
     return ()
@@ -588,7 +588,7 @@ def canopy_db_resolve_conflict account:String issue_id:i64 choice:String -> ()
     _ = sqlite.exec db "INSERT INTO activity (at, root, kind, path, detail) VALUES (${now_s}, ${sqlite.sql_quote rows[0][0]}, 'conflict', ${sqlite.sql_quote rows[0][1]}, ${sqlite.sql_quote choice});"
   sqlite.close db
 
-def canopy_db_toggle_star account:String item_id:String starred:bool -> ()
+pub def canopy_db_toggle_star account:String item_id:String starred:bool -> ()
   mut db = db_open_writable account
   if not (sqlite.is_open db)
     return ()
@@ -607,7 +607,7 @@ def canopy_db_toggle_star account:String item_id:String starred:bool -> ()
     _ = sqlite.exec db "UPDATE items SET json = ${sqlite.sql_quote j} WHERE id = ${sqlite.sql_quote item_id};"
   sqlite.close db
 
-def canopy_db_create_item account:String parent_id:String name:String kind:String -> ()
+pub def canopy_db_create_item account:String parent_id:String name:String kind:String -> ()
   mut db = db_open_writable account
   if not (sqlite.is_open db)
     return ()
@@ -632,7 +632,7 @@ def canopy_db_create_item account:String parent_id:String name:String kind:Strin
   _ = sqlite.exec db "INSERT INTO activity (at, root, kind, path, detail) VALUES (${now_s}, 'mydrive', 'add', ${sqlite.sql_quote name}, '');"
   sqlite.close db
 
-def canopy_db_get_token account:String drive:String -> String
+pub def canopy_db_get_token account:String drive:String -> String
   mut out = ""
   mut db = open_best_read_db account
   if not (sqlite.is_open db)
@@ -643,14 +643,14 @@ def canopy_db_get_token account:String drive:String -> String
   sqlite.close db
   out
 
-def canopy_db_set_token account:String drive:String token:String -> ()
+pub def canopy_db_set_token account:String drive:String token:String -> ()
   mut db = db_open_writable account
   if not (sqlite.is_open db)
     return ()
   _ = sqlite.exec db "INSERT OR REPLACE INTO tokens (drive, token) VALUES (${sqlite.sql_quote drive}, ${sqlite.sql_quote token});"
   sqlite.close db
 
-def canopy_db_upsert_drive_file account:String file_json:String -> ()
+pub def canopy_db_upsert_drive_file account:String file_json:String -> ()
   fid = core_json_util.j_str_field file_json "id" ""
   if fid.is_empty
     return ()
@@ -692,7 +692,7 @@ def canopy_db_upsert_drive_file account:String file_json:String -> ()
   _ = sqlite.exec db "INSERT OR REPLACE INTO items (id, parent, name, trashed, drive, json) VALUES (${sqlite.sql_quote fid}, ${sqlite.sql_quote parent_id}, ${sqlite.sql_quote name}, ${tr_i}, ${sqlite.sql_quote drive_id}, ${sqlite.sql_quote norm_json});"
   sqlite.close db
 
-def canopy_db_mark_item_trashed account:String file_id:String -> ()
+pub def canopy_db_mark_item_trashed account:String file_id:String -> ()
   if file_id.is_empty
     return ()
   mut db = db_open_writable account
@@ -701,7 +701,7 @@ def canopy_db_mark_item_trashed account:String file_id:String -> ()
   _ = sqlite.exec db "UPDATE items SET trashed = 1 WHERE id = ${sqlite.sql_quote file_id};"
   sqlite.close db
 
-def canopy_db_items_all acc:CanopyAccount -> Array[CanopyCloudItem]
+pub def canopy_db_items_all acc:CanopyAccount -> Array[CanopyCloudItem]
   mut out: Array[CanopyCloudItem] = []
   mut db = open_best_read_db acc.id
   if not (sqlite.is_open db)
@@ -713,7 +713,7 @@ def canopy_db_items_all acc:CanopyAccount -> Array[CanopyCloudItem]
   sqlite.close db
   out
 
-def canopy_db_find_item_id account:String path_or_id:String -> String
+pub def canopy_db_find_item_id account:String path_or_id:String -> String
   if path_or_id.is_empty
     return ""
   mut db = open_best_read_db account

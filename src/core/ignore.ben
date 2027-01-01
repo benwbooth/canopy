@@ -1,10 +1,10 @@
 ## Direct 1-to-1 port of canopy/core/src/ignore.rs
 import string
 
-def canopy_part_dir -> String
+pub def canopy_part_dir -> String
   ".canopy-part"
 
-def ignore_builtin name:String is_dir:bool -> bool
+pub def ignore_builtin name:String is_dir:bool -> bool
   if name == ".canopy-part"
     return true
   if is_dir and ((name.starts_with ".Trash-") or name == ".Trash")
@@ -15,7 +15,7 @@ def ignore_builtin name:String is_dir:bool -> bool
     return true
   name.contains "(autosaved)"
 
-def glob_match_pat pat:String text:String -> bool
+pub def glob_match_pat pat:String text:String -> bool
   pn = pat.length
   tn = text.length
   mut pi: i64 = 0
@@ -40,7 +40,7 @@ def glob_match_pat pat:String text:String -> bool
     pi += 1
   pi == pn
 
-def match_single_rule rule:String rel:String is_dir:bool -> bool
+pub def match_single_rule rule:String rel:String is_dir:bool -> bool
   mut r = rule.trim
   if r.is_empty or (r.starts_with "#")
     return false
@@ -78,7 +78,7 @@ def match_single_rule rule:String rel:String is_dir:bool -> bool
       return true
   false
 
-def ignore_is_ignored rules:Array[String] rel:String is_dir:bool -> bool
+pub def ignore_is_ignored rules:Array[String] rel:String is_dir:bool -> bool
   segs = rel.split "/"
   mut name = rel
   if segs.length > 0

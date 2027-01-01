@@ -2,36 +2,36 @@
 ## In-memory Google Drive implementation for deterministic sync & mirror tests.
 import string
 
-struct FakeCloudItem
-  id: String
-  name: String
-  mime: String
-  parent: String
-  size: i64
-  version: i64
-  mtime: i64
-  trashed: bool
-  content: String
-  web_link: String
+pub struct FakeCloudItem
+  pub id: String
+  pub name: String
+  pub mime: String
+  pub parent: String
+  pub size: i64
+  pub version: i64
+  pub mtime: i64
+  pub trashed: bool
+  pub content: String
+  pub web_link: String
 
-struct FakeChange
-  item_id: String
-  removed: bool
+pub struct FakeChange
+  pub item_id: String
+  pub removed: bool
 
-struct FakeCloud
-  items: Array[FakeCloudItem]
-  changes: Array[FakeChange]
-  next_id: i64
-  clock: i64
-  calls: Array[String]
+pub struct FakeCloud
+  pub items: Array[FakeCloudItem]
+  pub changes: Array[FakeChange]
+  pub next_id: i64
+  pub clock: i64
+  pub calls: Array[String]
 
-def fake_root_id -> String
+pub def fake_root_id -> String
   "root-id"
 
-def fake_folder_mime -> String
+pub def fake_folder_mime -> String
   "application/vnd.google-apps.folder"
 
-def fake_cloud_new -> FakeCloud
+pub def fake_cloud_new -> FakeCloud
   mut root = FakeCloudItem {
     id: fake_root_id,
     name: "My Drive",
@@ -52,7 +52,7 @@ def fake_cloud_new -> FakeCloud
     calls: []
   }
 
-def fake_cloud_mkdir inout fc:FakeCloud parent:String name:String -> String
+pub def fake_cloud_mkdir inout fc:FakeCloud parent:String name:String -> String
   fc.next_id += 1
   fc.clock += 1
   id = "f${fc.next_id}"
@@ -72,7 +72,7 @@ def fake_cloud_mkdir inout fc:FakeCloud parent:String name:String -> String
   fc.calls.push "mkdir ${name}"
   id
 
-def fake_cloud_put inout fc:FakeCloud parent:String name:String data:String -> String
+pub def fake_cloud_put inout fc:FakeCloud parent:String name:String data:String -> String
   fc.next_id += 1
   fc.clock += 1
   id = "f${fc.next_id}"
@@ -92,7 +92,7 @@ def fake_cloud_put inout fc:FakeCloud parent:String name:String data:String -> S
   fc.calls.push "put ${name}"
   id
 
-def fake_cloud_put_gdoc inout fc:FakeCloud parent:String name:String mime:String -> String
+pub def fake_cloud_put_gdoc inout fc:FakeCloud parent:String name:String mime:String -> String
   fc.next_id += 1
   fc.clock += 1
   id = "f${fc.next_id}"
@@ -112,7 +112,7 @@ def fake_cloud_put_gdoc inout fc:FakeCloud parent:String name:String mime:String
   fc.calls.push "put_gdoc ${name}"
   id
 
-def fake_cloud_edit inout fc:FakeCloud id:String data:String -> bool
+pub def fake_cloud_edit inout fc:FakeCloud id:String data:String -> bool
   fc.clock += 1
   mut i: i64 = 0
   while i < fc.items.length
@@ -127,7 +127,7 @@ def fake_cloud_edit inout fc:FakeCloud id:String data:String -> bool
     i += 1
   false
 
-def fake_cloud_trash inout fc:FakeCloud id:String -> bool
+pub def fake_cloud_trash inout fc:FakeCloud id:String -> bool
   fc.clock += 1
   mut i: i64 = 0
   while i < fc.items.length
@@ -140,10 +140,10 @@ def fake_cloud_trash inout fc:FakeCloud id:String -> bool
     i += 1
   false
 
-def fake_cloud_start_token fc:FakeCloud -> String
+pub def fake_cloud_start_token fc:FakeCloud -> String
   "${fc.changes.length}"
 
-def fake_cloud_find fc:FakeCloud id:String -> i64
+pub def fake_cloud_find fc:FakeCloud id:String -> i64
   mut i: i64 = 0
   while i < fc.items.length
     if fc.items[i].id == id

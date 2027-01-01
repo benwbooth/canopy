@@ -1,0 +1,3 @@
+# benOS native dependency manifest for canopy
+name = "canopy"
+inputs = ["wayland", "dbus", "cairo", "librsvg", "curl", "openssl", "sqlite"]

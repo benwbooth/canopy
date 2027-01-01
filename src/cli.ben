@@ -13,19 +13,19 @@ import core_gdocs
 import core_cloud
 import core_ipc
 
-def cli_usage -> String
+pub def cli_usage -> String
   "canopy: Google Drive sync (and Dropbox, OneDrive, S3... through rclone)\n\n  canopy                         open the window\n  canopy --background            start hidden (at login), so opening is instant\n  canopy start                   start syncing in the background (canopyd)\n  canopy status [-f FILE]        overall state, or one file's (synced, syncing...)\n  canopy preview [-a EMAIL]      what syncing would do now (changes nothing)\n  canopy pause | resume          stop or continue syncing (every account)\n  canopy sync                    look for changes now\n  canopy activity [N]            the last N things canopy did\n  canopy account list | add [--paste] | remove EMAIL\n  canopy account remotes         the cloud drives set up in rclone (Settings › Accounts)\n  canopy account add --rclone REMOTE: [--to FOLDER]   sync one (REMOTE:folder for a part)\n  canopy ignore-rules [-a EMAIL] list | add RULE... | clear\n  canopy export-option [-a EMAIL] [LINK|MS_OFFICE|OPEN_DOCUMENT]\n  canopy conflict list | resolve PATH local|cloud|both [--always]\n  canopy error list | retry-all | dismiss-all\n  canopy selective-sync [-a EMAIL] [PATH on|off]\n  canopy add-folder LOCAL [--backup|--download-only]   sync any folder\n  canopy open-cloud FILE         open a file (or link file) on drive.google.com\n  canopy share-link FILE         print a file's link\n  canopy config [-l] [KEY [VALUE]]\n  canopy quit                    stop canopyd\n\n  canopy --share FILE            open the Share window for a file\n  canopy --add-folder FOLDER     open \"Sync this folder\" in the window\n"
 
-def cli_is_command cmd:String -> bool
+pub def cli_is_command cmd:String -> bool
   cmd == "status" or cmd == "preview" or cmd == "pause" or cmd == "resume" or cmd == "sync" or cmd == "account" or cmd == "ignore-rules" or cmd == "export-option" or cmd == "conflict" or cmd == "error" or cmd == "selective-sync" or cmd == "open-cloud" or cmd == "share-link" or cmd == "config" or cmd == "quit" or cmd == "start" or cmd == "activity" or cmd == "add-folder"
 
-def cli_abs_path p:String -> String
+pub def cli_abs_path p:String -> String
   if p.starts_with "/"
     return p
   cwd = (env.get "PWD") ?? core_paths.canopy_home
   "${cwd}/${p}"
 
-def cli_pick_account_idx cfg:CanopyConfig email_opt:String -> i64
+pub def cli_pick_account_idx cfg:CanopyConfig email_opt:String -> i64
   if cfg.accounts.length == 0
     return -1
   if not email_opt.is_empty
@@ -36,13 +36,13 @@ def cli_pick_account_idx cfg:CanopyConfig email_opt:String -> i64
       i += 1
   0
 
-def cli_pick_account cfg:CanopyConfig email_opt:String -> CanopyAccount
+pub def cli_pick_account cfg:CanopyConfig email_opt:String -> CanopyAccount
   idx = cli_pick_account_idx cfg email_opt
   if idx >= 0
     return cfg.accounts[idx]
   cfg.accounts[0]
 
-def cli_run cmd:String args:Array[String] -> i64
+pub def cli_run cmd:String args:Array[String] -> i64
   mut cfg = core_config.canopy_load_config
   mut account_opt = ""
   mut rest: Array[String] = []

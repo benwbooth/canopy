@@ -5,13 +5,13 @@ import string
 import time
 import core_paths
 
-def trash_home_dir -> String
+pub def trash_home_dir -> String
   x = (env.get "XDG_DATA_HOME") ?? ""
   if not x.is_empty
     return "${x}/Trash"
   "${core_paths.canopy_home}/.local/share/Trash"
 
-def trash_escape_path p:String -> String
+pub def trash_escape_path p:String -> String
   mut out = ""
   n = p.length
   mut i: i64 = 0
@@ -32,7 +32,7 @@ def trash_escape_path p:String -> String
     i += 1
   out
 
-def trash_move path:String -> String
+pub def trash_move path:String -> String
   if not (fs_exists path)
     return ""
   tdir = trash_home_dir

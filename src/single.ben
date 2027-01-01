@@ -3,16 +3,16 @@
 import ffi
 import string
 
-def single_bus_name -> String
+pub def single_bus_name -> String
   "io.github.benwbooth.Canopy"
 
-def single_bus_path -> String
+pub def single_bus_path -> String
   "/io/github/benwbooth/Canopy"
 
 ## Claims io.github.benwbooth.Canopy on the session bus with DBUS_NAME_FLAG_DO_NOT_QUEUE (4).
 ## Returns true if this process owns the name (or if no session bus is available).
 ## Returns false if another Canopy window already owns the name.
-def single_claim_or_forward request_json:String -> bool
+pub def single_claim_or_forward request_json:String -> bool
   mut is_primary = true
   unsafe
     mut h = ffi.dlopen "libdbus-1.so.3"

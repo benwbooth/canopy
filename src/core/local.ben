@@ -5,20 +5,20 @@ import fs
 import string
 import core_ignore
 
-struct LocalItem
-  path: String
-  is_dir: bool
-  size: i64
-  mtime: i64
-  ino: i64
+pub struct LocalItem
+  pub path: String
+  pub is_dir: bool
+  pub size: i64
+  pub mtime: i64
+  pub ino: i64
 
-struct LocalScan
-  items: Array[LocalItem]
-  symlinks: Array[String]
-  ignored: Array[String]
-  unreadable: Array[String]
+pub struct LocalScan
+  pub items: Array[LocalItem]
+  pub symlinks: Array[String]
+  pub ignored: Array[String]
+  pub unreadable: Array[String]
 
-def local_scan_empty -> LocalScan
+pub def local_scan_empty -> LocalScan
   LocalScan {
     items: [],
     symlinks: [],
@@ -26,7 +26,7 @@ def local_scan_empty -> LocalScan
     unreadable: []
   }
 
-def _local_stat_entry full_path:String rel:String -> LocalItem
+pub def _local_stat_entry full_path:String rel:String -> LocalItem
   mut is_d = fs_is_dir full_path
   mut sz: i64 = 0
   mut mt: i64 = 0
@@ -47,7 +47,7 @@ def _local_stat_entry full_path:String rel:String -> LocalItem
       ffi.free st
   LocalItem { path: rel, is_dir: is_d, size: sz, mtime: mt, ino: ino }
 
-def _local_is_symlink full_path:String -> bool
+pub def _local_is_symlink full_path:String -> bool
   mut sym = false
   unsafe
     h = ffi.dlopen ""
@@ -63,7 +63,7 @@ def _local_is_symlink full_path:String -> bool
       ffi.free st
   sym
 
-def _local_walk dir:String rel:String rules:Array[String] inout out:LocalScan -> ()
+pub def _local_walk dir:String rel:String rules:Array[String] inout out:LocalScan -> ()
   entries = fs.list_dir dir
   for name in entries
     if name == "." or name == ".."
@@ -86,7 +86,7 @@ def _local_walk dir:String rel:String rules:Array[String] inout out:LocalScan ->
     if is_d
       _local_walk full path rules out
 
-def local_scan root:String rules:Array[String] -> LocalScan
+pub def local_scan root:String rules:Array[String] -> LocalScan
   mut out = local_scan_empty
   if not (fs_is_dir root)
     return out

@@ -4,7 +4,33 @@ version = "0.1.0"
 entry = "src/main.ben"
 
 [build]
-backend = "cpp26"
-compiler = "g++"
+backend = "llvm"
 
 [dependencies]
+
+[link]
+libs = ["wayland-client", "dbus-1", "curl"]
+
+# ── Apps: `ben dev` watches, builds, installs and launches these (see `ben dev help`) ──
+
+[[app]]
+id = "canopy"
+name = "Canopy"
+comment = "Cloud sync for Google Drive and rclone clouds (dev build)"
+bin = "canopy"
+entry = "src/main.ben"
+icon = "icons/canopy.svg"
+categories = "Network;FileTransfer;Utility;"
+autostart = true
+autostart_args = "--background"
+
+[[app]]
+id = "canopy-daemon"
+name = "canopyd"
+comment = "Canopy sync daemon (built and installed for canopyd.service)"
+bin = "canopyd"
+entry = "src/daemon_main.ben"
+icon = "icons/canopy.svg"
+categories = "Network;FileTransfer;Utility;"
+build_only = true
+service = "canopyd.service"

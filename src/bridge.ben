@@ -15,17 +15,17 @@ import core_api
 import core_ipc
 import desktop
 
-static mut G_OBJS: Array[i64] = []
-static mut G_LAST_STATUS: Array[String] = []
-static mut G_LAST_CONN: Array[bool] = []
-static mut G_STARTED: Array[bool] = []
-static mut G_OBJ_TO_IDX: Dict[i64, i64] = Dict.new
-static mut G_REPLY_CHS: Array[Option[Channel[String]]] = []
-static mut G_EVENT_CHS: Array[Option[Channel[String]]] = []
-static mut G_STATUS_CHS: Array[Option[Channel[String]]] = []
-static mut G_REGISTERED: bool = false
+pub static mut G_OBJS: Array[i64] = []
+pub static mut G_LAST_STATUS: Array[String] = []
+pub static mut G_LAST_CONN: Array[bool] = []
+pub static mut G_STARTED: Array[bool] = []
+pub static mut G_OBJ_TO_IDX: Dict[i64, i64] = Dict.new
+pub static mut G_REPLY_CHS: Array[Option[Channel[String]]] = []
+pub static mut G_EVENT_CHS: Array[Option[Channel[String]]] = []
+pub static mut G_STATUS_CHS: Array[Option[Channel[String]]] = []
+pub static mut G_REGISTERED: bool = false
 
-def _is_shot_or_test -> bool
+pub def _is_shot_or_test -> bool
   if not (((env.get "CANOPY_SCREENSHOT") ?? "").is_empty)
     return true
   if not (((env.get "BENUI_SCREENSHOT") ?? "").is_empty)
@@ -34,7 +34,7 @@ def _is_shot_or_test -> bool
     return true
   not (((env.get "UIPROBE_SCRIPT") ?? "").is_empty)
 
-def _ensure_obj obj:i64 -> i64
+pub def _ensure_obj obj:i64 -> i64
   if G_OBJ_TO_IDX.contains obj
     return G_OBJ_TO_IDX[obj]
   idx = G_OBJS.length
@@ -51,7 +51,7 @@ def _ensure_obj obj:i64 -> i64
   G_OBJ_TO_IDX[obj] = idx
   idx
 
-def _apply_status idx:i64 status_json:String conn:bool -> ()
+pub def _apply_status idx:i64 status_json:String conn:bool -> ()
   obj = G_OBJS[idx]
   if not (ui_core.alive obj)
     return ()
@@ -62,7 +62,7 @@ def _apply_status idx:i64 status_json:String conn:bool -> ()
     G_LAST_STATUS[idx] = status_json
     ui_core.write_raw obj "statusJson" (ui_js.str status_json)
 
-def _fetch_status_once -> (bool, String)
+pub def _fetch_status_once -> (bool, String)
   resp = core_ipc.ipc_call "status" "{}"
   if resp.trim.is_empty
     return (false, "")
@@ -73,14 +73,14 @@ def _fetch_status_once -> (bool, String)
       return (true, res.stringify)
   (false, "")
 
-def _refresh_sync idx:i64 -> ()
+pub def _refresh_sync idx:i64 -> ()
   st = _fetch_status_once
   if st.0
     _apply_status idx st.1 true
   else
     _apply_status idx "" false
 
-def _sleep_ms ms:i64 -> ()
+pub def _sleep_ms ms:i64 -> ()
   if ms <= 0
     return ()
   unsafe
@@ -89,7 +89,7 @@ def _sleep_ms ms:i64 -> ()
     if fn_us != 0
       _ = ffi.call1 fn_us (ms * 1000)
 
-def _start_bg_subscriber ev_ch:Channel[String] st_ch:Channel[String] -> ()
+pub def _start_bg_subscriber ev_ch:Channel[String] st_ch:Channel[String] -> ()
   _ = spawn fn () -> ()
     while true
       fd = core_ipc.ipc_connect
@@ -156,12 +156,12 @@ def _start_bg_subscriber ev_ch:Channel[String] st_ch:Channel[String] -> ()
         else
           st_ch.send "0|"
 
-def init_canopy obj:i64 -> ()
+pub def init_canopy obj:i64 -> ()
   _ = _ensure_obj obj
   ui_core.write_raw obj "statusJson" (ui_js.str "{}")
   ui_core.write_raw obj "connected" (ui_js.bool false)
 
-def c_start r:ui_js.HostReq -> ui_js.Val
+pub def c_start r:ui_js.HostReq -> ui_js.Val
   idx = _ensure_obj r.h
   if G_STARTED[idx]
     return ui_js.Val.Undef
@@ -179,10 +179,10 @@ def c_start r:ui_js.HostReq -> ui_js.Val
     _start_bg_subscriber ev_ch st_ch
   ui_js.Val.Undef
 
-def _is_slow_cmd cmd:String -> bool
+pub def _is_slow_cmd cmd:String -> bool
   cmd == "browse" or cmd == "search" or cmd == "preview" or cmd == "login_wait" or cmd == "share_info" or cmd == "share" or cmd == "create" or cmd == "rclone_remotes" or cmd == "hearth_accounts"
 
-def c_call r:ui_js.HostReq -> ui_js.Val
+pub def c_call r:ui_js.HostReq -> ui_js.Val
   idx = _ensure_obj r.h
   key = ui_js.to_str (ui_js.arg r.args 0)
   cmd = ui_js.to_str (ui_js.arg r.args 1)
@@ -201,34 +201,34 @@ def c_call r:ui_js.HostReq -> ui_js.Val
   ui_core.emit r.h "asyncReply" [(ui_js.str key), (ui_js.str payload)]
   ui_js.Val.Undef
 
-def c_refresh r:ui_js.HostReq -> ui_js.Val
+pub def c_refresh r:ui_js.HostReq -> ui_js.Val
   idx = _ensure_obj r.h
   _refresh_sync idx
   ui_js.Val.Undef
 
-def c_open_grove _r:ui_js.HostReq -> ui_js.Val
+pub def c_open_grove _r:ui_js.HostReq -> ui_js.Val
   _ = desktop.desktop_open_grove
   ui_js.Val.Undef
 
-def c_open_url r:ui_js.HostReq -> ui_js.Val
+pub def c_open_url r:ui_js.HostReq -> ui_js.Val
   u = ui_js.to_str (ui_js.arg r.args 0)
   if not u.is_empty
     _ = desktop.desktop_open_file u
   ui_js.Val.Undef
 
-def c_open_path r:ui_js.HostReq -> ui_js.Val
+pub def c_open_path r:ui_js.HostReq -> ui_js.Val
   p = ui_js.to_str (ui_js.arg r.args 0)
   if not p.is_empty
     _ = desktop.desktop_open_file p
   ui_js.Val.Undef
 
-def c_show_in_files r:ui_js.HostReq -> ui_js.Val
+pub def c_show_in_files r:ui_js.HostReq -> ui_js.Val
   p = ui_js.to_str (ui_js.arg r.args 0)
   if not p.is_empty
     _ = desktop.desktop_show_in_file_manager p
   ui_js.Val.Undef
 
-def c_choose_folder r:ui_js.HostReq -> ui_js.Val
+pub def c_choose_folder r:ui_js.HostReq -> ui_js.Val
   key = ui_js.to_str (ui_js.arg r.args 0)
   cur = ui_js.to_str (ui_js.arg r.args 1)
   match desktop.desktop_choose_folder cur
@@ -241,16 +241,16 @@ def c_choose_folder r:ui_js.HostReq -> ui_js.Val
       ui_core.emit r.h "asyncReply" [(ui_js.str key), (ui_js.str "{\"error\":${json.quote e}}")]
   ui_js.Val.Undef
 
-def c_copy_text r:ui_js.HostReq -> ui_js.Val
+pub def c_copy_text r:ui_js.HostReq -> ui_js.Val
   txt = ui_js.to_str (ui_js.arg r.args 0)
   _ = wayland.clipboard_set txt
   ui_js.Val.Undef
 
-def c_env r:ui_js.HostReq -> ui_js.Val
+pub def c_env r:ui_js.HostReq -> ui_js.Val
   name = ui_js.to_str (ui_js.arg r.args 0)
   ui_js.str ((env.get name) ?? "")
 
-def c_set_icon_theme r:ui_js.HostReq -> ui_js.Val
+pub def c_set_icon_theme r:ui_js.HostReq -> ui_js.Val
   arg0 = ui_js.arg r.args 0
   is_dark = match arg0
     ui_js.Val.Str s ->
@@ -261,7 +261,7 @@ def c_set_icon_theme r:ui_js.HostReq -> ui_js.Val
     ui_core.mark_dirty
   ui_js.Val.Undef
 
-def c_grab_windows r:ui_js.HostReq -> ui_js.Val
+pub def c_grab_windows r:ui_js.HostReq -> ui_js.Val
   out_path = ui_js.to_str (ui_js.arg r.args 0)
   if out_path.is_empty
     return ui_js.Val.Undef

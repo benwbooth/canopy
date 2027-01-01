@@ -33,25 +33,25 @@ import desktop
 import single
 import ui_theme
 
-struct TestRes
-  passed: i64
-  failed: i64
+pub struct TestRes
+  pub passed: i64
+  pub failed: i64
 
-def chk_eq inout r:TestRes name:String got:String want:String -> ()
+pub def chk_eq inout r:TestRes name:String got:String want:String -> ()
   if got == want
     r.passed += 1
   else
     r.failed += 1
     print "FAIL [${name}]: got '${got}', want '${want}'"
 
-def chk_true inout r:TestRes name:String cond:bool detail:String -> ()
+pub def chk_true inout r:TestRes name:String cond:bool detail:String -> ()
   if cond
     r.passed += 1
   else
     r.failed += 1
     print "FAIL [${name}]: ${detail}"
 
-def test_ui_interactive inout r:TestRes -> ()
+pub def test_ui_interactive inout r:TestRes -> ()
   mut ctl = controller.canopy_controller_new
   canvas = ui.ui_canvas_new 1100 740
 
@@ -191,7 +191,7 @@ def test_ui_interactive inout r:TestRes -> ()
       break
   chk_true r "appmenu_popup_found" found_pop "appmenu popup should exist"
 
-def test_auditor_fixes inout r:TestRes -> ()
+pub def test_auditor_fixes inout r:TestRes -> ()
   ## 1. Empty config dir must NOT fabricate benwbooth@gmail.com
   env.set_env "CANOPY_DEMO" ""
   accts_empty = core_config.canopy_load_accounts
@@ -369,7 +369,7 @@ def test_auditor_fixes inout r:TestRes -> ()
   ## 9. Re-enable CANOPY_DEMO=1 for interactive UI tests
   env.set_env "CANOPY_DEMO" "1"
 
-def test_transpiled_main_modules inout r:TestRes sb:String -> ()
+pub def test_transpiled_main_modules inout r:TestRes sb:String -> ()
   ## 1. core_api + core_handlers
   req_j = core_api.api_request_json 7 "status" ""
   chk_true r "api_request_json" (req_j.contains "\"cmd\":\"status\"") "api_request_json should format cmd"
@@ -421,7 +421,7 @@ def test_transpiled_main_modules inout r:TestRes sb:String -> ()
   chk_eq r "hearth_bus_name" core_hearth.hearth_bus_name "io.github.benwbooth.Accounts"
   _ = core_rclone.rclone_list_remotes
 
-def run_all -> i64
+pub def run_all -> i64
   ## Isolate config/data/runtime dirs so parity_test NEVER reads or mutates live ~/.config/canopy
   sb = "/tmp/canopy_parity_test_${time_unix_secs}"
   _ = fs.mkdir_p "${sb}/config"
