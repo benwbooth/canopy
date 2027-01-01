@@ -36,17 +36,9 @@ pub def iconUrl context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   mut value1 = (sne (lookup context scopeObject locals "tint") undefined)
   if truthy value1
     value1 = (gt (get (lookup context scopeObject locals "tint") "a") (num 0.0))
-  mut value2 = undefined
-  if truthy value1
-    value2 = (add (str "&tint=") (call_method (call_method (lookup context scopeObject locals "tint") "toString" []) "replace" [(str "#"), (str "")]))
-  else
-    value2 = (str "")
+  value2 = if truthy value1 then (add (str "&tint=") (call_method (call_method (lookup context scopeObject locals "tint") "toString" []) "replace" [(str "#"), (str "")])) else (str "")
   obj_put locals "t" value2
-  mut value3 = undefined
-  if truthy (lookup context scopeObject locals "dark")
-    value3 = (str "d")
-  else
-    value3 = (str "l")
+  value3 = if truthy (lookup context scopeObject locals "dark") then (str "d") else (str "l")
   return (add (add (add (add (str "image://icon/") (lookup context scopeObject locals "name")) (str "?r=")) value3) (lookup context scopeObject locals "t"))
   undefined
 
@@ -150,11 +142,7 @@ def view1 -> ui.Entry
       if truthy (seq (ui.lookup s "mode") (str "dark"))
         value11 = (bool true)
       else
-        mut value12 = undefined
-        if truthy (seq (ui.lookup s "mode") (str "light"))
-          value12 = (bool false)
-        else
-          value12 = (ui.lookup s "hearthDark")
+        value12 = if truthy (seq (ui.lookup s "mode") (str "light")) then (bool false) else (ui.lookup s "hearthDark")
         value11 = value12
       value11
     pt: 1.125
@@ -162,28 +150,16 @@ def view1 -> ui.Entry
       value14 = objectOrEmpty (ui.lookup s "hearth")
       mut value13 = (get value14 "accent")
       if not (truthy value13)
-        mut value16 = undefined
-        if truthy (ui.lookup s "dark")
-          value16 = (str "#0a84ff")
-        else
-          value16 = (str "#007aff")
+        value16 = if truthy (ui.lookup s "dark") then (str "#0a84ff") else (str "#007aff")
         value13 = value16
       value13
     accentText: "#ffffff"
     window:
-      mut value17 = undefined
-      if truthy (ui.lookup s "dark")
-        value17 = (str "#1e1e20")
-      else
-        value17 = (str "#ffffff")
-      value17
+      value17 = if truthy (ui.lookup s "dark") then (str "#1e1e20") else (str "#ffffff")
+      if truthy (ui.lookup s "dark") then (str "#1e1e20") else (str "#ffffff")
     content:
-      mut value18 = undefined
-      if truthy (ui.lookup s "dark")
-        value18 = (str "#1e1e20")
-      else
-        value18 = (str "#ffffff")
-      value18
+      value18 = if truthy (ui.lookup s "dark") then (str "#1e1e20") else (str "#ffffff")
+      if truthy (ui.lookup s "dark") then (str "#1e1e20") else (str "#ffffff")
     sidebar:
       mut value19 = undefined
       if truthy (ui.lookup s "dark")
@@ -221,12 +197,8 @@ def view1 -> ui.Entry
         value23 = (call_method (ui.lookup s "Qt") "rgba" [(num 0.0), (num 0.0), (num 0.0), (num 0.13)])
       value23
     fg:
-      mut value24 = undefined
-      if truthy (ui.lookup s "dark")
-        value24 = (str "#f5f5f7")
-      else
-        value24 = (str "#1d1d1f")
-      value24
+      value24 = if truthy (ui.lookup s "dark") then (str "#f5f5f7") else (str "#1d1d1f")
+      if truthy (ui.lookup s "dark") then (str "#f5f5f7") else (str "#1d1d1f")
     fgSecondary:
       mut value25 = undefined
       if truthy (ui.lookup s "dark")
@@ -293,11 +265,7 @@ def view1 -> ui.Entry
     danger: "#ff453a"
     good: "#30d158"
     shadow:
-      mut value34 = undefined
-      if truthy (ui.lookup s "dark")
-        value34 = (num 0.45)
-      else
-        value34 = (num 0.18)
+      value34 = if truthy (ui.lookup s "dark") then (num 0.45) else (num 0.18)
       (call_method (ui.lookup s "Qt") "rgba" [(num 0.0), (num 0.0), (num 0.0), value34])
     dropTarget:
       (call_method (ui.lookup s "Qt") "rgba" [(get (ui.lookup s "accent") "r"), (get (ui.lookup s "accent") "g"), (get (ui.lookup s "accent") "b"), (num 0.25)])
@@ -320,23 +288,15 @@ def view1 -> ui.Entry
             if truthy (invoke context scopeObject locals "has" [(str "Inter Variable")])
               value38 = (str "Inter Variable")
             else
-              mut value39 = undefined
-              if truthy (invoke context scopeObject locals "has" [(str "Noto Sans")])
-                value39 = (str "Noto Sans")
-              else
-                value39 = (str "sans-serif")
+              value39 = if truthy (invoke context scopeObject locals "has" [(str "Noto Sans")]) then (str "Noto Sans") else (str "sans-serif")
               value38 = value39
             value37 = value38
           value36 = value37
         value35 = value36
       value35
     fontScale:
-      mut value40 = undefined
-      if truthy (seq (call_method (ui.lookup s "family") "indexOf" [(str "Inter")]) (num 0.0))
-        value40 = (num 0.962)
-      else
-        value40 = (num 1.0)
-      value40
+      value40 = if truthy (seq (call_method (ui.lookup s "family") "indexOf" [(str "Inter")]) (num 0.0)) then (num 0.962) else (num 1.0)
+      if truthy (seq (call_method (ui.lookup s "family") "indexOf" [(str "Inter")]) (num 0.0)) then (num 0.962) else (num 1.0)
     body:
       (div (call_method (ui.lookup s "Math") "round" [(mul (mul (mul (num 13.0) (ui.lookup s "pt")) (ui.lookup s "fontScale")) (num 10.0))]) (num 10.0))
     small:
@@ -353,11 +313,7 @@ def view1 -> ui.Entry
       if truthy (invoke context scopeObject locals "has" [(str "JetBrains Mono")])
         value41 = (str "JetBrains Mono")
       else
-        mut value42 = undefined
-        if truthy (invoke context scopeObject locals "has" [(str "SF Mono")])
-          value42 = (str "SF Mono")
-        else
-          value42 = (str "monospace")
+        value42 = if truthy (invoke context scopeObject locals "has" [(str "SF Mono")]) then (str "SF Mono") else (str "monospace")
         value41 = value42
       value41
     toolbarHeight:

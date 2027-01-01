@@ -13,12 +13,8 @@ pub def Rectangle_border_width context:i64 scopeObject:i64 -> Value
   mut value3 = value4
   if not (truthy value3)
     value3 = (seq (get (lookup context scopeObject locals "c") "checkState") (num 2.0))
-  mut value5 = undefined
-  if truthy value3
-    value5 = (num 0.0)
-  else
-    value5 = (num 1.0)
-  value5
+  value5 = if truthy value3 then (num 0.0) else (num 1.0)
+  if truthy value3 then (num 0.0) else (num 1.0)
 
 pub def build_GCheck buildRequest:ui_core.BuildReq -> i64
   ui.mount "GCheck" buildRequest view1
@@ -47,23 +43,15 @@ def view1 -> ui.Entry
         mut value0 = value1
         if not (truthy value0)
           value0 = (seq (get (ui.lookup s "c") "checkState") (num 2.0))
-        mut value2 = undefined
-        if truthy value0
-          value2 = (get (ui.lookup s "Theme") "accent")
-        else
-          value2 = (get (ui.lookup s "Theme") "field")
-        value2
+        value2 = if truthy value0 then (get (ui.lookup s "Theme") "accent") else (get (ui.lookup s "Theme") "field")
+        if truthy value0 then (get (ui.lookup s "Theme") "accent") else (get (ui.lookup s "Theme") "field")
       ui.bind "width" Rectangle_border_width "border"
       border.color: get (ui.lookup s "Theme") "separator"
       GLabel
         anchors.centerIn: ui.lookup s "parent"
         text:
-          mut value6 = undefined
-          if truthy (seq (get (ui.lookup s "c") "checkState") (num 1.0))
-            value6 = (str "−")
-          else
-            value6 = (str "✓")
-          value6
+          value6 = if truthy (seq (get (ui.lookup s "c") "checkState") (num 1.0)) then (str "−") else (str "✓")
+          if truthy (seq (get (ui.lookup s "c") "checkState") (num 1.0)) then (str "−") else (str "✓")
         color: "white"
         visible:
           mut value8 = (get (ui.lookup s "c") "checked")

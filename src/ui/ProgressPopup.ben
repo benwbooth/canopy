@@ -20,12 +20,8 @@ def view1 -> ui.Entry
       spacing: 6.0
       GLabel
         text:
-          mut value0 = undefined
-          if truthy (get (ui.lookup s "t") "up")
-            value0 = (str "↑")
-          else
-            value0 = (str "↓")
-          value0
+          value0 = if truthy (get (ui.lookup s "t") "up") then (str "↑") else (str "↓")
+          if truthy (get (ui.lookup s "t") "up") then (str "↑") else (str "↓")
         color: get (ui.lookup s "Theme") "accent"
         ui.value "bold" (bool true) "font"
       GLabel
@@ -78,11 +74,7 @@ def view2 -> ui.Entry
     x:
       mut value3 = undefined
       if truthy (ui.lookup s "anchorItem")
-        mut value4 = undefined
-        if truthy (ui.lookup s "parent")
-          value4 = (get (ui.lookup s "parent") "width")
-        else
-          value4 = (num 800.0)
+        value4 = if truthy (ui.lookup s "parent") then (get (ui.lookup s "parent") "width") else (num 800.0)
         value3 = (call_method (ui.lookup s "Math") "min" [(sub (add (get (call_method (ui.lookup s "anchorItem") "mapToItem" [nullValue, (num 0.0), (num 0.0)]) "x") (get (ui.lookup s "anchorItem") "width")) (ui.lookup s "width")), (sub (sub value4 (ui.lookup s "width")) (num 8.0))])
       else
         value3 = (num 0.0)
@@ -110,31 +102,19 @@ def view2 -> ui.Entry
         width: get (ui.lookup s "parent") "width"
         GLabel
           text:
-            mut value6 = undefined
-            if truthy (get (get (ui.lookup s "pp") "rows") "length")
-              value6 = (str "Transfers")
-            else
-              value6 = (str "Nothing is moving")
-            value6
+            value6 = if truthy (get (get (ui.lookup s "pp") "rows") "length") then (str "Transfers") else (str "Nothing is moving")
+            if truthy (get (get (ui.lookup s "pp") "rows") "length") then (str "Transfers") else (str "Nothing is moving")
           font.weight: get (ui.lookup s "Font") "DemiBold"
           width:
             (sub (get (ui.lookup s "parent") "width") (get (ui.lookup s "pauseB") "width"))
         GButton
           @id pauseB
           text:
-            mut value7 = undefined
-            if truthy (get (get (ui.lookup s "pp") "win") "paused")
-              value7 = (str "Resume")
-            else
-              value7 = (str "Pause")
-            value7
+            value7 = if truthy (get (get (ui.lookup s "pp") "win") "paused") then (str "Resume") else (str "Pause")
+            if truthy (get (get (ui.lookup s "pp") "win") "paused") then (str "Resume") else (str "Pause")
           iconName:
-            mut value8 = undefined
-            if truthy (get (get (ui.lookup s "pp") "win") "paused")
-              value8 = (str "media-playback-start")
-            else
-              value8 = (str "media-playback-pause")
-            value8
+            value8 = if truthy (get (get (ui.lookup s "pp") "win") "paused") then (str "media-playback-start") else (str "media-playback-pause")
+            if truthy (get (get (ui.lookup s "pp") "win") "paused") then (str "media-playback-start") else (str "media-playback-pause")
           tip: "Pause or resume all syncing"
           ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (get (ui.lookup s "pp") "win") "pauseResume" []))
       GLabel
@@ -145,12 +125,8 @@ def view2 -> ui.Entry
         elide: get (ui.lookup s "Text") "ElideNone"
         color: get (ui.lookup s "Theme") "fgSecondary"
         text:
-          mut value9 = undefined
-          if truthy (get (get (ui.lookup s "pp") "win") "paused")
-            value9 = (str "Syncing is paused.")
-          else
-            value9 = (str "Uploads and downloads show up here while they run.")
-          value9
+          value9 = if truthy (get (get (ui.lookup s "pp") "win") "paused") then (str "Syncing is paused.") else (str "Uploads and downloads show up here while they run.")
+          if truthy (get (get (ui.lookup s "pp") "win") "paused") then (str "Syncing is paused.") else (str "Uploads and downloads show up here while they run.")
       ListView
         @id kineticList
         width: get (ui.lookup s "parent") "width"
