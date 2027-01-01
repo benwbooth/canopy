@@ -1,861 +1,745 @@
+from ui_values import orDefault
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import Value, rootScope, truthy, lookup, lnot, call_method, assign, arr
+from ui_values import undefined, bool, new_obj, obj_put, Call, childScope, arg, get
+from ui_values import set, str, object, fun, seq, num, get_idx, sub
+from ui_values import Object, nullValue, add, invoke, ge, gt, mod, sne
+from ui_values import construct, mul, neg
 
 
-pub def reload context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  if dataValue.truthy (dataValue.lookup context scopeObject locals "searching")
-    if dataValue.truthy (dataValue.lnot (dataValue.call_method (dataValue.lookup context scopeObject locals "query") "trim" []))
-      _ = (dataValue.assign context scopeObject locals "items" (dataValue.arr []))
-      return dataValue.undefined
-    _ = (dataValue.assign context scopeObject locals "loading" (dataValue.bool true))
-    _q_t0 = dataValue.new_obj
-    dataValue.obj_put _q_t0 "text" (dataValue.call_method (dataValue.lookup context scopeObject locals "query") "trim" [])
-    onResult1 = fn (inputs1:dataValue.Call) -> dataValue.Value
-      callbackScope1 = dataValue.childScope locals
-      dataValue.obj_put callbackScope1 "r" (dataValue.arg inputs1.args 0)
-      mut _q_t1 = (dataValue.lookup context scopeObject callbackScope1 "r")
-      if not (dataValue.truthy _q_t1)
-        _q_t1 = (dataValue.arr [])
-      if dataValue.truthy (dataValue.lnot (dataValue.call_method (dataValue.lookup context scopeObject callbackScope1 "win") "same" [(dataValue.get (dataValue.lookup context scopeObject callbackScope1 "bv") "items"), _q_t1]))
-        mut _q_t2 = (dataValue.lookup context scopeObject callbackScope1 "r")
-        if not (dataValue.truthy _q_t2)
-          _q_t2 = (dataValue.arr [])
-        _ = (dataValue.set (dataValue.lookup context scopeObject callbackScope1 "bv") "items" _q_t2)
-      _ = (dataValue.set (dataValue.lookup context scopeObject callbackScope1 "bv") "loading" (dataValue.bool false))
-      dataValue.undefined
-    onResult2 = fn (inputs2:dataValue.Call) -> dataValue.Value
-      callbackScope2 = dataValue.childScope locals
-      dataValue.obj_put callbackScope2 "e" (dataValue.arg inputs2.args 0)
-      _ = (dataValue.set (dataValue.lookup context scopeObject callbackScope2 "bv") "loading" (dataValue.bool false))
-      _ = (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject callbackScope2 "win") "toast") "show" [(dataValue.lookup context scopeObject callbackScope2 "e"), (dataValue.arr []), (dataValue.bool true)])
-      dataValue.undefined
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "win") "api" [(dataValue.str "search"), (dataValue.object _q_t0), (dataValue.fun "" onResult1), (dataValue.fun "" onResult2)])
-    return dataValue.undefined
-  if dataValue.truthy (dataValue.lnot (dataValue.lookup context scopeObject locals "account"))
-    return dataValue.undefined
-  _ = (dataValue.assign context scopeObject locals "loading" (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "items") "length") (dataValue.num 0.0)))
-  _q_t3 = dataValue.new_obj
-  dataValue.obj_put _q_t3 "account" (dataValue.lookup context scopeObject locals "account")
-  dataValue.obj_put _q_t3 "section" (dataValue.lookup context scopeObject locals "section")
-  dataValue.obj_put locals "args" (dataValue.object _q_t3)
-  if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "stack") "length")
-    _ = (dataValue.set (dataValue.lookup context scopeObject locals "args") "folder" (dataValue.get (dataValue.get_idx (dataValue.lookup context scopeObject locals "stack") (dataValue.sub (dataValue.get (dataValue.lookup context scopeObject locals "stack") "length") (dataValue.num 1.0))) "id"))
-  onResult3 = fn (inputs3:dataValue.Call) -> dataValue.Value
-    callbackScope3 = dataValue.childScope locals
-    dataValue.obj_put callbackScope3 "r" (dataValue.arg inputs3.args 0)
-    mut _q_t4 = (dataValue.lookup context scopeObject callbackScope3 "r")
-    if not (dataValue.truthy _q_t4)
-      _q_t4 = (dataValue.arr [])
-    if dataValue.truthy (dataValue.lnot (dataValue.call_method (dataValue.lookup context scopeObject callbackScope3 "win") "same" [(dataValue.get (dataValue.lookup context scopeObject callbackScope3 "bv") "items"), _q_t4]))
-      mut _q_t5 = (dataValue.lookup context scopeObject callbackScope3 "r")
-      if not (dataValue.truthy _q_t5)
-        _q_t5 = (dataValue.arr [])
-      _ = (dataValue.set (dataValue.lookup context scopeObject callbackScope3 "bv") "items" _q_t5)
-    _ = (dataValue.set (dataValue.lookup context scopeObject callbackScope3 "bv") "loading" (dataValue.bool false))
-    dataValue.undefined
-  onResult4 = fn (inputs4:dataValue.Call) -> dataValue.Value
-    callbackScope4 = dataValue.childScope locals
-    dataValue.obj_put callbackScope4 "e" (dataValue.arg inputs4.args 0)
-    _ = (dataValue.set (dataValue.lookup context scopeObject callbackScope4 "bv") "loading" (dataValue.bool false))
-    _ = (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject callbackScope4 "win") "toast") "show" [(dataValue.lookup context scopeObject callbackScope4 "e"), (dataValue.arr []), (dataValue.bool true)])
-    dataValue.undefined
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "win") "api" [(dataValue.str "browse"), (dataValue.lookup context scopeObject locals "args"), (dataValue.fun "" onResult3), (dataValue.fun "" onResult4)])
-  dataValue.undefined
+pub def reload context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  if truthy (lookup context scopeObject locals "searching")
+    if truthy (lnot (call_method (lookup context scopeObject locals "query") "trim" []))
+      assign context scopeObject locals "items" (arr [])
+      return undefined
+    assign context scopeObject locals "loading" (bool true)
+    value0 = new_obj
+    obj_put value0 "text" (call_method (lookup context scopeObject locals "query") "trim" [])
+    onResult1 = fn (inputs1:Call) -> Value
+      callbackScope1 = childScope locals
+      obj_put callbackScope1 "r" (arg inputs1.args 0)
+      mut value1 = (lookup context scopeObject callbackScope1 "r")
+      if not (truthy value1)
+        value1 = (arr [])
+      if truthy (lnot (call_method (lookup context scopeObject callbackScope1 "win") "same" [(get (lookup context scopeObject callbackScope1 "bv") "items"), value1]))
+        mut value2 = (lookup context scopeObject callbackScope1 "r")
+        if not (truthy value2)
+          value2 = (arr [])
+        set (lookup context scopeObject callbackScope1 "bv") "items" value2
+      set (lookup context scopeObject callbackScope1 "bv") "loading" (bool false)
+      undefined
+    onResult2 = fn (inputs2:Call) -> Value
+      callbackScope2 = childScope locals
+      obj_put callbackScope2 "e" (arg inputs2.args 0)
+      set (lookup context scopeObject callbackScope2 "bv") "loading" (bool false)
+      call_method (get (lookup context scopeObject callbackScope2 "win") "toast") "show" [(lookup context scopeObject callbackScope2 "e"), (arr []), (bool true)]
+      undefined
+    call_method (lookup context scopeObject locals "win") "api" [(str "search"), (object value0), (fun "" onResult1), (fun "" onResult2)]
+    return undefined
+  if truthy (lnot (lookup context scopeObject locals "account"))
+    return undefined
+  assign context scopeObject locals "loading" (seq (get (lookup context scopeObject locals "items") "length") (num 0.0))
+  value3 = new_obj
+  obj_put value3 "account" (lookup context scopeObject locals "account")
+  obj_put value3 "section" (lookup context scopeObject locals "section")
+  obj_put locals "args" (object value3)
+  if truthy (get (lookup context scopeObject locals "stack") "length")
+    set (lookup context scopeObject locals "args") "folder" (get (get_idx (lookup context scopeObject locals "stack") (sub (get (lookup context scopeObject locals "stack") "length") (num 1.0))) "id")
+  onResult3 = fn (inputs3:Call) -> Value
+    callbackScope3 = childScope locals
+    obj_put callbackScope3 "r" (arg inputs3.args 0)
+    mut value4 = (lookup context scopeObject callbackScope3 "r")
+    if not (truthy value4)
+      value4 = (arr [])
+    if truthy (lnot (call_method (lookup context scopeObject callbackScope3 "win") "same" [(get (lookup context scopeObject callbackScope3 "bv") "items"), value4]))
+      mut value5 = (lookup context scopeObject callbackScope3 "r")
+      if not (truthy value5)
+        value5 = (arr [])
+      set (lookup context scopeObject callbackScope3 "bv") "items" value5
+    set (lookup context scopeObject callbackScope3 "bv") "loading" (bool false)
+    undefined
+  onResult4 = fn (inputs4:Call) -> Value
+    callbackScope4 = childScope locals
+    obj_put callbackScope4 "e" (arg inputs4.args 0)
+    set (lookup context scopeObject callbackScope4 "bv") "loading" (bool false)
+    call_method (get (lookup context scopeObject callbackScope4 "win") "toast") "show" [(lookup context scopeObject callbackScope4 "e"), (arr []), (bool true)]
+    undefined
+  call_method (lookup context scopeObject locals "win") "api" [(str "browse"), (lookup context scopeObject locals "args"), (fun "" onResult3), (fun "" onResult4)]
+  undefined
 
-pub def bv_openNamedCallback context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  dataValue.obj_put locals "i" (dataValue.arg arguments 0)
-  mut _q_t7 = (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "i") "name") (dataValue.lookup context scopeObject locals "n"))
-  if dataValue.truthy _q_t7
-    _q_t7 = (dataValue.get (dataValue.lookup context scopeObject locals "i") "folder")
-  _q_t7
+pub def bv_openNamedCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
+  locals = childScope parentEnv
+  obj_put locals "i" (arg arguments 0)
+  mut value7 = (seq (get (lookup context scopeObject locals "i") "name") (lookup context scopeObject locals "n"))
+  if truthy value7
+    value7 = (get (lookup context scopeObject locals "i") "folder")
+  value7
 
-pub def _q_fn_14 context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  _q_t14 = dataValue.new_obj
-  dataValue.obj_put _q_t14 "account" (dataValue.lookup context scopeObject locals "account")
-  dataValue.obj_put _q_t14 "root" (dataValue.get (dataValue.lookup context scopeObject locals "it") "root")
-  dataValue.obj_put _q_t14 "path" (dataValue.get (dataValue.lookup context scopeObject locals "it") "rel")
-  dataValue.obj_put _q_t14 "synced" (dataValue.lookup context scopeObject locals "on")
-  onResult5 = fn (inputs5:dataValue.Call) -> dataValue.Value
-    callbackScope5 = dataValue.childScope locals
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject callbackScope5 "bv") "reload" [])
-    mut _q_t15 = dataValue.undefined
-    if dataValue.truthy (dataValue.lookup context scopeObject callbackScope5 "on")
-      _q_t15 = (dataValue.add (dataValue.add (dataValue.str "“") (dataValue.get (dataValue.lookup context scopeObject callbackScope5 "it") "name")) (dataValue.str "” will be downloaded."))
-    else
-      _q_t15 = (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.str "“") (dataValue.get (dataValue.lookup context scopeObject callbackScope5 "it") "name")) (dataValue.str "” is now only in ")) (dataValue.get (dataValue.lookup context scopeObject callbackScope5 "bv") "cl")) (dataValue.str "; the copy on this computer went to the Trash."))
-    _ = (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject callbackScope5 "win") "toast") "show" [_q_t15])
-    dataValue.undefined
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "win") "api" [(dataValue.str "select"), (dataValue.object _q_t14), (dataValue.fun "" onResult5)])
-
-pub def setSynced context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "it" (dataValue.arg arguments 0)
-  dataValue.obj_put locals "on" (dataValue.arg arguments 1)
-  mut _q_t9 = (dataValue.seq (dataValue.lookup context scopeObject locals "section") (dataValue.str "shared_drives"))
-  if dataValue.truthy _q_t9
-    _q_t9 = (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject locals "stack") "length"))
-  if dataValue.truthy _q_t9
-    _q_t10 = dataValue.new_obj
-    dataValue.obj_put _q_t10 "account" (dataValue.lookup context scopeObject locals "account")
-    dataValue.obj_put _q_t10 "sync_shared_drives" (dataValue.lookup context scopeObject locals "on")
-    onResult6 = fn (inputs6:dataValue.Call) -> dataValue.Value
-      callbackScope6 = dataValue.childScope locals
-      mut _q_t11 = dataValue.undefined
-      if dataValue.truthy (dataValue.lookup context scopeObject callbackScope6 "on")
-        _q_t11 = (dataValue.str "Shared drives will sync into “Shared drives” in your Canopy folder.")
-      else
-        _q_t11 = (dataValue.str "Shared drives won't sync any more.")
-      (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject callbackScope6 "win") "toast") "show" [_q_t11])
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "win") "api" [(dataValue.str "set_account"), (dataValue.object _q_t10), (dataValue.fun "" onResult6)])
-    return dataValue.undefined
-  mut _q_t12 = (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "it") "root") dataValue.nullValue)
-  if not (dataValue.truthy _q_t12)
-    _q_t12 = (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "it") "root") dataValue.undefined)
-  if dataValue.truthy _q_t12
-    _q_t13 = dataValue.new_obj
-    dataValue.obj_put _q_t13 "text" (dataValue.str "Open")
-    onResult7 = fn (inputs7:dataValue.Call) -> dataValue.Value
-      callbackScope7 = dataValue.childScope locals
-      (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject callbackScope7 "win") "cn") "openUrl" [(dataValue.get (dataValue.lookup context scopeObject callbackScope7 "it") "web")])
-    dataValue.obj_put _q_t13 "run" (dataValue.fun "" onResult7)
-    _ = (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "win") "toast") "show" [(dataValue.str "Items shared with you sync once they're in My Drive: open it on the web and choose Add shortcut to Drive."), (dataValue.arr [(dataValue.object _q_t13)])])
-    return dataValue.undefined
-  dataValue.obj_put locals "go" (dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = _q_fn_14 context scopeObject locals invocation.args))
-  mut _q_t16 = (dataValue.lnot (dataValue.lookup context scopeObject locals "on"))
-  if dataValue.truthy _q_t16
-    mut _q_t17 = (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "it") "sync") (dataValue.str "synced"))
-    if not (dataValue.truthy _q_t17)
-      _q_t17 = (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "it") "sync") (dataValue.str "partial"))
-    _q_t16 = _q_t17
-  if dataValue.truthy _q_t16
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "win") "confirmSheet" [(dataValue.add (dataValue.add (dataValue.str "Remove “") (dataValue.get (dataValue.lookup context scopeObject locals "it") "name")) (dataValue.str "” from this computer?")), (dataValue.add (dataValue.add (dataValue.str "It stays in ") (dataValue.get (dataValue.lookup context scopeObject locals "bv") "cl")) (dataValue.str ", and you can tick it again any time. The copy on this computer goes to the Trash.")), (dataValue.str "Remove from This Computer"), (dataValue.lookup context scopeObject locals "go")])
+pub def setSynced context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "it" (arg arguments 0)
+  obj_put locals "on" (arg arguments 1)
+  mut value9 = (seq (lookup context scopeObject locals "section") (str "shared_drives"))
+  if truthy value9
+    value9 = (lnot (get (lookup context scopeObject locals "stack") "length"))
+  if truthy value9
+    value10 = new_obj
+    obj_put value10 "account" (lookup context scopeObject locals "account")
+    obj_put value10 "sync_shared_drives" (lookup context scopeObject locals "on")
+    onResult6 = fn (inputs6:Call) -> Value
+      callbackScope6 = childScope locals
+      value11 = if truthy (lookup context scopeObject callbackScope6 "on") then (str "Shared drives will sync into “Shared drives” in your Canopy folder.") else (str "Shared drives won't sync any more.")
+      (call_method (get (lookup context scopeObject callbackScope6 "win") "toast") "show" [value11])
+    call_method (lookup context scopeObject locals "win") "api" [(str "set_account"), (object value10), (fun "" onResult6)]
+    return undefined
+  mut value12 = (seq (get (lookup context scopeObject locals "it") "root") nullValue)
+  if not (truthy value12)
+    value12 = (seq (get (lookup context scopeObject locals "it") "root") undefined)
+  if truthy value12
+    value13 = new_obj
+    obj_put value13 "text" (str "Open")
+    onResult7 = fn (inputs7:Call) -> Value
+      callbackScope7 = childScope locals
+      (call_method (get (lookup context scopeObject callbackScope7 "win") "cn") "openUrl" [(get (lookup context scopeObject callbackScope7 "it") "web")])
+    obj_put value13 "run" (fun "" onResult7)
+    call_method (get (lookup context scopeObject locals "win") "toast") "show" [(str "Items shared with you sync once they're in My Drive: open it on the web and choose Add shortcut to Drive."), (arr [(object value13)])]
+    return undefined
+  onResultStage11 = fn (replyStage11:Call) -> Value
+    replyScopeStage11 = childScope locals
+    value14 = new_obj
+    obj_put value14 "account" (lookup context scopeObject replyScopeStage11 "account")
+    obj_put value14 "root" (get (lookup context scopeObject replyScopeStage11 "it") "root")
+    obj_put value14 "path" (get (lookup context scopeObject replyScopeStage11 "it") "rel")
+    obj_put value14 "synced" (lookup context scopeObject replyScopeStage11 "on")
+    onResult5 = fn (inputs5:Call) -> Value
+      callbackScope5 = childScope replyScopeStage11
+      call_method (lookup context scopeObject callbackScope5 "bv") "reload" []
+      value15 = if truthy (lookup context scopeObject callbackScope5 "on") then (add (add (str "“") (get (lookup context scopeObject callbackScope5 "it") "name")) (str "” will be downloaded.")) else (add (add (add (add (str "“") (get (lookup context scopeObject callbackScope5 "it") "name")) (str "” is now only in ")) (get (lookup context scopeObject callbackScope5 "bv") "cl")) (str "; the copy on this computer went to the Trash."))
+      call_method (get (lookup context scopeObject callbackScope5 "win") "toast") "show" [value15]
+      undefined
+    (call_method (lookup context scopeObject replyScopeStage11 "win") "api" [(str "select"), (object value14), (fun "" onResult5)])
+  obj_put locals "go" (fun "" onResultStage11)
+  mut value16 = (lnot (lookup context scopeObject locals "on"))
+  if truthy value16
+    mut value17 = (seq (get (lookup context scopeObject locals "it") "sync") (str "synced"))
+    if not (truthy value17)
+      value17 = (seq (get (lookup context scopeObject locals "it") "sync") (str "partial"))
+    value16 = value17
+  if truthy value16
+    call_method (lookup context scopeObject locals "win") "confirmSheet" [(add (add (str "Remove “") (get (lookup context scopeObject locals "it") "name")) (str "” from this computer?")), (add (add (str "It stays in ") (get (lookup context scopeObject locals "bv") "cl")) (str ", and you can tick it again any time. The copy on this computer goes to the Trash.")), (str "Remove from This Computer"), (lookup context scopeObject locals "go")]
   else
-    _ = (dataValue.invoke context scopeObject locals "go" [])
-  dataValue.undefined
+    invoke context scopeObject locals "go" []
+  undefined
 
-pub def iconFor context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "it" (dataValue.arg arguments 0)
-  if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "it") "folder")
-    mut _q_t18 = dataValue.undefined
-    if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "it") "shared")
-      _q_t18 = (dataValue.str "folder-publicshare|folder")
-    else
-      _q_t18 = (dataValue.str "folder")
-    return _q_t18
-  mut _q_t19 = (dataValue.get (dataValue.lookup context scopeObject locals "it") "mime")
-  if not (dataValue.truthy _q_t19)
-    _q_t19 = (dataValue.str "")
-  dataValue.obj_put locals "m" _q_t19
-  if dataValue.truthy (dataValue.ge (dataValue.call_method (dataValue.lookup context scopeObject locals "m") "indexOf" [(dataValue.str "google-apps.document")]) (dataValue.num 0.0))
-    return (dataValue.str "x-office-document")
-  if dataValue.truthy (dataValue.ge (dataValue.call_method (dataValue.lookup context scopeObject locals "m") "indexOf" [(dataValue.str "google-apps.spreadsheet")]) (dataValue.num 0.0))
-    return (dataValue.str "x-office-spreadsheet")
-  if dataValue.truthy (dataValue.ge (dataValue.call_method (dataValue.lookup context scopeObject locals "m") "indexOf" [(dataValue.str "google-apps.presentation")]) (dataValue.num 0.0))
-    return (dataValue.str "x-office-presentation")
-  if dataValue.truthy (dataValue.ge (dataValue.call_method (dataValue.lookup context scopeObject locals "m") "indexOf" [(dataValue.str "google-apps.drawing")]) (dataValue.num 0.0))
-    return (dataValue.str "x-office-drawing")
-  if dataValue.truthy (dataValue.ge (dataValue.call_method (dataValue.lookup context scopeObject locals "m") "indexOf" [(dataValue.str "google-apps")]) (dataValue.num 0.0))
-    return (dataValue.str "text-html")
-  return (dataValue.add (dataValue.add (dataValue.add (dataValue.call_method (dataValue.lookup context scopeObject locals "m") "replace" [(dataValue.str "/"), (dataValue.str "-")]) (dataValue.str "|")) (dataValue.get_idx (dataValue.call_method (dataValue.lookup context scopeObject locals "m") "split" [(dataValue.str "/")]) (dataValue.num 0.0))) (dataValue.str "-x-generic|application-x-generic|unknown|text-x-generic"))
-  dataValue.undefined
+pub def iconFor context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "it" (arg arguments 0)
+  if truthy (get (lookup context scopeObject locals "it") "folder")
+    value18 = if truthy (get (lookup context scopeObject locals "it") "shared") then (str "folder-publicshare|folder") else (str "folder")
+    return value18
+  value19 = orDefault (get (lookup context scopeObject locals "it") "mime") (str "")
+  obj_put locals "m" value19
+  if truthy (ge (call_method (lookup context scopeObject locals "m") "indexOf" [(str "google-apps.document")]) (num 0.0))
+    return (str "x-office-document")
+  if truthy (ge (call_method (lookup context scopeObject locals "m") "indexOf" [(str "google-apps.spreadsheet")]) (num 0.0))
+    return (str "x-office-spreadsheet")
+  if truthy (ge (call_method (lookup context scopeObject locals "m") "indexOf" [(str "google-apps.presentation")]) (num 0.0))
+    return (str "x-office-presentation")
+  if truthy (ge (call_method (lookup context scopeObject locals "m") "indexOf" [(str "google-apps.drawing")]) (num 0.0))
+    return (str "x-office-drawing")
+  if truthy (ge (call_method (lookup context scopeObject locals "m") "indexOf" [(str "google-apps")]) (num 0.0))
+    return (str "text-html")
+  return (add (add (add (call_method (lookup context scopeObject locals "m") "replace" [(str "/"), (str "-")]) (str "|")) (get_idx (call_method (lookup context scopeObject locals "m") "split" [(str "/")]) (num 0.0))) (str "-x-generic|application-x-generic|unknown|text-x-generic"))
+  undefined
 
-pub def stateTip context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "s" (dataValue.arg arguments 0)
-  _q_t21 = dataValue.new_obj
-  dataValue.obj_put _q_t21 "synced" (dataValue.add (dataValue.str "On this computer and in ") (dataValue.get (dataValue.lookup context scopeObject locals "bv") "cl"))
-  dataValue.obj_put _q_t21 "pending" (dataValue.str "Being downloaded")
-  dataValue.obj_put _q_t21 "partial" (dataValue.str "Some of what's inside is on this computer")
-  dataValue.obj_put _q_t21 "cloud" (dataValue.add (dataValue.str "Only in ") (dataValue.get (dataValue.lookup context scopeObject locals "bv") "cl"))
-  mut _q_t20 = (dataValue.get_idx (dataValue.object _q_t21) (dataValue.lookup context scopeObject locals "s"))
-  if not (dataValue.truthy _q_t20)
-    _q_t20 = (dataValue.str "")
-  return _q_t20
-  dataValue.undefined
+pub def stateTip context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "s" (arg arguments 0)
+  value21 = new_obj
+  obj_put value21 "synced" (add (str "On this computer and in ") (get (lookup context scopeObject locals "bv") "cl"))
+  obj_put value21 "pending" (str "Being downloaded")
+  obj_put value21 "partial" (str "Some of what's inside is on this computer")
+  obj_put value21 "cloud" (add (str "Only in ") (get (lookup context scopeObject locals "bv") "cl"))
+  value20 = orDefault (get_idx (object value21) (lookup context scopeObject locals "s")) (str "")
+  return value20
+  undefined
 
 pub def buildRow_delegate buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "Row"
-    ui.property "modelData" "var" (dataValue.undefined)
-    ui.property "index" "int" (dataValue.num 0.0)
-    ui.num "spacing" 2.0
-    ui.Widget "GLabel"
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.gt (ui.lookup s "index") (dataValue.num 0.0))
-      ui.text "text" "›"
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "fgTertiary")
-      ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-    ui.Widget "GButton"
-      ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "modelData") "name")
-      ui.live "tip" fn (s:ui.Scope) -> ui.Value
-        (dataValue.add (dataValue.str "Go to ") (dataValue.get (ui.lookup s "modelData") "name"))
+  Row
+    @property modelData: var = (undefined)
+    @property index: int = (num 0.0)
+    spacing: 2.0
+    GLabel
+      visible: gt (ui.lookup s "index") (num 0.0)
+      text: "›"
+      color: get (ui.lookup s "Theme") "fgTertiary"
+      anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+    GButton
+      text: get (ui.lookup s "modelData") "name"
+      tip:
+        (add (str "Go to ") (get (ui.lookup s "modelData") "name"))
       ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-        locals = dataValue.rootScope
-        if dataValue.truthy (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject locals "bv") "searching"))
-          _ = (dataValue.set (dataValue.lookup context scopeObject locals "bv") "stack" (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "bv") "stack") "slice" [(dataValue.num 0.0), (dataValue.lookup context scopeObject locals "index")]))
-          _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "bv") "reload" [])
-        dataValue.undefined
+        locals = rootScope
+        if truthy (lnot (get (lookup context scopeObject locals "bv") "searching"))
+          set (lookup context scopeObject locals "bv") "stack" (call_method (get (lookup context scopeObject locals "bv") "stack") "slice" [(num 0.0), (lookup context scopeObject locals "index")])
+          call_method (lookup context scopeObject locals "bv") "reload" []
+        undefined
 
-pub def GCheck_nextCheckStateCallback context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  mut _q_t34 = dataValue.undefined
-  if dataValue.truthy (dataValue.seq (dataValue.lookup context scopeObject locals "checkState") (dataValue.get (dataValue.lookup context scopeObject locals "bv") "_chkChecked"))
-    _q_t34 = (dataValue.get (dataValue.lookup context scopeObject locals "bv") "_chkUnchecked")
-  else
-    _q_t34 = (dataValue.get (dataValue.lookup context scopeObject locals "bv") "_chkChecked")
-  return _q_t34
-  dataValue.undefined
+pub def GCheck_nextCheckStateCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
+  locals = childScope parentEnv
+  value34 = if truthy (seq (lookup context scopeObject locals "checkState") (get (lookup context scopeObject locals "bv") "_chkChecked")) then (get (lookup context scopeObject locals "bv") "_chkUnchecked") else (get (lookup context scopeObject locals "bv") "_chkChecked")
+  return value34
+  undefined
 
 pub def buildRectangle_delegate buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view2
 
 def view2 -> ui.Entry
-  ui.Widget "Rectangle"
-    ui.id "row"
-    ui.property "modelData" "var" (dataValue.undefined)
-    ui.property "index" "int" (dataValue.num 0.0)
-    ui.readonly "it" "var" (dataValue.undefined)
-    ui.live "it" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "modelData")
-    ui.explicit "width"
-    ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "list") "width")
-    ui.explicit "height"
-    ui.live "height" fn (s:ui.Scope) -> ui.Value
-      (dataValue.add (dataValue.get (ui.lookup s "Theme") "rowHeight") (dataValue.num 8.0))
-    ui.live "color" fn (s:ui.Scope) -> ui.Value
-      mut _q_t22 = dataValue.undefined
-      if dataValue.truthy (dataValue.get (ui.lookup s "rowHover") "hovered")
-        _q_t22 = (dataValue.get (ui.lookup s "Theme") "hover")
+  Rectangle
+    @id row
+    @property modelData: var = (undefined)
+    @property index: int = (num 0.0)
+    @readonly it: var = (undefined)
+    it: ui.lookup s "modelData"
+    width: get (ui.lookup s "list") "width"
+    height:
+      (add (get (ui.lookup s "Theme") "rowHeight") (num 8.0))
+    color:
+      mut value22 = undefined
+      if truthy (get (ui.lookup s "rowHover") "hovered")
+        value22 = (get (ui.lookup s "Theme") "hover")
       else
-        mut _q_t23 = dataValue.undefined
-        if dataValue.truthy (dataValue.mod (ui.lookup s "index") (dataValue.num 2.0))
-          _q_t23 = (dataValue.get (ui.lookup s "Theme") "rowAlt")
-        else
-          _q_t23 = (dataValue.str "transparent")
-        _q_t22 = _q_t23
-      _q_t22
-    ui.Widget "HoverHandler"
-      ui.id "rowHover"
-    ui.Widget "MouseArea"
-      ui.id "rm"
-      ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-      ui.action "doubleClicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "bv") "activate" [(dataValue.get (ui.lookup s "row") "it")]))
-    ui.Widget "Row"
-      ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-      ui.num "spacing" 0.0
-      ui.Widget "Item"
-        ui.explicit "width"
-        ui.num "width" 40.0
-        ui.explicit "height"
-        ui.live "height" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "row") "height")
-        ui.Widget "GCheck"
-          ui.live "centerIn" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-          ui.flag "tristate" true
-          ui.live "checked" fn (s:ui.Scope) -> ui.Value
-            mut _q_t24 = (dataValue.seq (dataValue.get (dataValue.get (ui.lookup s "row") "it") "sync") (dataValue.str "synced"))
-            if not (dataValue.truthy _q_t24)
-              _q_t24 = (dataValue.seq (dataValue.get (dataValue.get (ui.lookup s "row") "it") "sync") (dataValue.str "pending"))
-            _q_t24
-          ui.live "checkState" fn (s:ui.Scope) -> ui.Value
-            mut _q_t25 = (dataValue.seq (dataValue.get (dataValue.get (ui.lookup s "row") "it") "sync") (dataValue.str "synced"))
-            if not (dataValue.truthy _q_t25)
-              _q_t25 = (dataValue.seq (dataValue.get (dataValue.get (ui.lookup s "row") "it") "sync") (dataValue.str "pending"))
-            mut _q_t26 = dataValue.undefined
-            if dataValue.truthy _q_t25
-              _q_t26 = (dataValue.get (ui.lookup s "bv") "_chkChecked")
+        value23 = if truthy (mod (ui.lookup s "index") (num 2.0)) then (get (ui.lookup s "Theme") "rowAlt") else (str "transparent")
+        value22 = value23
+      value22
+    HoverHandler
+      @id rowHover
+    MouseArea
+      @id rm
+      anchors.fill: ui.lookup s "parent"
+      ui.action "doubleClicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "bv") "activate" [(get (ui.lookup s "row") "it")]))
+    Row
+      anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+      spacing: 0.0
+      Item
+        width: 40.0
+        height: get (ui.lookup s "row") "height"
+        GCheck
+          anchors.centerIn: ui.lookup s "parent"
+          tristate: true
+          checked:
+            mut value24 = (seq (get (get (ui.lookup s "row") "it") "sync") (str "synced"))
+            if not (truthy value24)
+              value24 = (seq (get (get (ui.lookup s "row") "it") "sync") (str "pending"))
+            value24
+          checkState:
+            mut value25 = (seq (get (get (ui.lookup s "row") "it") "sync") (str "synced"))
+            if not (truthy value25)
+              value25 = (seq (get (get (ui.lookup s "row") "it") "sync") (str "pending"))
+            mut value26 = undefined
+            if truthy value25
+              value26 = (get (ui.lookup s "bv") "_chkChecked")
             else
-              mut _q_t27 = dataValue.undefined
-              if dataValue.truthy (dataValue.seq (dataValue.get (dataValue.get (ui.lookup s "row") "it") "sync") (dataValue.str "partial"))
-                _q_t27 = (dataValue.get (ui.lookup s "bv") "_chkPartial")
-              else
-                _q_t27 = (dataValue.get (ui.lookup s "bv") "_chkUnchecked")
-              _q_t26 = _q_t27
-            _q_t26
-          ui.live "enabled" fn (s:ui.Scope) -> ui.Value
-            mut _q_t29 = (dataValue.sne (dataValue.get (dataValue.get (ui.lookup s "row") "it") "root") dataValue.nullValue)
-            if dataValue.truthy _q_t29
-              _q_t29 = (dataValue.sne (dataValue.get (dataValue.get (ui.lookup s "row") "it") "root") dataValue.undefined)
-            mut _q_t28 = _q_t29
-            if not (dataValue.truthy _q_t28)
-              mut _q_t30 = (dataValue.seq (dataValue.get (ui.lookup s "bv") "section") (dataValue.str "shared_drives"))
-              if dataValue.truthy _q_t30
-                _q_t30 = (dataValue.lnot (dataValue.get (dataValue.get (ui.lookup s "bv") "stack") "length"))
-              _q_t28 = _q_t30
-            _q_t28
-          ui.live "tip" fn (s:ui.Scope) -> ui.Value
-            mut _q_t31 = (dataValue.sne (dataValue.get (dataValue.get (ui.lookup s "row") "it") "root") dataValue.nullValue)
-            if dataValue.truthy _q_t31
-              _q_t31 = (dataValue.sne (dataValue.get (dataValue.get (ui.lookup s "row") "it") "root") dataValue.undefined)
-            mut _q_t32 = dataValue.undefined
-            if dataValue.truthy _q_t31
-              mut _q_t33 = dataValue.undefined
-              if dataValue.truthy (dataValue.seq (ui.lookup s "checkState") (dataValue.get (ui.lookup s "bv") "_chkChecked"))
-                _q_t33 = (dataValue.str "Kept on this computer: untick to keep it only in Google Drive")
-              else
-                _q_t33 = (dataValue.str "Only in Google Drive: tick to keep a copy on this computer")
-              _q_t32 = _q_t33
+              value27 = if truthy (seq (get (get (ui.lookup s "row") "it") "sync") (str "partial")) then (get (ui.lookup s "bv") "_chkPartial") else (get (ui.lookup s "bv") "_chkUnchecked")
+              value26 = value27
+            value26
+          enabled:
+            mut value29 = (sne (get (get (ui.lookup s "row") "it") "root") nullValue)
+            if truthy value29
+              value29 = (sne (get (get (ui.lookup s "row") "it") "root") undefined)
+            mut value28 = value29
+            if not (truthy value28)
+              mut value30 = (seq (get (ui.lookup s "bv") "section") (str "shared_drives"))
+              if truthy value30
+                value30 = (lnot (get (get (ui.lookup s "bv") "stack") "length"))
+              value28 = value30
+            value28
+          tip:
+            mut value31 = (sne (get (get (ui.lookup s "row") "it") "root") nullValue)
+            if truthy value31
+              value31 = (sne (get (get (ui.lookup s "row") "it") "root") undefined)
+            mut value32 = undefined
+            if truthy value31
+              value33 = if truthy (seq (ui.lookup s "checkState") (get (ui.lookup s "bv") "_chkChecked")) then (str "Kept on this computer: untick to keep it only in Google Drive") else (str "Only in Google Drive: tick to keep a copy on this computer")
+              value32 = value33
             else
-              _q_t32 = (dataValue.str "Shared items sync once they're added to My Drive")
-            _q_t32
+              value32 = (str "Shared items sync once they're added to My Drive")
+            value32
           ui.bind "nextCheckState" fn (context:i64, scopeObject:i64) -> ui.Value
-            locals = dataValue.rootScope
-            (dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = GCheck_nextCheckStateCallback context scopeObject locals invocation.args))
+            locals = rootScope
+            (fun "" (fn (invocation:Call) -> Value = GCheck_nextCheckStateCallback context scopeObject locals invocation.args))
           ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-            locals = dataValue.rootScope
-            mut _q_t35 = (dataValue.sne (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "row") "it") "sync") (dataValue.str "synced"))
-            if dataValue.truthy _q_t35
-              _q_t35 = (dataValue.sne (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "row") "it") "sync") (dataValue.str "pending"))
-            _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "bv") "setSynced" [(dataValue.get (dataValue.lookup context scopeObject locals "row") "it"), _q_t35])
-            dataValue.undefined
-      ui.Widget "GIcon"
-        ui.live "name" fn (s:ui.Scope) -> ui.Value
-          (dataValue.call_method (ui.lookup s "bv") "iconFor" [(dataValue.get (ui.lookup s "row") "it")])
-        ui.num "size" 20.0
-        ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-      ui.Widget "Item"
-        ui.explicit "width"
-        ui.num "width" 10.0
-        ui.explicit "height"
-        ui.num "height" 1.0
-      ui.Widget "GLabel"
-        ui.explicit "width"
-        ui.live "width" fn (s:ui.Scope) -> ui.Value
-          (dataValue.sub (dataValue.get (ui.lookup s "cols") "nameW") (dataValue.get (ui.lookup s "acts") "width"))
-        ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (dataValue.get (ui.lookup s "row") "it") "name")
-        ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-      ui.Widget "Row"
-        ui.id "acts"
-        ui.live "opacity" fn (s:ui.Scope) -> ui.Value
-          mut _q_t36 = dataValue.undefined
-          if dataValue.truthy (dataValue.get (ui.lookup s "rowHover") "hovered")
-            _q_t36 = (dataValue.num 1.0)
-          else
-            _q_t36 = (dataValue.num 0.0)
-          _q_t36
-        ui.live "enabled" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "rowHover") "hovered")
-        ui.num "spacing" 2.0
-        ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-        ui.Widget "Behavior"
+            locals = rootScope
+            mut value35 = (sne (get (get (lookup context scopeObject locals "row") "it") "sync") (str "synced"))
+            if truthy value35
+              value35 = (sne (get (get (lookup context scopeObject locals "row") "it") "sync") (str "pending"))
+            call_method (lookup context scopeObject locals "bv") "setSynced" [(get (lookup context scopeObject locals "row") "it"), value35]
+            undefined
+      GIcon
+        name:
+          (call_method (ui.lookup s "bv") "iconFor" [(get (ui.lookup s "row") "it")])
+        size: 20.0
+        anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+      Item
+        width: 10.0
+        height: 1.0
+      GLabel
+        width:
+          (sub (get (ui.lookup s "cols") "nameW") (get (ui.lookup s "acts") "width"))
+        text: get (get (ui.lookup s "row") "it") "name"
+        anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+      Row
+        @id acts
+        opacity:
+          value36 = if truthy (get (ui.lookup s "rowHover") "hovered") then (num 1.0) else (num 0.0)
+          value36
+        enabled: get (ui.lookup s "rowHover") "hovered"
+        spacing: 2.0
+        anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+        Behavior
           ui.reference "animation" 11
-          ui.Widget "NumberAnimation"
-            ui.live "duration" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "fast")
+          NumberAnimation
+            duration: get (ui.lookup s "Theme") "fast"
             ui.reference "target" 9
-            ui.text "property" "opacity"
-        ui.Widget "GButton"
-          ui.live "visible" fn (s:ui.Scope) -> ui.Value
-            (dataValue.lnot (dataValue.lnot (dataValue.get (dataValue.get (ui.lookup s "row") "it") "local")))
-          ui.text "iconName" "folder-open"
-          ui.num "implicitHeight" 24.0
-          ui.text "tip" "Show on this computer"
+            property: "opacity"
+        GButton
+          visible:
+            (lnot (lnot (get (get (ui.lookup s "row") "it") "local")))
+          iconName: "folder-open"
+          implicitHeight: 24.0
+          tip: "Show on this computer"
           ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-            locals = dataValue.rootScope
-            _ = (dataValue.call_method (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "bv") "win") "cn") "showInFiles" [(dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "row") "it") "local")])
-            dataValue.undefined
-        ui.Widget "GButton"
-          ui.text "iconName" "internet-web-browser|applications-internet"
-          ui.num "implicitHeight" 24.0
-          ui.text "tip" "Open on drive.google.com"
+            locals = rootScope
+            call_method (get (get (lookup context scopeObject locals "bv") "win") "cn") "showInFiles" [(get (get (lookup context scopeObject locals "row") "it") "local")]
+            undefined
+        GButton
+          iconName: "internet-web-browser|applications-internet"
+          implicitHeight: 24.0
+          tip: "Open on drive.google.com"
           ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-            locals = dataValue.rootScope
-            _ = (dataValue.call_method (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "bv") "win") "cn") "openUrl" [(dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "row") "it") "web")])
-            dataValue.undefined
-        ui.Widget "GButton"
-          ui.text "iconName" "edit-copy|insert-link"
-          ui.num "implicitHeight" 24.0
-          ui.text "tip" "Copy the link"
+            locals = rootScope
+            call_method (get (get (lookup context scopeObject locals "bv") "win") "cn") "openUrl" [(get (get (lookup context scopeObject locals "row") "it") "web")]
+            undefined
+        GButton
+          iconName: "edit-copy|insert-link"
+          implicitHeight: 24.0
+          tip: "Copy the link"
           ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-            locals = dataValue.rootScope
-            _ = (dataValue.call_method (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "bv") "win") "cn") "copyText" [(dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "row") "it") "web")])
-            _ = (dataValue.call_method (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "bv") "win") "toast") "show" [(dataValue.str "Link copied.")])
-            dataValue.undefined
-        ui.Widget "GButton"
-          ui.live "visible" fn (s:ui.Scope) -> ui.Value
-            mut _q_t38 = (dataValue.get (dataValue.get (ui.lookup s "row") "it") "id")
-            if dataValue.truthy _q_t38
-              _q_t38 = (dataValue.sne (dataValue.get (ui.lookup s "bv") "section") (dataValue.str "shared_drives"))
-            mut _q_t37 = _q_t38
-            if not (dataValue.truthy _q_t37)
-              _q_t37 = (dataValue.gt (dataValue.get (dataValue.get (ui.lookup s "bv") "stack") "length") (dataValue.num 0.0))
-            _q_t37
-          ui.text "iconName" "emblem-shared|document-share|send-to"
-          ui.num "implicitHeight" 24.0
-          ui.text "tip" "Share…"
+            locals = rootScope
+            call_method (get (get (lookup context scopeObject locals "bv") "win") "cn") "copyText" [(get (get (lookup context scopeObject locals "row") "it") "web")]
+            call_method (get (get (lookup context scopeObject locals "bv") "win") "toast") "show" [(str "Link copied.")]
+            undefined
+        GButton
+          visible:
+            mut value38 = (get (get (ui.lookup s "row") "it") "id")
+            if truthy value38
+              value38 = (sne (get (ui.lookup s "bv") "section") (str "shared_drives"))
+            mut value37 = value38
+            if not (truthy value37)
+              value37 = (gt (get (get (ui.lookup s "bv") "stack") "length") (num 0.0))
+            value37
+          iconName: "emblem-shared|document-share|send-to"
+          implicitHeight: 24.0
+          tip: "Share…"
           ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-            locals = dataValue.rootScope
-            _q_t39 = dataValue.new_obj
-            dataValue.obj_put _q_t39 "account" (dataValue.get (dataValue.lookup context scopeObject locals "bv") "account")
-            dataValue.obj_put _q_t39 "id" (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "row") "it") "id")
-            _ = (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "bv") "win") "openShare" [(dataValue.object _q_t39)])
-            dataValue.undefined
-        ui.Widget "GButton"
-          ui.live "visible" fn (s:ui.Scope) -> ui.Value
-            mut _q_t40 = (dataValue.lnot (dataValue.lnot (dataValue.get (dataValue.get (ui.lookup s "row") "it") "id")))
-            if dataValue.truthy _q_t40
-              _q_t40 = (dataValue.sne (dataValue.get (dataValue.get (ui.lookup s "row") "it") "starred") dataValue.undefined)
-            _q_t40
-          ui.live "iconName" fn (s:ui.Scope) -> ui.Value
-            mut _q_t41 = dataValue.undefined
-            if dataValue.truthy (dataValue.get (dataValue.get (ui.lookup s "row") "it") "starred")
-              _q_t41 = (dataValue.str "starred|emblem-favorite")
-            else
-              _q_t41 = (dataValue.str "non-starred|bookmark-new")
-            _q_t41
-          ui.num "implicitHeight" 24.0
-          ui.live "tip" fn (s:ui.Scope) -> ui.Value
-            mut _q_t42 = dataValue.undefined
-            if dataValue.truthy (dataValue.get (dataValue.get (ui.lookup s "row") "it") "starred")
-              _q_t42 = (dataValue.str "Remove the star")
-            else
-              _q_t42 = (dataValue.str "Star it (find it under Starred)")
-            _q_t42
+            locals = rootScope
+            value39 = new_obj
+            obj_put value39 "account" (get (lookup context scopeObject locals "bv") "account")
+            obj_put value39 "id" (get (get (lookup context scopeObject locals "row") "it") "id")
+            call_method (get (lookup context scopeObject locals "bv") "win") "openShare" [(object value39)]
+            undefined
+        GButton
+          visible:
+            mut value40 = (lnot (lnot (get (get (ui.lookup s "row") "it") "id")))
+            if truthy value40
+              value40 = (sne (get (get (ui.lookup s "row") "it") "starred") undefined)
+            value40
+          iconName:
+            value41 = if truthy (get (get (ui.lookup s "row") "it") "starred") then (str "starred|emblem-favorite") else (str "non-starred|bookmark-new")
+            value41
+          implicitHeight: 24.0
+          tip:
+            value42 = if truthy (get (get (ui.lookup s "row") "it") "starred") then (str "Remove the star") else (str "Star it (find it under Starred)")
+            value42
           ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-            locals = dataValue.rootScope
-            _q_t43 = dataValue.new_obj
-            dataValue.obj_put _q_t43 "account" (dataValue.get (dataValue.lookup context scopeObject locals "bv") "account")
-            dataValue.obj_put _q_t43 "id" (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "row") "it") "id")
-            dataValue.obj_put _q_t43 "on" (dataValue.lnot (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "row") "it") "starred"))
-            _ = (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "bv") "win") "api" [(dataValue.str "star"), (dataValue.object _q_t43), (dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = (dataValue.call_method (dataValue.lookup context scopeObject locals "bv") "reload" [])))])
-            dataValue.undefined
-      ui.Widget "GLabel"
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "cols") "sizeW")
-        ui.live "text" fn (s:ui.Scope) -> ui.Value
-          mut _q_t44 = dataValue.undefined
-          if dataValue.truthy (dataValue.get (dataValue.get (ui.lookup s "row") "it") "folder")
-            _q_t44 = (dataValue.str "—")
-          else
-            _q_t44 = (dataValue.call_method (dataValue.get (ui.lookup s "bv") "win") "size" [(dataValue.get (dataValue.get (ui.lookup s "row") "it") "size")])
-          _q_t44
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "fgSecondary")
-        ui.live "horizontalAlignment" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "AlignRight")
-        ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-      ui.Widget "Row"
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "cols") "dateW")
-        ui.num "leftPadding" 18.0
-        ui.num "spacing" 6.0
-        ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-        ui.Widget "GLabel"
-          ui.explicit "width"
-          ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.sub (dataValue.get (ui.lookup s "cols") "dateW") (dataValue.num 48.0))
-          ui.live "text" fn (s:ui.Scope) -> ui.Value
-            mut _q_t45 = dataValue.undefined
-            if dataValue.truthy (dataValue.get (dataValue.get (ui.lookup s "row") "it") "mtime")
-              _q_t45 = (dataValue.call_method (dataValue.construct (ui.lookup s "Date") [(dataValue.mul (dataValue.get (dataValue.get (ui.lookup s "row") "it") "mtime") (dataValue.num 1000.0))]) "toLocaleDateString" [(dataValue.call_method (ui.lookup s "Qt") "locale" []), (dataValue.get (ui.lookup s "Locale") "ShortFormat")])
-            else
-              _q_t45 = (dataValue.str "")
-            _q_t45
-          ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "fgSecondary")
-          ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-        ui.Widget "SyncBadge"
-          ui.live "sync" fn (s:ui.Scope) -> ui.Value
-            mut _q_t46 = dataValue.undefined
-            if dataValue.truthy (dataValue.seq (dataValue.get (dataValue.get (ui.lookup s "row") "it") "sync") (dataValue.str "pending"))
-              _q_t46 = (dataValue.str "P")
-            else
-              _q_t46 = (dataValue.get (dataValue.get (ui.lookup s "row") "it") "sync")
-            _q_t46
-          ui.num "size" 14.0
-          ui.live "tip" fn (s:ui.Scope) -> ui.Value
-            (dataValue.call_method (ui.lookup s "bv") "stateTip" [(dataValue.get (dataValue.get (ui.lookup s "row") "it") "sync")])
-          ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
+            locals = rootScope
+            value43 = new_obj
+            obj_put value43 "account" (get (lookup context scopeObject locals "bv") "account")
+            obj_put value43 "id" (get (get (lookup context scopeObject locals "row") "it") "id")
+            obj_put value43 "on" (lnot (get (get (lookup context scopeObject locals "row") "it") "starred"))
+            call_method (get (lookup context scopeObject locals "bv") "win") "api" [(str "star"), (object value43), (fun "" (fn (invocation:Call) -> Value = (call_method (lookup context scopeObject locals "bv") "reload" [])))]
+            undefined
+      GLabel
+        width: get (ui.lookup s "cols") "sizeW"
+        text:
+          value44 = if truthy (get (get (ui.lookup s "row") "it") "folder") then (str "—") else (call_method (get (ui.lookup s "bv") "win") "size" [(get (get (ui.lookup s "row") "it") "size")])
+          value44
+        color: get (ui.lookup s "Theme") "fgSecondary"
+        horizontalAlignment: get (ui.lookup s "Text") "AlignRight"
+        anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+      Row
+        width: get (ui.lookup s "cols") "dateW"
+        leftPadding: 18.0
+        spacing: 6.0
+        anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+        GLabel
+          width: sub (get (ui.lookup s "cols") "dateW") (num 48.0)
+          text:
+            value45 = if truthy (get (get (ui.lookup s "row") "it") "mtime") then (call_method (construct (ui.lookup s "Date") [(mul (get (get (ui.lookup s "row") "it") "mtime") (num 1000.0))]) "toLocaleDateString" [(call_method (ui.lookup s "Qt") "locale" []), (get (ui.lookup s "Locale") "ShortFormat")]) else (str "")
+            value45
+          color: get (ui.lookup s "Theme") "fgSecondary"
+          anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+        SyncBadge
+          sync:
+            value46 = if truthy (seq (get (get (ui.lookup s "row") "it") "sync") (str "pending")) then (str "P") else (get (get (ui.lookup s "row") "it") "sync")
+            value46
+          size: 14.0
+          tip:
+            (call_method (ui.lookup s "bv") "stateTip" [(get (get (ui.lookup s "row") "it") "sync")])
+          anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
 
-pub def bind_model_116Callback context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  dataValue.obj_put locals "m" (dataValue.arg arguments 0)
-  mut _q_t65 = (dataValue.get (dataValue.lookup context scopeObject locals "bv") "google")
-  if not (dataValue.truthy _q_t65)
-    _q_t65 = (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "m") "id") (dataValue.str "folder"))
-  _q_t65
+pub def bind_model_116Callback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
+  locals = childScope parentEnv
+  obj_put locals "m" (arg arguments 0)
+  mut value65 = (get (lookup context scopeObject locals "bv") "google")
+  if not (truthy value65)
+    value65 = (seq (get (lookup context scopeObject locals "m") "id") (str "folder"))
+  value65
 
-pub def newMenu_value_model context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  _q_t61 = dataValue.new_obj
-  dataValue.obj_put _q_t61 "id" (dataValue.str "folder")
-  dataValue.obj_put _q_t61 "text" (dataValue.str "Folder")
-  dataValue.obj_put _q_t61 "icon" (dataValue.str "folder-new|folder")
-  dataValue.obj_put _q_t61 "tip" (dataValue.add (dataValue.add (dataValue.str "A new folder in ") (dataValue.get (dataValue.lookup context scopeObject locals "bv") "cl")) (dataValue.str ", here"))
-  _q_t62 = dataValue.new_obj
-  dataValue.obj_put _q_t62 "id" (dataValue.str "document")
-  dataValue.obj_put _q_t62 "text" (dataValue.str "Google Doc")
-  dataValue.obj_put _q_t62 "icon" (dataValue.str "x-office-document")
-  dataValue.obj_put _q_t62 "tip" (dataValue.str "A new Google Doc, opened in your browser")
-  _q_t63 = dataValue.new_obj
-  dataValue.obj_put _q_t63 "id" (dataValue.str "spreadsheet")
-  dataValue.obj_put _q_t63 "text" (dataValue.str "Google Sheet")
-  dataValue.obj_put _q_t63 "icon" (dataValue.str "x-office-spreadsheet")
-  dataValue.obj_put _q_t63 "tip" (dataValue.str "A new Google Sheet, opened in your browser")
-  _q_t64 = dataValue.new_obj
-  dataValue.obj_put _q_t64 "id" (dataValue.str "presentation")
-  dataValue.obj_put _q_t64 "text" (dataValue.str "Google Slides")
-  dataValue.obj_put _q_t64 "icon" (dataValue.str "x-office-presentation")
-  dataValue.obj_put _q_t64 "tip" (dataValue.str "A new Google Slides presentation, opened in your browser")
-  (dataValue.call_method (dataValue.arr [(dataValue.object _q_t61), (dataValue.object _q_t62), (dataValue.object _q_t63), (dataValue.object _q_t64)]) "filter" [(dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = bind_model_116Callback context scopeObject locals invocation.args))])
+pub def newMenu_value_model context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value61 = new_obj
+  obj_put value61 "id" (str "folder")
+  obj_put value61 "text" (str "Folder")
+  obj_put value61 "icon" (str "folder-new|folder")
+  obj_put value61 "tip" (add (add (str "A new folder in ") (get (lookup context scopeObject locals "bv") "cl")) (str ", here"))
+  value62 = new_obj
+  obj_put value62 "id" (str "document")
+  obj_put value62 "text" (str "Google Doc")
+  obj_put value62 "icon" (str "x-office-document")
+  obj_put value62 "tip" (str "A new Google Doc, opened in your browser")
+  value63 = new_obj
+  obj_put value63 "id" (str "spreadsheet")
+  obj_put value63 "text" (str "Google Sheet")
+  obj_put value63 "icon" (str "x-office-spreadsheet")
+  obj_put value63 "tip" (str "A new Google Sheet, opened in your browser")
+  value64 = new_obj
+  obj_put value64 "id" (str "presentation")
+  obj_put value64 "text" (str "Google Slides")
+  obj_put value64 "icon" (str "x-office-presentation")
+  obj_put value64 "tip" (str "A new Google Slides presentation, opened in your browser")
+  (call_method (arr [(object value61), (object value62), (object value63), (object value64)]) "filter" [(fun "" (fn (invocation:Call) -> Value = bind_model_116Callback context scopeObject locals invocation.args))])
 
-pub def newMenu_triggeredCallback context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  dataValue.obj_put locals "name" (dataValue.arg arguments 0)
-  _q_t68 = dataValue.new_obj
-  dataValue.obj_put _q_t68 "account" (dataValue.get (dataValue.lookup context scopeObject locals "bv") "account")
-  mut _q_t69 = dataValue.undefined
-  if dataValue.truthy (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "bv") "stack") "length")
-    _q_t69 = (dataValue.get (dataValue.get_idx (dataValue.get (dataValue.lookup context scopeObject locals "bv") "stack") (dataValue.sub (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "bv") "stack") "length") (dataValue.num 1.0))) "id")
-  else
-    _q_t69 = (dataValue.str "")
-  dataValue.obj_put _q_t68 "parent" _q_t69
-  dataValue.obj_put _q_t68 "name" (dataValue.lookup context scopeObject locals "name")
-  dataValue.obj_put _q_t68 "kind" (dataValue.lookup context scopeObject locals "k")
-  onResult8 = fn (inputs8:dataValue.Call) -> dataValue.Value
-    callbackScope8 = dataValue.childScope locals
-    dataValue.obj_put callbackScope8 "it" (dataValue.arg inputs8.args 0)
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject callbackScope8 "bv") "reload" [])
-    if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject callbackScope8 "it") "google")
-      _ = (dataValue.call_method (dataValue.get (dataValue.get (dataValue.lookup context scopeObject callbackScope8 "bv") "win") "cn") "openUrl" [(dataValue.get (dataValue.lookup context scopeObject callbackScope8 "it") "web")])
-    dataValue.undefined
-  (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "bv") "win") "api" [(dataValue.str "create"), (dataValue.object _q_t68), (dataValue.fun "" onResult8)])
+pub def newMenu_triggeredCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
+  locals = childScope parentEnv
+  obj_put locals "name" (arg arguments 0)
+  value68 = new_obj
+  obj_put value68 "account" (get (lookup context scopeObject locals "bv") "account")
+  value69 = if truthy (get (get (lookup context scopeObject locals "bv") "stack") "length") then (get (get_idx (get (lookup context scopeObject locals "bv") "stack") (sub (get (get (lookup context scopeObject locals "bv") "stack") "length") (num 1.0))) "id") else (str "")
+  obj_put value68 "parent" value69
+  obj_put value68 "name" (lookup context scopeObject locals "name")
+  obj_put value68 "kind" (lookup context scopeObject locals "k")
+  onResult8 = fn (inputs8:Call) -> Value
+    callbackScope8 = childScope locals
+    obj_put callbackScope8 "it" (arg inputs8.args 0)
+    call_method (lookup context scopeObject callbackScope8 "bv") "reload" []
+    if truthy (get (lookup context scopeObject callbackScope8 "it") "google")
+      call_method (get (get (lookup context scopeObject callbackScope8 "bv") "win") "cn") "openUrl" [(get (lookup context scopeObject callbackScope8 "it") "web")]
+    undefined
+  (call_method (get (lookup context scopeObject locals "bv") "win") "api" [(str "create"), (object value68), (fun "" onResult8)])
 
 pub def build_BrowserView buildRequest:ui_core.BuildReq -> i64
   ui.mount "BrowserView" buildRequest view3
 
 def view3 -> ui.Entry
-  ui.Widget "Item"
-    ui.id "bv"
-    ui.property "win" "var" (dataValue.undefined)
-    ui.property "searching" "bool" (dataValue.bool false)
-    ui.property "query" "string" (dataValue.str "")
-    ui.property "items" "var" (dataValue.undefined)
-    ui.property "loading" "bool" (dataValue.bool false)
-    ui.property "stack" "var" (dataValue.undefined)
-    ui.readonly "account" "string" (dataValue.str "")
-    ui.readonly "cl" "string" (dataValue.str "")
-    ui.readonly "google" "bool" (dataValue.bool false)
-    ui.readonly "section" "string" (dataValue.str "")
-    ui.readonly "sectionName" "string" (dataValue.str "")
-    ui.readonly "_chkUnchecked" "int" (dataValue.num 0.0)
-    ui.readonly "_chkPartial" "int" (dataValue.num 0.0)
-    ui.readonly "_chkChecked" "int" (dataValue.num 0.0)
+  Item
+    @id bv
+    @property win: var = (undefined)
+    @property searching: bool = (bool false)
+    @property query: string = (str "")
+    @property items: var = (undefined)
+    @property loading: bool = (bool false)
+    @property stack: var = (undefined)
+    @readonly account: string = (str "")
+    @readonly cl: string = (str "")
+    @readonly google: bool = (bool false)
+    @readonly section: string = (str "")
+    @readonly sectionName: string = (str "")
+    @readonly _chkUnchecked: int = (num 0.0)
+    @readonly _chkPartial: int = (num 0.0)
+    @readonly _chkChecked: int = (num 0.0)
     ui.method "reload" reload
     ui.method "enter" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      dataValue.obj_put locals "it" (dataValue.arg arguments 0)
-      _q_t6 = dataValue.new_obj
-      dataValue.obj_put _q_t6 "id" (dataValue.get (dataValue.lookup context scopeObject locals "it") "id")
-      dataValue.obj_put _q_t6 "name" (dataValue.get (dataValue.lookup context scopeObject locals "it") "name")
-      _ = (dataValue.assign context scopeObject locals "stack" (dataValue.call_method (dataValue.lookup context scopeObject locals "stack") "concat" [(dataValue.arr [(dataValue.object _q_t6)])]))
-      _ = (dataValue.invoke context scopeObject locals "reload" [])
-      dataValue.undefined
+      locals = rootScope
+      obj_put locals "it" (arg arguments 0)
+      value6 = new_obj
+      obj_put value6 "id" (get (lookup context scopeObject locals "it") "id")
+      obj_put value6 "name" (get (lookup context scopeObject locals "it") "name")
+      assign context scopeObject locals "stack" (call_method (lookup context scopeObject locals "stack") "concat" [(arr [(object value6)])])
+      invoke context scopeObject locals "reload" []
+      undefined
     ui.method "openNewMenu" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "newMenu") "open" [])
-      dataValue.undefined
+      locals = rootScope
+      call_method (lookup context scopeObject locals "newMenu") "open" []
+      undefined
     ui.method "up" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "stack") "length")
-        _ = (dataValue.assign context scopeObject locals "stack" (dataValue.call_method (dataValue.lookup context scopeObject locals "stack") "slice" [(dataValue.num 0.0), (dataValue.neg (dataValue.num 1.0))]))
-        _ = (dataValue.invoke context scopeObject locals "reload" [])
-      dataValue.undefined
+      locals = rootScope
+      if truthy (get (lookup context scopeObject locals "stack") "length")
+        assign context scopeObject locals "stack" (call_method (lookup context scopeObject locals "stack") "slice" [(num 0.0), (neg (num 1.0))])
+        invoke context scopeObject locals "reload" []
+      undefined
     ui.method "openNamed" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      dataValue.obj_put locals "n" (dataValue.arg arguments 0)
-      dataValue.obj_put locals "it" (dataValue.call_method (dataValue.lookup context scopeObject locals "items") "find" [(dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = bv_openNamedCallback context scopeObject locals invocation.args))])
-      if dataValue.truthy (dataValue.lookup context scopeObject locals "it")
-        _ = (dataValue.invoke context scopeObject locals "enter" [(dataValue.lookup context scopeObject locals "it")])
-      dataValue.undefined
+      locals = rootScope
+      obj_put locals "n" (arg arguments 0)
+      obj_put locals "it" (call_method (lookup context scopeObject locals "items") "find" [(fun "" (fn (invocation:Call) -> Value = bv_openNamedCallback context scopeObject locals invocation.args))])
+      if truthy (lookup context scopeObject locals "it")
+        invoke context scopeObject locals "enter" [(lookup context scopeObject locals "it")]
+      undefined
     ui.method "activate" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      dataValue.obj_put locals "it" (dataValue.arg arguments 0)
-      if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "it") "folder")
-        _ = (dataValue.invoke context scopeObject locals "enter" [(dataValue.lookup context scopeObject locals "it")])
+      locals = rootScope
+      obj_put locals "it" (arg arguments 0)
+      if truthy (get (lookup context scopeObject locals "it") "folder")
+        invoke context scopeObject locals "enter" [(lookup context scopeObject locals "it")]
       else
-        mut _q_t8 = (dataValue.get (dataValue.lookup context scopeObject locals "it") "local")
-        if dataValue.truthy _q_t8
-          _q_t8 = (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject locals "it") "google"))
-        if dataValue.truthy _q_t8
-          _ = (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "win") "cn") "openPath" [(dataValue.get (dataValue.lookup context scopeObject locals "it") "local")])
+        mut value8 = (get (lookup context scopeObject locals "it") "local")
+        if truthy value8
+          value8 = (lnot (get (lookup context scopeObject locals "it") "google"))
+        if truthy value8
+          call_method (get (lookup context scopeObject locals "win") "cn") "openPath" [(get (lookup context scopeObject locals "it") "local")]
         else
-          _ = (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "win") "cn") "openUrl" [(dataValue.get (dataValue.lookup context scopeObject locals "it") "web")])
-      dataValue.undefined
+          call_method (get (lookup context scopeObject locals "win") "cn") "openUrl" [(get (lookup context scopeObject locals "it") "web")]
+      undefined
     ui.method "setSynced" setSynced
     ui.method "iconFor" iconFor
     ui.method "stateTip" stateTip
     ui.factoryId "row" "Rectangle" buildRectangle_delegate
-    ui.flag "searching" false
-    ui.text "query" ""
-    ui.live "items" (fn (s:ui.Scope) -> ui.Value = dataValue.arr [])
-    ui.flag "loading" false
-    ui.live "stack" (fn (s:ui.Scope) -> ui.Value = dataValue.arr [])
-    ui.live "account" fn (s:ui.Scope) -> ui.Value
-      mut _q_t47 = dataValue.undefined
-      if dataValue.truthy (dataValue.get (ui.lookup s "win") "acct")
-        _q_t47 = (dataValue.get (dataValue.get (ui.lookup s "win") "acct") "id")
-      else
-        _q_t47 = (dataValue.str "")
-      _q_t47
-    ui.live "cl" (fn (s:ui.Scope) -> ui.Value = dataValue.call_method (ui.lookup s "win") "cloudName" [(ui.lookup s "account")])
-    ui.live "google" fn (s:ui.Scope) -> ui.Value
-      mut _q_t48 = (dataValue.lnot (dataValue.get (ui.lookup s "win") "acct"))
-      if not (dataValue.truthy _q_t48)
-        _q_t48 = (dataValue.sne (dataValue.get (dataValue.get (ui.lookup s "win") "acct") "kind") (dataValue.str "rclone"))
-      _q_t48
-    ui.live "section" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "win") "section")
-    ui.live "sectionName" fn (s:ui.Scope) -> ui.Value
-      _q_t50 = dataValue.new_obj
-      mut _q_t51 = dataValue.undefined
-      if dataValue.truthy (ui.lookup s "google")
-        _q_t51 = (dataValue.str "My Drive")
-      else
-        _q_t51 = (ui.lookup s "cl")
-      dataValue.obj_put _q_t50 "my_drive" _q_t51
-      dataValue.obj_put _q_t50 "shared" (dataValue.str "Shared with Me")
-      dataValue.obj_put _q_t50 "shared_drives" (dataValue.str "Shared Drives")
-      dataValue.obj_put _q_t50 "starred" (dataValue.str "Starred")
-      mut _q_t49 = (dataValue.get_idx (dataValue.object _q_t50) (ui.lookup s "section"))
-      if not (dataValue.truthy _q_t49)
-        _q_t49 = (dataValue.str "My Drive")
-      _q_t49
-    ui.live "_chkUnchecked" fn (s:ui.Scope) -> ui.Value
-      mut _q_t52 = dataValue.undefined
-      if dataValue.truthy (dataValue.sne (dataValue.get (ui.lookup s "Qt") "Unchecked") dataValue.undefined)
-        _q_t52 = (dataValue.get (ui.lookup s "Qt") "Unchecked")
-      else
-        _q_t52 = (dataValue.num 0.0)
-      _q_t52
-    ui.live "_chkPartial" fn (s:ui.Scope) -> ui.Value
-      mut _q_t53 = dataValue.undefined
-      if dataValue.truthy (dataValue.sne (dataValue.get (ui.lookup s "Qt") "PartiallyChecked") dataValue.undefined)
-        _q_t53 = (dataValue.get (ui.lookup s "Qt") "PartiallyChecked")
-      else
-        _q_t53 = (dataValue.num 1.0)
-      _q_t53
-    ui.live "_chkChecked" fn (s:ui.Scope) -> ui.Value
-      mut _q_t54 = dataValue.undefined
-      if dataValue.truthy (dataValue.sne (dataValue.get (ui.lookup s "Qt") "Checked") dataValue.undefined)
-        _q_t54 = (dataValue.get (ui.lookup s "Qt") "Checked")
-      else
-        _q_t54 = (dataValue.num 2.0)
-      _q_t54
+    searching: false
+    query: ""
+    items: arr []
+    loading: false
+    stack: arr []
+    account:
+      value47 = if truthy (get (ui.lookup s "win") "acct") then (get (get (ui.lookup s "win") "acct") "id") else (str "")
+      value47
+    cl: call_method (ui.lookup s "win") "cloudName" [(ui.lookup s "account")]
+    google:
+      mut value48 = (lnot (get (ui.lookup s "win") "acct"))
+      if not (truthy value48)
+        value48 = (sne (get (get (ui.lookup s "win") "acct") "kind") (str "rclone"))
+      value48
+    section: get (ui.lookup s "win") "section"
+    sectionName:
+      value50 = new_obj
+      value51 = if truthy (ui.lookup s "google") then (str "My Drive") else (ui.lookup s "cl")
+      obj_put value50 "my_drive" value51
+      obj_put value50 "shared" (str "Shared with Me")
+      obj_put value50 "shared_drives" (str "Shared Drives")
+      obj_put value50 "starred" (str "Starred")
+      value49 = orDefault (get_idx (object value50) (ui.lookup s "section")) (str "My Drive")
+      value49
+    _chkUnchecked:
+      value52 = if truthy (sne (get (ui.lookup s "Qt") "Unchecked") undefined) then (get (ui.lookup s "Qt") "Unchecked") else (num 0.0)
+      value52
+    _chkPartial:
+      value53 = if truthy (sne (get (ui.lookup s "Qt") "PartiallyChecked") undefined) then (get (ui.lookup s "Qt") "PartiallyChecked") else (num 1.0)
+      value53
+    _chkChecked:
+      value54 = if truthy (sne (get (ui.lookup s "Qt") "Checked") undefined) then (get (ui.lookup s "Qt") "Checked") else (num 2.0)
+      value54
     ui.on "visibleChanged" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      if dataValue.truthy (dataValue.lookup context scopeObject locals "visible")
-        _ = (dataValue.invoke context scopeObject locals "reload" [])
-      dataValue.undefined
+      locals = rootScope
+      if truthy (lookup context scopeObject locals "visible")
+        invoke context scopeObject locals "reload" []
+      undefined
     ui.on "accountChanged" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      _ = (dataValue.assign context scopeObject locals "stack" (dataValue.arr []))
-      if dataValue.truthy (dataValue.lookup context scopeObject locals "visible")
-        _ = (dataValue.invoke context scopeObject locals "reload" [])
-      dataValue.undefined
+      locals = rootScope
+      assign context scopeObject locals "stack" (arr [])
+      if truthy (lookup context scopeObject locals "visible")
+        invoke context scopeObject locals "reload" []
+      undefined
     ui.on "sectionChanged" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      _ = (dataValue.assign context scopeObject locals "stack" (dataValue.arr []))
-      if dataValue.truthy (dataValue.lookup context scopeObject locals "visible")
-        _ = (dataValue.invoke context scopeObject locals "reload" [])
-      dataValue.undefined
+      locals = rootScope
+      assign context scopeObject locals "stack" (arr [])
+      if truthy (lookup context scopeObject locals "visible")
+        invoke context scopeObject locals "reload" []
+      undefined
     ui.on "queryChanged" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      mut _q_t55 = (dataValue.lookup context scopeObject locals "visible")
-      if dataValue.truthy _q_t55
-        _q_t55 = (dataValue.lookup context scopeObject locals "searching")
-      if dataValue.truthy _q_t55
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "searchDelay") "restart" [])
-      dataValue.undefined
-    ui.Widget "Timer"
-      ui.id "searchDelay"
-      ui.num "interval" 350.0
-      ui.action "triggered" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "bv") "reload" []))
-    ui.Widget "Item"
-      ui.id "head"
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-      ui.explicit "height"
-      ui.live "height" fn (s:ui.Scope) -> ui.Value
-        (dataValue.call_method (ui.lookup s "Math") "round" [(dataValue.mul (dataValue.num 52.0) (dataValue.get (ui.lookup s "Theme") "pt"))])
-      ui.Widget "Row"
-        ui.live "left" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "left") "anchors"
-        ui.value "leftMargin" (dataValue.num 14.0) "anchors"
-        ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-        ui.num "spacing" 2.0
-        ui.Widget "GButton"
-          ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.lnot (dataValue.get (ui.lookup s "bv") "searching"))
-          ui.live "enabled" fn (s:ui.Scope) -> ui.Value
-            (dataValue.gt (dataValue.get (dataValue.get (ui.lookup s "bv") "stack") "length") (dataValue.num 0.0))
-          ui.text "iconName" "go-previous|go-up"
-          ui.live "tip" fn (s:ui.Scope) -> ui.Value
-            (dataValue.call_method (ui.lookup s "Help") "tip" [(dataValue.str "Up one folder"), (dataValue.str "back")])
-          ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "bv") "up" []))
-        ui.Widget "Repeater"
-          ui.live "model" fn (s:ui.Scope) -> ui.Value
-            mut _q_t56 = dataValue.undefined
-            if dataValue.truthy (dataValue.get (ui.lookup s "bv") "searching")
-              _q_t57 = dataValue.new_obj
-              dataValue.obj_put _q_t57 "id" (dataValue.str "")
-              dataValue.obj_put _q_t57 "name" (dataValue.add (dataValue.add (dataValue.str "Search: “") (dataValue.get (ui.lookup s "bv") "query")) (dataValue.str "”"))
-              _q_t56 = (dataValue.arr [(dataValue.object _q_t57)])
+      locals = rootScope
+      mut value55 = (lookup context scopeObject locals "visible")
+      if truthy value55
+        value55 = (lookup context scopeObject locals "searching")
+      if truthy value55
+        call_method (lookup context scopeObject locals "searchDelay") "restart" []
+      undefined
+    Timer
+      @id searchDelay
+      interval: 350.0
+      ui.action "triggered" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "bv") "reload" []))
+    Item
+      @id head
+      width: get (ui.lookup s "parent") "width"
+      height:
+        (call_method (ui.lookup s "Math") "round" [(mul (num 52.0) (get (ui.lookup s "Theme") "pt"))])
+      Row
+        anchors.left: get (ui.lookup s "parent") "left"
+        ui.value "leftMargin" (num 14.0) "anchors"
+        anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+        spacing: 2.0
+        GButton
+          visible: lnot (get (ui.lookup s "bv") "searching")
+          enabled:
+            (gt (get (get (ui.lookup s "bv") "stack") "length") (num 0.0))
+          iconName: "go-previous|go-up"
+          tip:
+            (call_method (ui.lookup s "Help") "tip" [(str "Up one folder"), (str "back")])
+          ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "bv") "up" []))
+        Repeater
+          model:
+            mut value56 = undefined
+            if truthy (get (ui.lookup s "bv") "searching")
+              value57 = new_obj
+              obj_put value57 "id" (str "")
+              obj_put value57 "name" (add (add (str "Search: “") (get (ui.lookup s "bv") "query")) (str "”"))
+              value56 = (arr [(object value57)])
             else
-              _q_t58 = dataValue.new_obj
-              dataValue.obj_put _q_t58 "id" (dataValue.str "")
-              dataValue.obj_put _q_t58 "name" (dataValue.get (ui.lookup s "bv") "sectionName")
-              _q_t56 = (dataValue.call_method (dataValue.arr [(dataValue.object _q_t58)]) "concat" [(dataValue.get (ui.lookup s "bv") "stack")])
-            _q_t56
+              value58 = new_obj
+              obj_put value58 "id" (str "")
+              obj_put value58 "name" (get (ui.lookup s "bv") "sectionName")
+              value56 = (call_method (arr [(object value58)]) "concat" [(get (ui.lookup s "bv") "stack")])
+            value56
           ui.delegate "delegate" "Row" buildRow_delegate
-        ui.Widget "BusyDots"
-          ui.live "running" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "bv") "loading")
-          ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "bv") "loading")
-          ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-      ui.Widget "Row"
-        ui.live "right" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "right") "anchors"
-        ui.value "rightMargin" (dataValue.num 14.0) "anchors"
-        ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-        ui.num "spacing" 8.0
-        ui.Widget "GButton"
-          ui.id "newButton"
-          ui.live "visible" fn (s:ui.Scope) -> ui.Value
-            mut _q_t59 = (dataValue.lnot (dataValue.get (ui.lookup s "bv") "searching"))
-            if dataValue.truthy _q_t59
-              _q_t59 = (dataValue.seq (dataValue.get (ui.lookup s "bv") "section") (dataValue.str "my_drive"))
-            _q_t59
-          ui.text "text" "New"
-          ui.text "iconName" "list-add|document-new"
-          ui.flag "flat" false
-          ui.live "tip" fn (s:ui.Scope) -> ui.Value
-            mut _q_t60 = dataValue.undefined
-            if dataValue.truthy (dataValue.get (ui.lookup s "bv") "google")
-              _q_t60 = (dataValue.str "Make a new folder, Google Doc, Sheet or Slides here in Google Drive")
-            else
-              _q_t60 = (dataValue.add (dataValue.str "Make a new folder here in ") (dataValue.get (ui.lookup s "bv") "cl"))
-            _q_t60
-          ui.live "checked" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "newMenu") "visible")
-          ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "newMenu") "toggle" []))
-        ui.Widget "GButton"
-          ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.lnot (dataValue.get (ui.lookup s "bv") "searching"))
-          ui.text "iconName" "view-refresh"
-          ui.live "tip" fn (s:ui.Scope) -> ui.Value
-            (dataValue.call_method (ui.lookup s "Help") "tip" [(dataValue.str "Look again"), (dataValue.str "syncnow")])
-          ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "bv") "reload" []))
-      ui.Widget "Rectangle"
-        ui.live "bottom" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "bottom") "anchors"
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-        ui.explicit "height"
-        ui.num "height" 1.0
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "separator")
-    ui.Widget "GlassMenu"
-      ui.id "newMenu"
-      ui.live "anchorItem" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "newButton")
+        BusyDots
+          running: get (ui.lookup s "bv") "loading"
+          visible: get (ui.lookup s "bv") "loading"
+          anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+      Row
+        anchors.right: get (ui.lookup s "parent") "right"
+        ui.value "rightMargin" (num 14.0) "anchors"
+        anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+        spacing: 8.0
+        GButton
+          @id newButton
+          visible:
+            mut value59 = (lnot (get (ui.lookup s "bv") "searching"))
+            if truthy value59
+              value59 = (seq (get (ui.lookup s "bv") "section") (str "my_drive"))
+            value59
+          text: "New"
+          iconName: "list-add|document-new"
+          flat: false
+          tip:
+            value60 = if truthy (get (ui.lookup s "bv") "google") then (str "Make a new folder, Google Doc, Sheet or Slides here in Google Drive") else (add (str "Make a new folder here in ") (get (ui.lookup s "bv") "cl"))
+            value60
+          checked: get (ui.lookup s "newMenu") "visible"
+          ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "newMenu") "toggle" []))
+        GButton
+          visible: lnot (get (ui.lookup s "bv") "searching")
+          iconName: "view-refresh"
+          tip:
+            (call_method (ui.lookup s "Help") "tip" [(str "Look again"), (str "syncnow")])
+          ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "bv") "reload" []))
+      Rectangle
+        anchors.bottom: get (ui.lookup s "parent") "bottom"
+        width: get (ui.lookup s "parent") "width"
+        height: 1.0
+        color: get (ui.lookup s "Theme") "separator"
+    GlassMenu
+      @id newMenu
+      anchorItem: ui.lookup s "newButton"
       ui.bind "model" newMenu_value_model
       ui.on "triggered" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-        locals = dataValue.rootScope
-        dataValue.obj_put locals "k" (dataValue.arg arguments 0)
-        _q_t66 = dataValue.new_obj
-        dataValue.obj_put _q_t66 "folder" (dataValue.str "Folder")
-        dataValue.obj_put _q_t66 "document" (dataValue.str "Google Doc")
-        dataValue.obj_put _q_t66 "spreadsheet" (dataValue.str "Google Sheet")
-        dataValue.obj_put _q_t66 "presentation" (dataValue.str "Google Slides")
-        dataValue.obj_put locals "label" (dataValue.get_idx (dataValue.object _q_t66) (dataValue.lookup context scopeObject locals "k"))
-        mut _q_t67 = dataValue.undefined
-        if dataValue.truthy (dataValue.seq (dataValue.lookup context scopeObject locals "k") (dataValue.str "folder"))
-          _q_t67 = (dataValue.str "untitled folder")
-        else
-          _q_t67 = (dataValue.str "Untitled")
-        _ = (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "bv") "win") "askName" [(dataValue.add (dataValue.str "New ") (dataValue.lookup context scopeObject locals "label")), _q_t67, (dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = newMenu_triggeredCallback context scopeObject locals invocation.args))])
-        dataValue.undefined
-    ui.Widget "Row"
-      ui.id "cols"
-      ui.readonly "nameW" "int" (dataValue.num 0.0)
-      ui.readonly "sizeW" "int" (dataValue.num 0.0)
-      ui.readonly "dateW" "int" (dataValue.num 0.0)
-      ui.live "nameW" fn (s:ui.Scope) -> ui.Value
-        (dataValue.sub (dataValue.sub (dataValue.sub (ui.lookup s "width") (ui.lookup s "sizeW")) (ui.lookup s "dateW")) (dataValue.num 150.0))
-      ui.num "sizeW" 90.0
-      ui.num "dateW" 150.0
-      ui.live "top" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "head") "bottom") "anchors"
-      ui.num "x" 0.0
-      ui.explicit "height"
-      ui.live "height" fn (s:ui.Scope) -> ui.Value
-        (dataValue.call_method (ui.lookup s "Math") "round" [(dataValue.mul (dataValue.num 26.0) (dataValue.get (ui.lookup s "Theme") "pt"))])
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-      ui.Widget "Item"
-        ui.explicit "width"
-        ui.num "width" 70.0
-        ui.explicit "height"
-        ui.num "height" 1.0
-      ui.Widget "GLabel"
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "cols") "nameW")
-        ui.text "text" "Name"
-        ui.live "pixelSize" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "small") "font"
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "fgSecondary")
-        ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-      ui.Widget "GLabel"
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "cols") "sizeW")
-        ui.text "text" "Size"
-        ui.live "pixelSize" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "small") "font"
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "fgSecondary")
-        ui.live "horizontalAlignment" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "AlignRight")
-        ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-      ui.Widget "GLabel"
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "cols") "dateW")
-        ui.text "text" "Modified"
-        ui.live "pixelSize" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "small") "font"
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "fgSecondary")
-        ui.num "leftPadding" 18.0
-        ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-    ui.Widget "ListView"
-      ui.id "list"
-      ui.live "top" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "cols") "bottom") "anchors"
-      ui.live "bottom" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "bottom") "anchors"
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-      ui.flag "clip" true
-      ui.live "model" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "bv") "items")
-      ui.Attached "ScrollBar"
+        locals = rootScope
+        obj_put locals "k" (arg arguments 0)
+        value66 = new_obj
+        obj_put value66 "folder" (str "Folder")
+        obj_put value66 "document" (str "Google Doc")
+        obj_put value66 "spreadsheet" (str "Google Sheet")
+        obj_put value66 "presentation" (str "Google Slides")
+        obj_put locals "label" (get_idx (object value66) (lookup context scopeObject locals "k"))
+        value67 = if truthy (seq (lookup context scopeObject locals "k") (str "folder")) then (str "untitled folder") else (str "Untitled")
+        call_method (get (lookup context scopeObject locals "bv") "win") "askName" [(add (str "New ") (lookup context scopeObject locals "label")), value67, (fun "" (fn (invocation:Call) -> Value = newMenu_triggeredCallback context scopeObject locals invocation.args))]
+        undefined
+    Row
+      @id cols
+      @readonly nameW: int = (num 0.0)
+      @readonly sizeW: int = (num 0.0)
+      @readonly dateW: int = (num 0.0)
+      nameW:
+        (sub (sub (sub (ui.lookup s "width") (ui.lookup s "sizeW")) (ui.lookup s "dateW")) (num 150.0))
+      sizeW: 90.0
+      dateW: 150.0
+      anchors.top: get (ui.lookup s "head") "bottom"
+      x: 0.0
+      height:
+        (call_method (ui.lookup s "Math") "round" [(mul (num 26.0) (get (ui.lookup s "Theme") "pt"))])
+      width: get (ui.lookup s "parent") "width"
+      Item
+        width: 70.0
+        height: 1.0
+      GLabel
+        width: get (ui.lookup s "cols") "nameW"
+        text: "Name"
+        font.pixelSize: get (ui.lookup s "Theme") "small"
+        color: get (ui.lookup s "Theme") "fgSecondary"
+        anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+      GLabel
+        width: get (ui.lookup s "cols") "sizeW"
+        text: "Size"
+        font.pixelSize: get (ui.lookup s "Theme") "small"
+        color: get (ui.lookup s "Theme") "fgSecondary"
+        horizontalAlignment: get (ui.lookup s "Text") "AlignRight"
+        anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+      GLabel
+        width: get (ui.lookup s "cols") "dateW"
+        text: "Modified"
+        font.pixelSize: get (ui.lookup s "Theme") "small"
+        color: get (ui.lookup s "Theme") "fgSecondary"
+        leftPadding: 18.0
+        anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+    ListView
+      @id list
+      anchors.top: get (ui.lookup s "cols") "bottom"
+      anchors.bottom: get (ui.lookup s "parent") "bottom"
+      width: get (ui.lookup s "parent") "width"
+      clip: true
+      model: get (ui.lookup s "bv") "items"
+      @attached ScrollBar
         ui.reference "vertical" 18
       ui.delegate "delegate" "Rectangle" buildRectangle_delegate
-      ui.Widget "ScrollBar"
-        ui.live "policy" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "ScrollBar") "AsNeeded")
-      ui.Widget "KineticWheel"
-        ui.live "flickable" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "list")
-        ui.live "notch" fn (s:ui.Scope) -> ui.Value
-          (dataValue.mul (dataValue.add (dataValue.get (ui.lookup s "Theme") "rowHeight") (dataValue.num 8.0)) (dataValue.num 2.0))
-      ui.Widget "GLabel"
-        ui.live "centerIn" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-        ui.live "visible" fn (s:ui.Scope) -> ui.Value
-          mut _q_t71 = (dataValue.lnot (dataValue.get (ui.lookup s "bv") "loading"))
-          if dataValue.truthy _q_t71
-            _q_t71 = (dataValue.seq (dataValue.get (dataValue.get (ui.lookup s "bv") "items") "length") (dataValue.num 0.0))
-          _q_t71
-        ui.live "text" fn (s:ui.Scope) -> ui.Value
-          mut _q_t72 = dataValue.undefined
-          if dataValue.truthy (dataValue.get (ui.lookup s "bv") "searching")
-            mut _q_t73 = dataValue.undefined
-            if dataValue.truthy (dataValue.call_method (dataValue.get (ui.lookup s "bv") "query") "trim" [])
-              _q_t73 = (dataValue.add (dataValue.add (dataValue.str "Nothing found for “") (dataValue.get (ui.lookup s "bv") "query")) (dataValue.str "”."))
-            else
-              _q_t73 = (dataValue.str "Type in the search field to find files.")
-            _q_t72 = _q_t73
+      ScrollBar
+        policy: get (ui.lookup s "ScrollBar") "AsNeeded"
+      KineticWheel
+        flickable: ui.lookup s "list"
+        notch:
+          (mul (add (get (ui.lookup s "Theme") "rowHeight") (num 8.0)) (num 2.0))
+      GLabel
+        anchors.centerIn: ui.lookup s "parent"
+        visible:
+          mut value71 = (lnot (get (ui.lookup s "bv") "loading"))
+          if truthy value71
+            value71 = (seq (get (get (ui.lookup s "bv") "items") "length") (num 0.0))
+          value71
+        text:
+          mut value72 = undefined
+          if truthy (get (ui.lookup s "bv") "searching")
+            value73 = if truthy (call_method (get (ui.lookup s "bv") "query") "trim" []) then (add (add (str "Nothing found for “") (get (ui.lookup s "bv") "query")) (str "”.")) else (str "Type in the search field to find files.")
+            value72 = value73
           else
-            mut _q_t74 = dataValue.undefined
-            if dataValue.truthy (dataValue.seq (dataValue.get (ui.lookup s "bv") "section") (dataValue.str "shared_drives"))
-              _q_t74 = (dataValue.str "No shared drives.")
+            mut value74 = undefined
+            if truthy (seq (get (ui.lookup s "bv") "section") (str "shared_drives"))
+              value74 = (str "No shared drives.")
             else
-              mut _q_t75 = dataValue.undefined
-              if dataValue.truthy (dataValue.seq (dataValue.get (ui.lookup s "bv") "section") (dataValue.str "starred"))
-                _q_t75 = (dataValue.str "Nothing starred yet.")
-              else
-                _q_t75 = (dataValue.str "This folder is empty.")
-              _q_t74 = _q_t75
-            _q_t72 = _q_t74
-          _q_t72
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "fgSecondary")
+              value75 = if truthy (seq (get (ui.lookup s "bv") "section") (str "starred")) then (str "Nothing starred yet.") else (str "This folder is empty.")
+              value74 = value75
+            value72 = value74
+          value72
+        color: get (ui.lookup s "Theme") "fgSecondary"
 
 pub def register -> ()
   ui_items.init

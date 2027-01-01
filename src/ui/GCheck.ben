@@ -1,93 +1,92 @@
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import Value, rootScope, get, lookup, truthy, seq, num, undefined
+from ui_values import str, nullValue, add, sne
 
 
-pub def Rectangle_border_width context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t4 = (dataValue.get (dataValue.lookup context scopeObject locals "c") "checked")
-  if not (dataValue.truthy _q_t4)
-    _q_t4 = (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "c") "checkState") (dataValue.num 1.0))
-  mut _q_t3 = _q_t4
-  if not (dataValue.truthy _q_t3)
-    _q_t3 = (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "c") "checkState") (dataValue.num 2.0))
-  mut _q_t5 = dataValue.undefined
-  if dataValue.truthy _q_t3
-    _q_t5 = (dataValue.num 0.0)
+pub def Rectangle_border_width context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value4 = (get (lookup context scopeObject locals "c") "checked")
+  if not (truthy value4)
+    value4 = (seq (get (lookup context scopeObject locals "c") "checkState") (num 1.0))
+  mut value3 = value4
+  if not (truthy value3)
+    value3 = (seq (get (lookup context scopeObject locals "c") "checkState") (num 2.0))
+  mut value5 = undefined
+  if truthy value3
+    value5 = (num 0.0)
   else
-    _q_t5 = (dataValue.num 1.0)
-  _q_t5
+    value5 = (num 1.0)
+  value5
 
 pub def build_GCheck buildRequest:ui_core.BuildReq -> i64
   ui.mount "GCheck" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "CheckBox"
-    ui.id "c"
-    ui.property "tip" "string" (dataValue.str "")
-    ui.property "nextCheckState" "var" (dataValue.undefined)
-    ui.text "tip" ""
-    ui.value "nextCheckState" (dataValue.nullValue)
-    ui.flag "hoverEnabled" true
-    ui.num "spacing" 8.0
+  CheckBox
+    @id c
+    @property tip: string = (str "")
+    @property nextCheckState: var = (undefined)
+    tip: ""
+    ui.value "nextCheckState" (nullValue)
+    hoverEnabled: true
+    spacing: 8.0
     ui.reference "indicator" 1
     ui.reference "contentItem" 3
-    ui.Widget "Rectangle"
-      ui.live "x" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "c") "leftPadding")
-      ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-      ui.explicit "width"
-      ui.num "width" 16.0
-      ui.explicit "height"
-      ui.num "height" 16.0
-      ui.num "radius" 4.0
-      ui.live "color" fn (s:ui.Scope) -> ui.Value
-        mut _q_t1 = (dataValue.get (ui.lookup s "c") "checked")
-        if not (dataValue.truthy _q_t1)
-          _q_t1 = (dataValue.seq (dataValue.get (ui.lookup s "c") "checkState") (dataValue.num 1.0))
-        mut _q_t0 = _q_t1
-        if not (dataValue.truthy _q_t0)
-          _q_t0 = (dataValue.seq (dataValue.get (ui.lookup s "c") "checkState") (dataValue.num 2.0))
-        mut _q_t2 = dataValue.undefined
-        if dataValue.truthy _q_t0
-          _q_t2 = (dataValue.get (ui.lookup s "Theme") "accent")
+    Rectangle
+      x: get (ui.lookup s "c") "leftPadding"
+      anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+      width: 16.0
+      height: 16.0
+      radius: 4.0
+      color:
+        mut value1 = (get (ui.lookup s "c") "checked")
+        if not (truthy value1)
+          value1 = (seq (get (ui.lookup s "c") "checkState") (num 1.0))
+        mut value0 = value1
+        if not (truthy value0)
+          value0 = (seq (get (ui.lookup s "c") "checkState") (num 2.0))
+        mut value2 = undefined
+        if truthy value0
+          value2 = (get (ui.lookup s "Theme") "accent")
         else
-          _q_t2 = (dataValue.get (ui.lookup s "Theme") "field")
-        _q_t2
+          value2 = (get (ui.lookup s "Theme") "field")
+        value2
       ui.bind "width" Rectangle_border_width "border"
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "separator") "border"
-      ui.Widget "GLabel"
-        ui.live "centerIn" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-        ui.live "text" fn (s:ui.Scope) -> ui.Value
-          mut _q_t6 = dataValue.undefined
-          if dataValue.truthy (dataValue.seq (dataValue.get (ui.lookup s "c") "checkState") (dataValue.num 1.0))
-            _q_t6 = (dataValue.str "−")
+      border.color: get (ui.lookup s "Theme") "separator"
+      GLabel
+        anchors.centerIn: ui.lookup s "parent"
+        text:
+          mut value6 = undefined
+          if truthy (seq (get (ui.lookup s "c") "checkState") (num 1.0))
+            value6 = (str "−")
           else
-            _q_t6 = (dataValue.str "✓")
-          _q_t6
-        ui.text "color" "white"
-        ui.live "visible" fn (s:ui.Scope) -> ui.Value
-          mut _q_t8 = (dataValue.get (ui.lookup s "c") "checked")
-          if not (dataValue.truthy _q_t8)
-            _q_t8 = (dataValue.seq (dataValue.get (ui.lookup s "c") "checkState") (dataValue.num 1.0))
-          mut _q_t7 = _q_t8
-          if not (dataValue.truthy _q_t7)
-            _q_t7 = (dataValue.seq (dataValue.get (ui.lookup s "c") "checkState") (dataValue.num 2.0))
-          _q_t7
-        ui.value "pixelSize" (dataValue.num 12.0) "font"
-    ui.Widget "GLabel"
-      ui.live "leftPadding" fn (s:ui.Scope) -> ui.Value
-        (dataValue.add (dataValue.get (dataValue.get (ui.lookup s "c") "indicator") "width") (dataValue.get (ui.lookup s "c") "spacing"))
-      ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "c") "text")
-      ui.live "wrapMode" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "Wrap")
-      ui.live "elide" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "ElideNone")
-    ui.Widget "GTip"
-      ui.live "visible" fn (s:ui.Scope) -> ui.Value
-        mut _q_t9 = (dataValue.get (ui.lookup s "c") "hovered")
-        if dataValue.truthy _q_t9
-          _q_t9 = (dataValue.sne (dataValue.get (ui.lookup s "c") "tip") (dataValue.str ""))
-        _q_t9
-      ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "c") "tip")
+            value6 = (str "✓")
+          value6
+        color: "white"
+        visible:
+          mut value8 = (get (ui.lookup s "c") "checked")
+          if not (truthy value8)
+            value8 = (seq (get (ui.lookup s "c") "checkState") (num 1.0))
+          mut value7 = value8
+          if not (truthy value7)
+            value7 = (seq (get (ui.lookup s "c") "checkState") (num 2.0))
+          value7
+        ui.value "pixelSize" (num 12.0) "font"
+    GLabel
+      leftPadding:
+        (add (get (get (ui.lookup s "c") "indicator") "width") (get (ui.lookup s "c") "spacing"))
+      text: get (ui.lookup s "c") "text"
+      wrapMode: get (ui.lookup s "Text") "Wrap"
+      elide: get (ui.lookup s "Text") "ElideNone"
+    GTip
+      visible:
+        mut value9 = (get (ui.lookup s "c") "hovered")
+        if truthy value9
+          value9 = (sne (get (ui.lookup s "c") "tip") (str ""))
+        value9
+      text: get (ui.lookup s "c") "tip"
 
 pub def register -> ()
   ui_items.init

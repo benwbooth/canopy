@@ -1,79 +1,73 @@
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import undefined, call_method, sub, get, num, mul, str, truthy
 
 
 pub def build_EmptyState buildRequest:ui_core.BuildReq -> i64
   ui.mount "EmptyState" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "Item"
-    ui.id "es"
-    ui.property "win" "var" (dataValue.undefined)
-    ui.Widget "Column"
-      ui.live "centerIn" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-      ui.explicit "width"
-      ui.live "width" fn (s:ui.Scope) -> ui.Value
-        (dataValue.call_method (ui.lookup s "Math") "min" [(dataValue.sub (dataValue.get (ui.lookup s "parent") "width") (dataValue.num 80.0)), (dataValue.call_method (ui.lookup s "Math") "round" [(dataValue.mul (dataValue.num 460.0) (dataValue.get (ui.lookup s "Theme") "pt"))])])
-      ui.num "spacing" 14.0
-      ui.Widget "Image"
-        ui.live "horizontalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "horizontalCenter") "anchors"
-        ui.live "source" fn (s:ui.Scope) -> ui.Value
-          (dataValue.call_method (ui.lookup s "Theme") "iconUrl" [(dataValue.str "canopy|folder-cloud")])
-        ui.explicit "width"
-        ui.num "width" 96.0
-        ui.explicit "height"
-        ui.num "height" 96.0
-        ui.value "width" (dataValue.num 96.0) "sourceSize"
-        ui.value "height" (dataValue.num 96.0) "sourceSize"
-      ui.Widget "GLabel"
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-        ui.live "horizontalAlignment" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "AlignHCenter")
-        ui.text "text" "Your clouds on this computer"
-        ui.live "pixelSize" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "large") "font"
-        ui.live "weight" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Font") "DemiBold") "font"
-      ui.Widget "GLabel"
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-        ui.live "horizontalAlignment" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "AlignHCenter")
-        ui.live "wrapMode" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "Wrap")
-        ui.live "elide" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "ElideNone")
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "fgSecondary")
-        ui.text "text" "canopy keeps a folder here and your cloud the same, both ways, as you work: Google Drive, or Dropbox, OneDrive, Box, S3, SFTP, WebDAV and more. No mounting: the files are really on this computer."
-      ui.Widget "Row"
-        ui.live "horizontalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "horizontalCenter") "anchors"
-        ui.num "spacing" 10.0
-        ui.Widget "PushButton"
-          ui.flag "primary" true
-          ui.text "text" "Add Google Account…"
-          ui.text "tip" "Sign in to Google in your browser"
-          ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (dataValue.get (ui.lookup s "es") "win") "addAccount" [(dataValue.num 0.0)]))
-        ui.Widget "PushButton"
-          ui.text "text" "Other Clouds…"
-          ui.text "tip" "Dropbox, OneDrive, Box, S3, SFTP, WebDAV and more (set up once in Settings › Accounts › Cloud Drives)"
-          ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (dataValue.get (ui.lookup s "es") "win") "addAccount" [(dataValue.num 1.0)]))
-      ui.Widget "GLabel"
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-        ui.live "horizontalAlignment" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "AlignHCenter")
-        ui.live "wrapMode" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "Wrap")
-        ui.live "elide" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "ElideNone")
-        ui.live "pixelSize" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "small") "font"
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "fgTertiary")
-        ui.live "text" fn (s:ui.Scope) -> ui.Value
-          mut _q_t0 = dataValue.undefined
-          if dataValue.truthy (dataValue.get (dataValue.get (dataValue.get (ui.lookup s "es") "win") "status") "hearth")
-            _q_t0 = (dataValue.str "Your Google accounts from Settings › Internet Accounts are offered there.")
+  Item
+    @id es
+    @property win: var = (undefined)
+    Column
+      anchors.centerIn: ui.lookup s "parent"
+      width:
+        (call_method (ui.lookup s "Math") "min" [(sub (get (ui.lookup s "parent") "width") (num 80.0)), (call_method (ui.lookup s "Math") "round" [(mul (num 460.0) (get (ui.lookup s "Theme") "pt"))])])
+      spacing: 14.0
+      Image
+        anchors.horizontalCenter: get (ui.lookup s "parent") "horizontalCenter"
+        source:
+          (call_method (ui.lookup s "Theme") "iconUrl" [(str "canopy|folder-cloud")])
+        width: 96.0
+        height: 96.0
+        ui.value "width" (num 96.0) "sourceSize"
+        ui.value "height" (num 96.0) "sourceSize"
+      GLabel
+        width: get (ui.lookup s "parent") "width"
+        horizontalAlignment: get (ui.lookup s "Text") "AlignHCenter"
+        text: "Your clouds on this computer"
+        font.pixelSize: get (ui.lookup s "Theme") "large"
+        font.weight: get (ui.lookup s "Font") "DemiBold"
+      GLabel
+        width: get (ui.lookup s "parent") "width"
+        horizontalAlignment: get (ui.lookup s "Text") "AlignHCenter"
+        wrapMode: get (ui.lookup s "Text") "Wrap"
+        elide: get (ui.lookup s "Text") "ElideNone"
+        color: get (ui.lookup s "Theme") "fgSecondary"
+        text: "canopy keeps a folder here and your cloud the same, both ways, as you work: Google Drive, or Dropbox, OneDrive, Box, S3, SFTP, WebDAV and more. No mounting: the files are really on this computer."
+      Row
+        anchors.horizontalCenter: get (ui.lookup s "parent") "horizontalCenter"
+        spacing: 10.0
+        PushButton
+          primary: true
+          text: "Add Google Account…"
+          tip: "Sign in to Google in your browser"
+          ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (get (ui.lookup s "es") "win") "addAccount" [(num 0.0)]))
+        PushButton
+          text: "Other Clouds…"
+          tip: "Dropbox, OneDrive, Box, S3, SFTP, WebDAV and more (set up once in Settings › Accounts › Cloud Drives)"
+          ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (get (ui.lookup s "es") "win") "addAccount" [(num 1.0)]))
+      GLabel
+        width: get (ui.lookup s "parent") "width"
+        horizontalAlignment: get (ui.lookup s "Text") "AlignHCenter"
+        wrapMode: get (ui.lookup s "Text") "Wrap"
+        elide: get (ui.lookup s "Text") "ElideNone"
+        font.pixelSize: get (ui.lookup s "Theme") "small"
+        color: get (ui.lookup s "Theme") "fgTertiary"
+        text:
+          mut value0 = undefined
+          if truthy (get (get (get (ui.lookup s "es") "win") "status") "hearth")
+            value0 = (str "Your Google accounts from Settings › Internet Accounts are offered there.")
           else
-            mut _q_t1 = dataValue.undefined
-            if dataValue.truthy (dataValue.get (dataValue.get (dataValue.get (ui.lookup s "es") "win") "status") "has_client")
-              _q_t1 = (dataValue.str "")
+            mut value1 = undefined
+            if truthy (get (get (get (ui.lookup s "es") "win") "status") "has_client")
+              value1 = (str "")
             else
-              _q_t1 = (dataValue.str "First time? canopy needs a Google Cloud sign-in client of your own (five minutes, once). Add Google Account walks you through it.")
-            _q_t0 = _q_t1
-          _q_t0
+              value1 = (str "First time? canopy needs a Google Cloud sign-in client of your own (five minutes, once). Add Google Account walks you through it.")
+            value0 = value1
+          value0
 
 pub def register -> ()
   ui_items.init

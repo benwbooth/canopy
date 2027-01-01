@@ -1,947 +1,873 @@
+from ui_values import orDefault
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import Value, rootScope, assign, bool, new_obj, Call, childScope, obj_put
+from ui_values import arg, lookup, truthy, arr, object, set, undefined, call_method
+from ui_values import str, fun, get, lnot, new_regexp, add, sne, invoke
+from ui_values import mul, num, seq, sub, nullValue, gt, ge
 
 
-pub def loadRemotes context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  _ = (dataValue.assign context scopeObject locals "loadingRemotes" (dataValue.bool true))
-  _q_t0 = dataValue.new_obj
-  onResult1 = fn (inputs1:dataValue.Call) -> dataValue.Value
-    callbackScope1 = dataValue.childScope locals
-    dataValue.obj_put callbackScope1 "r" (dataValue.arg inputs1.args 0)
-    mut _q_t1 = (dataValue.lookup context scopeObject callbackScope1 "r")
-    if not (dataValue.truthy _q_t1)
-      _q_t2 = dataValue.new_obj
-      dataValue.obj_put _q_t2 "available" (dataValue.bool false)
-      dataValue.obj_put _q_t2 "remotes" (dataValue.arr [])
-      _q_t1 = (dataValue.object _q_t2)
-    _ = (dataValue.set (dataValue.lookup context scopeObject callbackScope1 "si") "remotes" _q_t1)
-    _ = (dataValue.set (dataValue.lookup context scopeObject callbackScope1 "si") "loadingRemotes" (dataValue.bool false))
-    dataValue.undefined
-  onResult2 = fn (inputs2:dataValue.Call) -> dataValue.Value
-    callbackScope2 = dataValue.childScope locals
-    dataValue.obj_put callbackScope2 "e" (dataValue.arg inputs2.args 0)
-    _ = (dataValue.set (dataValue.lookup context scopeObject callbackScope2 "si") "error" (dataValue.lookup context scopeObject callbackScope2 "e"))
-    _ = (dataValue.set (dataValue.lookup context scopeObject callbackScope2 "si") "loadingRemotes" (dataValue.bool false))
-    dataValue.undefined
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "win") "api" [(dataValue.str "rclone_remotes"), (dataValue.object _q_t0), (dataValue.fun "" onResult1), (dataValue.fun "" onResult2)])
-  dataValue.undefined
+pub def loadRemotes context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  assign context scopeObject locals "loadingRemotes" (bool true)
+  value0 = new_obj
+  onResult1 = fn (inputs1:Call) -> Value
+    callbackScope1 = childScope locals
+    obj_put callbackScope1 "r" (arg inputs1.args 0)
+    mut value1 = (lookup context scopeObject callbackScope1 "r")
+    if not (truthy value1)
+      value2 = new_obj
+      obj_put value2 "available" (bool false)
+      obj_put value2 "remotes" (arr [])
+      value1 = (object value2)
+    set (lookup context scopeObject callbackScope1 "si") "remotes" value1
+    set (lookup context scopeObject callbackScope1 "si") "loadingRemotes" (bool false)
+    undefined
+  onResult2 = fn (inputs2:Call) -> Value
+    callbackScope2 = childScope locals
+    obj_put callbackScope2 "e" (arg inputs2.args 0)
+    set (lookup context scopeObject callbackScope2 "si") "error" (lookup context scopeObject callbackScope2 "e")
+    set (lookup context scopeObject callbackScope2 "si") "loadingRemotes" (bool false)
+    undefined
+  call_method (lookup context scopeObject locals "win") "api" [(str "rclone_remotes"), (object value0), (fun "" onResult1), (fun "" onResult2)]
+  undefined
 
-pub def addCloudDrive context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  if dataValue.truthy (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "win") "status") "hearth")
-    _q_t3 = dataValue.new_obj
-    dataValue.obj_put _q_t3 "arg" (dataValue.str "clouddrives:add")
-    onResult3 = fn (inputs3:dataValue.Call) -> dataValue.Value
-      callbackScope3 = dataValue.childScope locals
-      dataValue.obj_put callbackScope3 "ok" (dataValue.arg inputs3.args 0)
-      if dataValue.truthy (dataValue.lnot (dataValue.lookup context scopeObject callbackScope3 "ok"))
-        _ = (dataValue.call_method (dataValue.get (dataValue.get (dataValue.lookup context scopeObject callbackScope3 "si") "win") "cn") "openGrove" [])
-      dataValue.undefined
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "win") "api" [(dataValue.str "hearth_open"), (dataValue.object _q_t3), (dataValue.fun "" onResult3)])
+pub def addCloudDrive context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  if truthy (get (get (lookup context scopeObject locals "win") "status") "hearth")
+    value3 = new_obj
+    obj_put value3 "arg" (str "clouddrives:add")
+    onResult3 = fn (inputs3:Call) -> Value
+      callbackScope3 = childScope locals
+      obj_put callbackScope3 "ok" (arg inputs3.args 0)
+      if truthy (lnot (lookup context scopeObject callbackScope3 "ok"))
+        call_method (get (get (lookup context scopeObject callbackScope3 "si") "win") "cn") "openGrove" []
+      undefined
+    call_method (lookup context scopeObject locals "win") "api" [(str "hearth_open"), (object value3), (fun "" onResult3)]
   else
-    _ = (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "win") "cn") "openGrove" [])
-  dataValue.undefined
+    call_method (get (lookup context scopeObject locals "win") "cn") "openGrove" []
+  undefined
 
-pub def addRemote context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "r" (dataValue.arg arguments 0)
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "si") "error" (dataValue.str ""))
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "si") "waiting" (dataValue.bool true))
-  dataValue.obj_put locals "sub" (dataValue.call_method (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "folderField") "text") "trim" []) "replace" [(dataValue.new_regexp "^\\/+|\\/+\$" "g"), (dataValue.str "")])
-  _q_t4 = dataValue.new_obj
-  dataValue.obj_put _q_t4 "remote" (dataValue.add (dataValue.add (dataValue.get (dataValue.lookup context scopeObject locals "r") "name") (dataValue.str ":")) (dataValue.lookup context scopeObject locals "sub"))
-  onResult4 = fn (inputs4:dataValue.Call) -> dataValue.Value
-    callbackScope4 = dataValue.childScope locals
-    dataValue.obj_put callbackScope4 "done" (dataValue.arg inputs4.args 0)
-    _ = (dataValue.set (dataValue.lookup context scopeObject callbackScope4 "si") "waiting" (dataValue.bool false))
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject callbackScope4 "si") "close" [])
-    _ = (dataValue.call_method (dataValue.get (dataValue.get (dataValue.lookup context scopeObject callbackScope4 "si") "win") "cn") "refresh" [])
-    _ = (dataValue.call_method (dataValue.get (dataValue.get (dataValue.lookup context scopeObject callbackScope4 "si") "win") "toast") "show" [(dataValue.add (dataValue.add (dataValue.str "Syncing ") (dataValue.get (dataValue.lookup context scopeObject callbackScope4 "r") "label")) (dataValue.str ". canopy is getting your files."))])
-    dataValue.undefined
-  onResult5 = fn (inputs5:dataValue.Call) -> dataValue.Value
-    callbackScope5 = dataValue.childScope locals
-    dataValue.obj_put callbackScope5 "e" (dataValue.arg inputs5.args 0)
-    _ = (dataValue.set (dataValue.lookup context scopeObject callbackScope5 "si") "waiting" (dataValue.bool false))
-    _ = (dataValue.set (dataValue.lookup context scopeObject callbackScope5 "si") "error" (dataValue.lookup context scopeObject callbackScope5 "e"))
-    dataValue.undefined
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "win") "api" [(dataValue.str "rclone_add"), (dataValue.object _q_t4), (dataValue.fun "" onResult4), (dataValue.fun "" onResult5)])
-  dataValue.undefined
+pub def addRemote context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "r" (arg arguments 0)
+  set (lookup context scopeObject locals "si") "error" (str "")
+  set (lookup context scopeObject locals "si") "waiting" (bool true)
+  obj_put locals "sub" (call_method (call_method (get (lookup context scopeObject locals "folderField") "text") "trim" []) "replace" [(new_regexp "^\\/+|\\/+\$" "g"), (str "")])
+  value4 = new_obj
+  obj_put value4 "remote" (add (add (get (lookup context scopeObject locals "r") "name") (str ":")) (lookup context scopeObject locals "sub"))
+  onResult4 = fn (inputs4:Call) -> Value
+    callbackScope4 = childScope locals
+    obj_put callbackScope4 "done" (arg inputs4.args 0)
+    set (lookup context scopeObject callbackScope4 "si") "waiting" (bool false)
+    call_method (lookup context scopeObject callbackScope4 "si") "close" []
+    call_method (get (get (lookup context scopeObject callbackScope4 "si") "win") "cn") "refresh" []
+    call_method (get (get (lookup context scopeObject callbackScope4 "si") "win") "toast") "show" [(add (add (str "Syncing ") (get (lookup context scopeObject callbackScope4 "r") "label")) (str ". canopy is getting your files."))]
+    undefined
+  onResult5 = fn (inputs5:Call) -> Value
+    callbackScope5 = childScope locals
+    obj_put callbackScope5 "e" (arg inputs5.args 0)
+    set (lookup context scopeObject callbackScope5 "si") "waiting" (bool false)
+    set (lookup context scopeObject callbackScope5 "si") "error" (lookup context scopeObject callbackScope5 "e")
+    undefined
+  call_method (lookup context scopeObject locals "win") "api" [(str "rclone_add"), (object value4), (fun "" onResult4), (fun "" onResult5)]
+  undefined
 
-pub def loadHearth context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  _q_t5 = dataValue.new_obj
-  onResult6 = fn (inputs6:dataValue.Call) -> dataValue.Value
-    callbackScope6 = dataValue.childScope locals
-    dataValue.obj_put callbackScope6 "r" (dataValue.arg inputs6.args 0)
-    mut _q_t6 = (dataValue.lookup context scopeObject callbackScope6 "r")
-    if not (dataValue.truthy _q_t6)
-      _q_t7 = dataValue.new_obj
-      dataValue.obj_put _q_t7 "available" (dataValue.bool false)
-      _q_t6 = (dataValue.object _q_t7)
-    (dataValue.set (dataValue.lookup context scopeObject callbackScope6 "si") "hearth" _q_t6)
-  onResult7 = fn (inputs7:dataValue.Call) -> dataValue.Value
-    callbackScope7 = dataValue.childScope locals
-    _q_t8 = dataValue.new_obj
-    dataValue.obj_put _q_t8 "available" (dataValue.bool false)
-    (dataValue.set (dataValue.lookup context scopeObject callbackScope7 "si") "hearth" (dataValue.object _q_t8))
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "win") "api" [(dataValue.str "hearth_accounts"), (dataValue.object _q_t5), (dataValue.fun "" onResult6), (dataValue.fun "" onResult7)])
-  dataValue.undefined
+pub def loadHearth context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  value5 = new_obj
+  onResult6 = fn (inputs6:Call) -> Value
+    callbackScope6 = childScope locals
+    obj_put callbackScope6 "r" (arg inputs6.args 0)
+    mut value6 = (lookup context scopeObject callbackScope6 "r")
+    if not (truthy value6)
+      value7 = new_obj
+      obj_put value7 "available" (bool false)
+      value6 = (object value7)
+    (set (lookup context scopeObject callbackScope6 "si") "hearth" value6)
+  onResult7 = fn (inputs7:Call) -> Value
+    callbackScope7 = childScope locals
+    value8 = new_obj
+    obj_put value8 "available" (bool false)
+    (set (lookup context scopeObject callbackScope7 "si") "hearth" (object value8))
+  call_method (lookup context scopeObject locals "win") "api" [(str "hearth_accounts"), (object value5), (fun "" onResult6), (fun "" onResult7)]
+  undefined
 
-pub def useAccount context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "a" (dataValue.arg arguments 0)
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "si") "error" (dataValue.str ""))
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "si") "waiting" (dataValue.bool true))
-  _q_t9 = dataValue.new_obj
-  dataValue.obj_put _q_t9 "id" (dataValue.get (dataValue.lookup context scopeObject locals "a") "id")
-  onResult8 = fn (inputs8:dataValue.Call) -> dataValue.Value
-    callbackScope8 = dataValue.childScope locals
-    dataValue.obj_put callbackScope8 "done" (dataValue.arg inputs8.args 0)
-    _ = (dataValue.set (dataValue.lookup context scopeObject callbackScope8 "si") "waiting" (dataValue.bool false))
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject callbackScope8 "si") "close" [])
-    _ = (dataValue.call_method (dataValue.get (dataValue.get (dataValue.lookup context scopeObject callbackScope8 "si") "win") "cn") "refresh" [])
-    _ = (dataValue.call_method (dataValue.get (dataValue.get (dataValue.lookup context scopeObject callbackScope8 "si") "win") "toast") "show" [(dataValue.add (dataValue.add (dataValue.str "Syncing ") (dataValue.get (dataValue.lookup context scopeObject callbackScope8 "done") "email")) (dataValue.str ". canopy is getting your files."))])
-    dataValue.undefined
-  onResult9 = fn (inputs9:dataValue.Call) -> dataValue.Value
-    callbackScope9 = dataValue.childScope locals
-    dataValue.obj_put callbackScope9 "e" (dataValue.arg inputs9.args 0)
-    _ = (dataValue.set (dataValue.lookup context scopeObject callbackScope9 "si") "waiting" (dataValue.bool false))
-    _ = (dataValue.set (dataValue.lookup context scopeObject callbackScope9 "si") "error" (dataValue.lookup context scopeObject callbackScope9 "e"))
-    dataValue.undefined
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "win") "api" [(dataValue.str "hearth_link"), (dataValue.object _q_t9), (dataValue.fun "" onResult8), (dataValue.fun "" onResult9)])
-  dataValue.undefined
+pub def useAccount context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "a" (arg arguments 0)
+  set (lookup context scopeObject locals "si") "error" (str "")
+  set (lookup context scopeObject locals "si") "waiting" (bool true)
+  value9 = new_obj
+  obj_put value9 "id" (get (lookup context scopeObject locals "a") "id")
+  onResult8 = fn (inputs8:Call) -> Value
+    callbackScope8 = childScope locals
+    obj_put callbackScope8 "done" (arg inputs8.args 0)
+    set (lookup context scopeObject callbackScope8 "si") "waiting" (bool false)
+    call_method (lookup context scopeObject callbackScope8 "si") "close" []
+    call_method (get (get (lookup context scopeObject callbackScope8 "si") "win") "cn") "refresh" []
+    call_method (get (get (lookup context scopeObject callbackScope8 "si") "win") "toast") "show" [(add (add (str "Syncing ") (get (lookup context scopeObject callbackScope8 "done") "email")) (str ". canopy is getting your files."))]
+    undefined
+  onResult9 = fn (inputs9:Call) -> Value
+    callbackScope9 = childScope locals
+    obj_put callbackScope9 "e" (arg inputs9.args 0)
+    set (lookup context scopeObject callbackScope9 "si") "waiting" (bool false)
+    set (lookup context scopeObject callbackScope9 "si") "error" (lookup context scopeObject callbackScope9 "e")
+    undefined
+  call_method (lookup context scopeObject locals "win") "api" [(str "hearth_link"), (object value9), (fun "" onResult8), (fun "" onResult9)]
+  undefined
 
-pub def _q_fn_16 context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  dataValue.obj_put locals "r" (dataValue.arg arguments 0)
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "si") "login" (dataValue.get (dataValue.lookup context scopeObject locals "r") "login"))
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "si") "url" (dataValue.get (dataValue.lookup context scopeObject locals "r") "url"))
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "si") "waiting" (dataValue.bool true))
-  _ = (dataValue.call_method (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "si") "win") "cn") "openUrl" [(dataValue.get (dataValue.lookup context scopeObject locals "r") "url")])
-  _q_t11 = dataValue.new_obj
-  dataValue.obj_put _q_t11 "login" (dataValue.get (dataValue.lookup context scopeObject locals "r") "login")
-  onResult10 = fn (inputs10:dataValue.Call) -> dataValue.Value
-    callbackScope10 = dataValue.childScope locals
-    dataValue.obj_put callbackScope10 "done" (dataValue.arg inputs10.args 0)
-    _ = (dataValue.set (dataValue.lookup context scopeObject callbackScope10 "si") "waiting" (dataValue.bool false))
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject callbackScope10 "si") "close" [])
-    _ = (dataValue.call_method (dataValue.get (dataValue.get (dataValue.lookup context scopeObject callbackScope10 "si") "win") "cn") "refresh" [])
-    _ = (dataValue.call_method (dataValue.get (dataValue.get (dataValue.lookup context scopeObject callbackScope10 "si") "win") "toast") "show" [(dataValue.add (dataValue.add (dataValue.str "Added ") (dataValue.get (dataValue.lookup context scopeObject callbackScope10 "done") "email")) (dataValue.str ". canopy is getting your files."))])
-    dataValue.undefined
-  onResult11 = fn (inputs11:dataValue.Call) -> dataValue.Value
-    callbackScope11 = dataValue.childScope locals
-    dataValue.obj_put callbackScope11 "e" (dataValue.arg inputs11.args 0)
-    _ = (dataValue.set (dataValue.lookup context scopeObject callbackScope11 "si") "waiting" (dataValue.bool false))
-    _ = (dataValue.set (dataValue.lookup context scopeObject callbackScope11 "si") "error" (dataValue.lookup context scopeObject callbackScope11 "e"))
-    dataValue.undefined
-  _ = (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "si") "win") "api" [(dataValue.str "login_wait"), (dataValue.object _q_t11), (dataValue.fun "" onResult10), (dataValue.fun "" onResult11)])
-  dataValue.undefined
-
-pub def _q_fn_15 context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  _q_t10 = dataValue.new_obj
-  onResult12 = fn (inputs12:dataValue.Call) -> dataValue.Value
-    callbackScope12 = dataValue.childScope locals
-    dataValue.obj_put callbackScope12 "e" (dataValue.arg inputs12.args 0)
-    (dataValue.set (dataValue.lookup context scopeObject callbackScope12 "si") "error" (dataValue.lookup context scopeObject callbackScope12 "e"))
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "win") "api" [(dataValue.str "login_begin"), (dataValue.object _q_t10), (dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = _q_fn_16 context scopeObject locals invocation.args)), (dataValue.fun "" onResult12)])
-
-pub def begin context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  _ = (dataValue.assign context scopeObject locals "error" (dataValue.str ""))
-  dataValue.obj_put locals "go" (dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = _q_fn_15 context scopeObject locals invocation.args))
-  if dataValue.truthy (dataValue.sne (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "win") "status") "has_client") (dataValue.bool true))
-    _q_t12 = dataValue.new_obj
-    _q_t13 = dataValue.new_obj
-    dataValue.obj_put _q_t13 "client_id" (dataValue.call_method (dataValue.lookup context scopeObject locals "cid") "trim" [])
-    dataValue.obj_put _q_t13 "client_secret" (dataValue.call_method (dataValue.lookup context scopeObject locals "csecret") "trim" [])
-    dataValue.obj_put _q_t12 "settings" (dataValue.object _q_t13)
-    onResult13 = fn (inputs13:dataValue.Call) -> dataValue.Value
-      callbackScope13 = dataValue.childScope locals
-      dataValue.obj_put callbackScope13 "e" (dataValue.arg inputs13.args 0)
-      (dataValue.set (dataValue.lookup context scopeObject callbackScope13 "si") "error" (dataValue.lookup context scopeObject callbackScope13 "e"))
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "win") "api" [(dataValue.str "set_settings"), (dataValue.object _q_t12), (dataValue.lookup context scopeObject locals "go"), (dataValue.fun "" onResult13)])
+pub def begin context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  assign context scopeObject locals "error" (str "")
+  onResultStage11 = fn (replyStage11:Call) -> Value
+    replyScopeStage11 = childScope locals
+    value10 = new_obj
+    onResult12 = fn (inputs12:Call) -> Value
+      callbackScope12 = childScope replyScopeStage11
+      obj_put callbackScope12 "e" (arg inputs12.args 0)
+      (set (lookup context scopeObject callbackScope12 "si") "error" (lookup context scopeObject callbackScope12 "e"))
+    onResultStage21 = fn (replyStage21:Call) -> Value
+      replyScopeStage21 = childScope replyScopeStage11
+      obj_put replyScopeStage21 "r" (arg replyStage21.args 0)
+      set (lookup context scopeObject replyScopeStage21 "si") "login" (get (lookup context scopeObject replyScopeStage21 "r") "login")
+      set (lookup context scopeObject replyScopeStage21 "si") "url" (get (lookup context scopeObject replyScopeStage21 "r") "url")
+      set (lookup context scopeObject replyScopeStage21 "si") "waiting" (bool true)
+      call_method (get (get (lookup context scopeObject replyScopeStage21 "si") "win") "cn") "openUrl" [(get (lookup context scopeObject replyScopeStage21 "r") "url")]
+      value11 = new_obj
+      obj_put value11 "login" (get (lookup context scopeObject replyScopeStage21 "r") "login")
+      onResult10 = fn (inputs10:Call) -> Value
+        callbackScope10 = childScope replyScopeStage21
+        obj_put callbackScope10 "done" (arg inputs10.args 0)
+        set (lookup context scopeObject callbackScope10 "si") "waiting" (bool false)
+        call_method (lookup context scopeObject callbackScope10 "si") "close" []
+        call_method (get (get (lookup context scopeObject callbackScope10 "si") "win") "cn") "refresh" []
+        call_method (get (get (lookup context scopeObject callbackScope10 "si") "win") "toast") "show" [(add (add (str "Added ") (get (lookup context scopeObject callbackScope10 "done") "email")) (str ". canopy is getting your files."))]
+        undefined
+      onResult11 = fn (inputs11:Call) -> Value
+        callbackScope11 = childScope replyScopeStage21
+        obj_put callbackScope11 "e" (arg inputs11.args 0)
+        set (lookup context scopeObject callbackScope11 "si") "waiting" (bool false)
+        set (lookup context scopeObject callbackScope11 "si") "error" (lookup context scopeObject callbackScope11 "e")
+        undefined
+      call_method (get (lookup context scopeObject replyScopeStage21 "si") "win") "api" [(str "login_wait"), (object value11), (fun "" onResult10), (fun "" onResult11)]
+      undefined
+    (call_method (lookup context scopeObject replyScopeStage11 "win") "api" [(str "login_begin"), (object value10), (fun "" onResultStage21), (fun "" onResult12)])
+  obj_put locals "go" (fun "" onResultStage11)
+  if truthy (sne (get (get (lookup context scopeObject locals "win") "status") "has_client") (bool true))
+    value12 = new_obj
+    value13 = new_obj
+    obj_put value13 "client_id" (call_method (lookup context scopeObject locals "cid") "trim" [])
+    obj_put value13 "client_secret" (call_method (lookup context scopeObject locals "csecret") "trim" [])
+    obj_put value12 "settings" (object value13)
+    onResult13 = fn (inputs13:Call) -> Value
+      callbackScope13 = childScope locals
+      obj_put callbackScope13 "e" (arg inputs13.args 0)
+      (set (lookup context scopeObject callbackScope13 "si") "error" (lookup context scopeObject callbackScope13 "e"))
+    call_method (lookup context scopeObject locals "win") "api" [(str "set_settings"), (object value12), (lookup context scopeObject locals "go"), (fun "" onResult13)]
   else
-    _ = (dataValue.invoke context scopeObject locals "go" [])
-  dataValue.undefined
+    invoke context scopeObject locals "go" []
+  undefined
 
-pub def Rectangle_value_height context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "round" [(dataValue.mul (dataValue.num 46.0) (dataValue.get (dataValue.lookup context scopeObject locals "Theme") "pt"))])
+pub def Rectangle_value_height context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (call_method (lookup context scopeObject locals "Math") "round" [(mul (num 46.0) (get (lookup context scopeObject locals "Theme") "pt"))])
 
-pub def ra_value_tip context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t14 = dataValue.undefined
-  if dataValue.truthy (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "folderField") "text") "trim" [])
-    _q_t14 = (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "folderField") "text") "trim" [])
-  else
-    _q_t14 = (dataValue.str "")
-  (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.str "Keep ") (dataValue.get (dataValue.lookup context scopeObject locals "r") "label")) (dataValue.str " (")) (dataValue.get (dataValue.lookup context scopeObject locals "r") "name")) (dataValue.str ":")) _q_t14) (dataValue.str ") in sync with a folder in ~/Canopy"))
+pub def ra_value_tip context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value14 = if truthy (call_method (get (lookup context scopeObject locals "folderField") "text") "trim" []) then (call_method (get (lookup context scopeObject locals "folderField") "text") "trim" []) else (str "")
+  (add (add (add (add (add (add (str "Keep ") (get (lookup context scopeObject locals "r") "label")) (str " (")) (get (lookup context scopeObject locals "r") "name")) (str ":")) value14) (str ") in sync with a folder in ~/Canopy"))
 
 pub def buildRectangle_delegate buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "Rectangle"
-    ui.property "modelData" "var" (dataValue.undefined)
-    ui.readonly "r" "var" (dataValue.undefined)
-    ui.live "r" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "modelData")
-    ui.explicit "width"
-    ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-    ui.explicit "height"
+  Rectangle
+    @property modelData: var = (undefined)
+    @readonly r: var = (undefined)
+    r: ui.lookup s "modelData"
+    width: get (ui.lookup s "parent") "width"
     ui.bind "height" Rectangle_value_height
-    ui.live "radius" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "radius")
-    ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "field")
-    ui.Widget "GIcon"
-      ui.id "ri"
-      ui.num "x" 12.0
-      ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-      ui.text "name" "folder-cloud|folder-remote"
-      ui.num "size" 22.0
-    ui.Widget "Column"
-      ui.live "left" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "ri") "right") "anchors"
-      ui.value "leftMargin" (dataValue.num 10.0) "anchors"
-      ui.live "right" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "ra") "left") "anchors"
-      ui.value "rightMargin" (dataValue.num 10.0) "anchors"
-      ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-      ui.Widget "GLabel"
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-        ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "r") "label")
-      ui.Widget "GLabel"
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-        ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.add (dataValue.get (ui.lookup s "r") "name") (dataValue.str ":"))
-        ui.live "pixelSize" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "small") "font"
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "fgSecondary")
-    ui.Widget "PushButton"
-      ui.id "ra"
-      ui.live "right" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "right") "anchors"
-      ui.value "rightMargin" (dataValue.num 10.0) "anchors"
-      ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.lnot (dataValue.get (ui.lookup s "r") "added"))
-      ui.flag "primary" true
-      ui.live "enabled" (fn (s:ui.Scope) -> ui.Value = dataValue.lnot (dataValue.get (ui.lookup s "si") "waiting"))
-      ui.text "text" "Sync"
+    radius: get (ui.lookup s "Theme") "radius"
+    color: get (ui.lookup s "Theme") "field"
+    GIcon
+      @id ri
+      x: 12.0
+      anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+      name: "folder-cloud|folder-remote"
+      size: 22.0
+    Column
+      anchors.left: get (ui.lookup s "ri") "right"
+      ui.value "leftMargin" (num 10.0) "anchors"
+      anchors.right: get (ui.lookup s "ra") "left"
+      ui.value "rightMargin" (num 10.0) "anchors"
+      anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+      GLabel
+        width: get (ui.lookup s "parent") "width"
+        text: get (ui.lookup s "r") "label"
+      GLabel
+        width: get (ui.lookup s "parent") "width"
+        text: add (get (ui.lookup s "r") "name") (str ":")
+        font.pixelSize: get (ui.lookup s "Theme") "small"
+        color: get (ui.lookup s "Theme") "fgSecondary"
+    PushButton
+      @id ra
+      anchors.right: get (ui.lookup s "parent") "right"
+      ui.value "rightMargin" (num 10.0) "anchors"
+      anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+      visible: lnot (get (ui.lookup s "r") "added")
+      primary: true
+      enabled: lnot (get (ui.lookup s "si") "waiting")
+      text: "Sync"
       ui.bind "tip" ra_value_tip
-      ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "si") "addRemote" [(ui.lookup s "r")]))
-    ui.Widget "GLabel"
-      ui.live "right" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "right") "anchors"
-      ui.value "rightMargin" (dataValue.num 14.0) "anchors"
-      ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "r") "added")
-      ui.text "text" "Already syncing"
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "fgSecondary")
-      ui.live "pixelSize" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "small") "font"
+      ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "si") "addRemote" [(ui.lookup s "r")]))
+    GLabel
+      anchors.right: get (ui.lookup s "parent") "right"
+      ui.value "rightMargin" (num 14.0) "anchors"
+      anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+      visible: get (ui.lookup s "r") "added"
+      text: "Already syncing"
+      color: get (ui.lookup s "Theme") "fgSecondary"
+      font.pixelSize: get (ui.lookup s "Theme") "small"
 
-pub def Rectangle_value_height2 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "round" [(dataValue.mul (dataValue.num 52.0) (dataValue.get (dataValue.lookup context scopeObject locals "Theme") "pt"))])
+pub def Rectangle_value_height2 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (call_method (lookup context scopeObject locals "Math") "round" [(mul (num 52.0) (get (lookup context scopeObject locals "Theme") "pt"))])
 
-pub def GLabel_value_text context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t15 = (dataValue.get (dataValue.lookup context scopeObject locals "a") "email")
-  if not (dataValue.truthy _q_t15)
-    _q_t15 = (dataValue.str "?")
-  (dataValue.call_method (dataValue.call_method _q_t15 "charAt" [(dataValue.num 0.0)]) "toUpperCase" [])
+pub def GLabel_value_text context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value15 = orDefault (get (lookup context scopeObject locals "a") "email") (str "?")
+  (call_method (call_method value15 "charAt" [(num 0.0)]) "toUpperCase" [])
 
-pub def GLabel_value_color context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t16 = (dataValue.get (dataValue.lookup context scopeObject locals "a") "can_sync")
-  if dataValue.truthy _q_t16
-    _q_t16 = (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject locals "a") "signed_out"))
-  mut _q_t17 = dataValue.undefined
-  if dataValue.truthy _q_t16
-    _q_t17 = (dataValue.get (dataValue.lookup context scopeObject locals "Theme") "fgSecondary")
+pub def GLabel_value_color context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value16 = (get (lookup context scopeObject locals "a") "can_sync")
+  if truthy value16
+    value16 = (lnot (get (lookup context scopeObject locals "a") "signed_out"))
+  value17 = if truthy value16 then (get (lookup context scopeObject locals "Theme") "fgSecondary") else (get (lookup context scopeObject locals "Theme") "danger")
+  value17
+
+pub def GLabel_value_text2 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value18 = undefined
+  if truthy (get (lookup context scopeObject locals "a") "linked")
+    value18 = (str "Already syncing")
   else
-    _q_t17 = (dataValue.get (dataValue.lookup context scopeObject locals "Theme") "danger")
-  _q_t17
-
-pub def GLabel_value_text2 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t18 = dataValue.undefined
-  if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "a") "linked")
-    _q_t18 = (dataValue.str "Already syncing")
-  else
-    mut _q_t19 = dataValue.undefined
-    if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "a") "signed_out")
-      _q_t19 = (dataValue.str "Signed out: sign in again")
+    mut value19 = undefined
+    if truthy (get (lookup context scopeObject locals "a") "signed_out")
+      value19 = (str "Signed out: sign in again")
     else
-      mut _q_t20 = dataValue.undefined
-      if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "a") "can_sync")
-        _q_t20 = (dataValue.str "Ready to sync")
-      else
-        _q_t20 = (dataValue.str "Needs permission to see and change all your Drive files")
-      _q_t19 = _q_t20
-    _q_t18 = _q_t19
-  _q_t18
+      value20 = if truthy (get (lookup context scopeObject locals "a") "can_sync") then (str "Ready to sync") else (str "Needs permission to see and change all your Drive files")
+      value19 = value20
+    value18 = value19
+  value18
 
-pub def act_value_primary context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t21 = (dataValue.get (dataValue.lookup context scopeObject locals "a") "can_sync")
-  if dataValue.truthy _q_t21
-    _q_t21 = (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject locals "a") "signed_out"))
-  _q_t21
+pub def act_value_primary context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value21 = (get (lookup context scopeObject locals "a") "can_sync")
+  if truthy value21
+    value21 = (lnot (get (lookup context scopeObject locals "a") "signed_out"))
+  value21
 
-pub def act_value_text context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t22 = (dataValue.get (dataValue.lookup context scopeObject locals "a") "can_sync")
-  if dataValue.truthy _q_t22
-    _q_t22 = (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject locals "a") "signed_out"))
-  mut _q_t23 = dataValue.undefined
-  if dataValue.truthy _q_t22
-    mut _q_t24 = dataValue.undefined
-    if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "a") "in_canopy")
-      _q_t24 = (dataValue.str "Use This")
-    else
-      _q_t24 = (dataValue.str "Sync")
-    _q_t23 = _q_t24
+pub def act_value_text context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value22 = (get (lookup context scopeObject locals "a") "can_sync")
+  if truthy value22
+    value22 = (lnot (get (lookup context scopeObject locals "a") "signed_out"))
+  mut value23 = undefined
+  if truthy value22
+    value24 = if truthy (get (lookup context scopeObject locals "a") "in_canopy") then (str "Use This") else (str "Sync")
+    value23 = value24
   else
-    _q_t23 = (dataValue.str "Sign In Again…")
-  _q_t23
+    value23 = (str "Sign In Again…")
+  value23
 
-pub def act_value_tip context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t25 = (dataValue.get (dataValue.lookup context scopeObject locals "a") "can_sync")
-  if dataValue.truthy _q_t25
-    _q_t25 = (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject locals "a") "signed_out"))
-  mut _q_t26 = dataValue.undefined
-  if dataValue.truthy _q_t25
-    _q_t26 = (dataValue.add (dataValue.str "Keep this account's Google Drive in sync with ~/Canopy/") (dataValue.get (dataValue.lookup context scopeObject locals "a") "email"))
-  else
-    _q_t26 = (dataValue.str "Opens Google in your browser: allow “See, edit, create and delete all of your Google Drive files” (canopy syncs every file)")
-  _q_t26
+pub def act_value_tip context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value25 = (get (lookup context scopeObject locals "a") "can_sync")
+  if truthy value25
+    value25 = (lnot (get (lookup context scopeObject locals "a") "signed_out"))
+  value26 = if truthy value25 then (add (str "Keep this account's Google Drive in sync with ~/Canopy/") (get (lookup context scopeObject locals "a") "email")) else (str "Opens Google in your browser: allow “See, edit, create and delete all of your Google Drive files” (canopy syncs every file)")
+  value26
 
-pub def act_clicked context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t27 = (dataValue.get (dataValue.lookup context scopeObject locals "a") "can_sync")
-  if dataValue.truthy _q_t27
-    _q_t27 = (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject locals "a") "signed_out"))
-  mut _q_t28 = dataValue.undefined
-  if dataValue.truthy _q_t27
-    _q_t28 = (dataValue.call_method (dataValue.lookup context scopeObject locals "si") "useAccount" [(dataValue.lookup context scopeObject locals "a")])
+pub def act_clicked context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  mut value27 = (get (lookup context scopeObject locals "a") "can_sync")
+  if truthy value27
+    value27 = (lnot (get (lookup context scopeObject locals "a") "signed_out"))
+  mut value28 = undefined
+  if truthy value27
+    value28 = (call_method (lookup context scopeObject locals "si") "useAccount" [(lookup context scopeObject locals "a")])
   else
-    _q_t29 = dataValue.new_obj
-    dataValue.obj_put _q_t29 "id" (dataValue.get (dataValue.lookup context scopeObject locals "a") "id")
-    onResult14 = fn (inputs14:dataValue.Call) -> dataValue.Value
-      callbackScope14 = dataValue.childScope locals
-      (dataValue.call_method (dataValue.get (dataValue.get (dataValue.lookup context scopeObject callbackScope14 "si") "win") "toast") "show" [(dataValue.str "Finish signing in in your browser; this list updates by itself.")])
-    _q_t28 = (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "si") "win") "api" [(dataValue.str "hearth_signin"), (dataValue.object _q_t29), (dataValue.fun "" onResult14)])
-  _ = _q_t28
-  dataValue.undefined
+    value29 = new_obj
+    obj_put value29 "id" (get (lookup context scopeObject locals "a") "id")
+    onResult14 = fn (inputs14:Call) -> Value
+      callbackScope14 = childScope locals
+      (call_method (get (get (lookup context scopeObject callbackScope14 "si") "win") "toast") "show" [(str "Finish signing in in your browser; this list updates by itself.")])
+    value28 = (call_method (get (lookup context scopeObject locals "si") "win") "api" [(str "hearth_signin"), (object value29), (fun "" onResult14)])
+  undefined
 
 pub def buildRectangle_delegate2 buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view2
 
 def view2 -> ui.Entry
-  ui.Widget "Rectangle"
-    ui.property "modelData" "var" (dataValue.undefined)
-    ui.readonly "a" "var" (dataValue.undefined)
-    ui.live "a" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "modelData")
-    ui.explicit "width"
-    ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-    ui.explicit "height"
+  Rectangle
+    @property modelData: var = (undefined)
+    @readonly a: var = (undefined)
+    a: ui.lookup s "modelData"
+    width: get (ui.lookup s "parent") "width"
     ui.bind "height" Rectangle_value_height2
-    ui.live "radius" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "radius")
-    ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "field")
-    ui.Widget "Rectangle"
-      ui.id "av"
-      ui.num "x" 10.0
-      ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-      ui.explicit "width"
-      ui.num "width" 30.0
-      ui.explicit "height"
-      ui.num "height" 30.0
-      ui.num "radius" 15.0
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "accent")
-      ui.Widget "GLabel"
-        ui.live "centerIn" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
+    radius: get (ui.lookup s "Theme") "radius"
+    color: get (ui.lookup s "Theme") "field"
+    Rectangle
+      @id av
+      x: 10.0
+      anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+      width: 30.0
+      height: 30.0
+      radius: 15.0
+      color: get (ui.lookup s "Theme") "accent"
+      GLabel
+        anchors.centerIn: ui.lookup s "parent"
         ui.bind "text" GLabel_value_text
-        ui.text "color" "white"
-        ui.value "bold" (dataValue.bool true) "font"
-    ui.Widget "Column"
-      ui.live "left" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "av") "right") "anchors"
-      ui.value "leftMargin" (dataValue.num 10.0) "anchors"
-      ui.live "right" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "act") "left") "anchors"
-      ui.value "rightMargin" (dataValue.num 10.0) "anchors"
-      ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-      ui.Widget "GLabel"
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-        ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "a") "email")
-      ui.Widget "GLabel"
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-        ui.live "pixelSize" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "small") "font"
+        color: "white"
+        ui.value "bold" (bool true) "font"
+    Column
+      anchors.left: get (ui.lookup s "av") "right"
+      ui.value "leftMargin" (num 10.0) "anchors"
+      anchors.right: get (ui.lookup s "act") "left"
+      ui.value "rightMargin" (num 10.0) "anchors"
+      anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+      GLabel
+        width: get (ui.lookup s "parent") "width"
+        text: get (ui.lookup s "a") "email"
+      GLabel
+        width: get (ui.lookup s "parent") "width"
+        font.pixelSize: get (ui.lookup s "Theme") "small"
         ui.bind "color" GLabel_value_color
         ui.bind "text" GLabel_value_text2
-    ui.Widget "PushButton"
-      ui.id "act"
-      ui.live "right" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "right") "anchors"
-      ui.value "rightMargin" (dataValue.num 10.0) "anchors"
-      ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.lnot (dataValue.get (ui.lookup s "a") "linked"))
+    PushButton
+      @id act
+      anchors.right: get (ui.lookup s "parent") "right"
+      ui.value "rightMargin" (num 10.0) "anchors"
+      anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+      visible: lnot (get (ui.lookup s "a") "linked")
       ui.bind "primary" act_value_primary
-      ui.live "enabled" (fn (s:ui.Scope) -> ui.Value = dataValue.lnot (dataValue.get (ui.lookup s "si") "waiting"))
+      enabled: lnot (get (ui.lookup s "si") "waiting")
       ui.bind "text" act_value_text
       ui.bind "tip" act_value_tip
       ui.on "clicked" act_clicked
 
-pub def si_value_remotes context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  _q_t30 = dataValue.new_obj
-  dataValue.obj_put _q_t30 "available" (dataValue.bool true)
-  dataValue.obj_put _q_t30 "remotes" (dataValue.arr [])
-  (dataValue.object _q_t30)
+pub def si_value_remotes context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value30 = new_obj
+  obj_put value30 "available" (bool true)
+  obj_put value30 "remotes" (arr [])
+  (object value30)
 
-pub def si_value_hasClient context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t31 = (dataValue.seq (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "win") "status") "has_client") (dataValue.bool true))
-  if not (dataValue.truthy _q_t31)
-    mut _q_t32 = (dataValue.sne (dataValue.call_method (dataValue.lookup context scopeObject locals "cid") "trim" []) (dataValue.str ""))
-    if dataValue.truthy _q_t32
-      _q_t32 = (dataValue.sne (dataValue.call_method (dataValue.lookup context scopeObject locals "csecret") "trim" []) (dataValue.str ""))
-    _q_t31 = _q_t32
-  _q_t31
+pub def si_value_hasClient context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value31 = (seq (get (get (lookup context scopeObject locals "win") "status") "has_client") (bool true))
+  if not (truthy value31)
+    mut value32 = (sne (call_method (lookup context scopeObject locals "cid") "trim" []) (str ""))
+    if truthy value32
+      value32 = (sne (call_method (lookup context scopeObject locals "csecret") "trim" []) (str ""))
+    value31 = value32
+  value31
 
-pub def si_value_hearth context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  _q_t33 = dataValue.new_obj
-  dataValue.obj_put _q_t33 "available" (dataValue.bool false)
-  (dataValue.object _q_t33)
+pub def si_value_hearth context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value33 = new_obj
+  obj_put value33 "available" (bool false)
+  (object value33)
 
-pub def si_value_useHearth context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t34 = (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "hearth") "available") (dataValue.bool true))
-  if dataValue.truthy _q_t34
-    _q_t34 = (dataValue.lnot (dataValue.lookup context scopeObject locals "own"))
-  _q_t34
+pub def si_value_useHearth context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value34 = (seq (get (lookup context scopeObject locals "hearth") "available") (bool true))
+  if truthy value34
+    value34 = (lnot (lookup context scopeObject locals "own"))
+  value34
 
-pub def si_value_width context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t35 = dataValue.undefined
-  if dataValue.truthy (dataValue.lookup context scopeObject locals "parent")
-    _q_t35 = (dataValue.sub (dataValue.get (dataValue.lookup context scopeObject locals "parent") "width") (dataValue.num 40.0))
+pub def si_value_width context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value35 = if truthy (lookup context scopeObject locals "parent") then (sub (get (lookup context scopeObject locals "parent") "width") (num 40.0)) else (num 560.0)
+  (call_method (lookup context scopeObject locals "Math") "min" [value35, (call_method (lookup context scopeObject locals "Math") "round" [(mul (num 520.0) (get (lookup context scopeObject locals "Theme") "pt"))])])
+
+pub def PushButton_value_visible context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value37 = (get (lookup context scopeObject locals "si") "google")
+  if truthy value37
+    value37 = (lnot (get (lookup context scopeObject locals "si") "useHearth"))
+  mut value36 = value37
+  if truthy value36
+    value36 = (lnot (get (lookup context scopeObject locals "si") "waiting"))
+  value36
+
+pub def PushButton_value_tip context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value38 = if truthy (get (lookup context scopeObject locals "si") "hasClient") then (str "Open Google's sign-in in your browser") else (str "Paste your client ID and secret first")
+  value38
+
+pub def si_opened context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  assign context scopeObject locals "waiting" (bool false)
+  assign context scopeObject locals "pasting" (bool false)
+  assign context scopeObject locals "error" (str "")
+  assign context scopeObject locals "login" (str "")
+  assign context scopeObject locals "url" (str "")
+  assign context scopeObject locals "own" (bool false)
+  invoke context scopeObject locals "loadHearth" []
+  invoke context scopeObject locals "loadRemotes" []
+  undefined
+
+pub def si_closed context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  mut value39 = (lookup context scopeObject locals "login")
+  if truthy value39
+    value39 = (lookup context scopeObject locals "waiting")
+  if truthy value39
+    value40 = new_obj
+    obj_put value40 "login" (lookup context scopeObject locals "login")
+    onResult15 = fn (inputs15:Call) -> Value
+      callbackScope15 = childScope locals
+      undefined
+    call_method (lookup context scopeObject locals "win") "api" [(str "login_cancel"), (object value40), nullValue, (fun "" onResult15)]
+  undefined
+
+pub def Timer_value_running context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value42 = (get (lookup context scopeObject locals "si") "visible")
+  if truthy value42
+    value42 = (lnot (get (lookup context scopeObject locals "si") "google"))
+  mut value41 = value42
+  if truthy value41
+    value41 = (lnot (get (lookup context scopeObject locals "si") "waiting"))
+  value41
+
+pub def Timer_triggered context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  value43 = new_obj
+  onResult16 = fn (inputs16:Call) -> Value
+    callbackScope16 = childScope locals
+    obj_put callbackScope16 "r" (arg inputs16.args 0)
+    mut value44 = (lookup context scopeObject callbackScope16 "r")
+    if truthy value44
+      value44 = (sne (call_method (lookup context scopeObject callbackScope16 "JSON") "stringify" [(lookup context scopeObject callbackScope16 "r")]) (call_method (lookup context scopeObject callbackScope16 "JSON") "stringify" [(get (lookup context scopeObject callbackScope16 "si") "remotes")]))
+    if truthy value44
+      set (lookup context scopeObject callbackScope16 "si") "remotes" (lookup context scopeObject callbackScope16 "r")
+    undefined
+  onResult17 = fn (inputs17:Call) -> Value
+    callbackScope17 = childScope locals
+    undefined
+  call_method (get (lookup context scopeObject locals "si") "win") "api" [(str "rclone_remotes"), (object value43), (fun "" onResult16), (fun "" onResult17)]
+  undefined
+
+pub def Segmented_value_model context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value46 = new_obj
+  obj_put value46 "text" (str "Google Drive")
+  obj_put value46 "tip" (str "A Google account (Docs, shared drives, sharing)")
+  value47 = new_obj
+  obj_put value47 "text" (str "Other Clouds")
+  obj_put value47 "tip" (str "Dropbox, OneDrive, Box, S3, SFTP, WebDAV, pCloud… through rclone")
+  (arr [(object value46), (object value47)])
+
+pub def Segmented_picked context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "i" (arg arguments 0)
+  set (lookup context scopeObject locals "si") "tab" (lookup context scopeObject locals "i")
+  set (lookup context scopeObject locals "si") "error" (str "")
+  undefined
+
+pub def GLabel_value_text3 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value48 = undefined
+  if truthy (seq (get (get (lookup context scopeObject locals "si") "remotes") "available") (bool false))
+    value48 = (str "Other clouds go through rclone, which isn't installed.")
   else
-    _q_t35 = (dataValue.num 560.0)
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "min" [_q_t35, (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "round" [(dataValue.mul (dataValue.num 520.0) (dataValue.get (dataValue.lookup context scopeObject locals "Theme") "pt"))])])
+    mut value49 = (get (get (lookup context scopeObject locals "si") "remotes") "remotes")
+    if not (truthy value49)
+      value49 = (arr [])
+    value50 = if truthy (get value49 "length") then (str "Pick one of your cloud drives, or add another:") else (str "First add the cloud drive (once, for all your apps): click Add a Cloud Drive below, pick the service and sign in. It shows up here by itself.")
+    value48 = (add (str "canopy keeps a folder in ~/Canopy and the cloud the same, both ways (no mounting: the files are really here). ") value50)
+  value48
 
-pub def PushButton_value_visible context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t37 = (dataValue.get (dataValue.lookup context scopeObject locals "si") "google")
-  if dataValue.truthy _q_t37
-    _q_t37 = (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject locals "si") "useHearth"))
-  mut _q_t36 = _q_t37
-  if dataValue.truthy _q_t36
-    _q_t36 = (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject locals "si") "waiting"))
-  _q_t36
+pub def Repeater_value_model context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value51 = (get (get (lookup context scopeObject locals "si") "remotes") "remotes")
+  if not (truthy value51)
+    value51 = (arr [])
+  value51
 
-pub def PushButton_value_tip context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t38 = dataValue.undefined
-  if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "si") "hasClient")
-    _q_t38 = (dataValue.str "Open Google's sign-in in your browser")
-  else
-    _q_t38 = (dataValue.str "Paste your client ID and secret first")
-  _q_t38
+pub def folderField_value_visible context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value52 = (get (get (lookup context scopeObject locals "si") "remotes") "remotes")
+  if not (truthy value52)
+    value52 = (arr [])
+  (gt (get value52 "length") (num 0.0))
 
-pub def si_opened context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  _ = (dataValue.assign context scopeObject locals "waiting" (dataValue.bool false))
-  _ = (dataValue.assign context scopeObject locals "pasting" (dataValue.bool false))
-  _ = (dataValue.assign context scopeObject locals "error" (dataValue.str ""))
-  _ = (dataValue.assign context scopeObject locals "login" (dataValue.str ""))
-  _ = (dataValue.assign context scopeObject locals "url" (dataValue.str ""))
-  _ = (dataValue.assign context scopeObject locals "own" (dataValue.bool false))
-  _ = (dataValue.invoke context scopeObject locals "loadHearth" [])
-  _ = (dataValue.invoke context scopeObject locals "loadRemotes" [])
-  dataValue.undefined
+pub def PushButton_value_primary context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value53 = (get (get (lookup context scopeObject locals "si") "remotes") "remotes")
+  if not (truthy value53)
+    value53 = (arr [])
+  (seq (get value53 "length") (num 0.0))
 
-pub def si_closed context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t39 = (dataValue.lookup context scopeObject locals "login")
-  if dataValue.truthy _q_t39
-    _q_t39 = (dataValue.lookup context scopeObject locals "waiting")
-  if dataValue.truthy _q_t39
-    _q_t40 = dataValue.new_obj
-    dataValue.obj_put _q_t40 "login" (dataValue.lookup context scopeObject locals "login")
-    onResult15 = fn (inputs15:dataValue.Call) -> dataValue.Value
-      callbackScope15 = dataValue.childScope locals
-      dataValue.undefined
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "win") "api" [(dataValue.str "login_cancel"), (dataValue.object _q_t40), dataValue.nullValue, (dataValue.fun "" onResult15)])
-  dataValue.undefined
+pub def PushButton_value_tip2 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value54 = if truthy (get (get (get (lookup context scopeObject locals "si") "win") "status") "hearth") then (str "Opens Settings › Accounts › Cloud Drives: pick the service (Dropbox, OneDrive, S3…) and sign in, once for all your apps") else (str "Opens grove's Connect to Server, where cloud drives are set up")
+  value54
 
-pub def Timer_value_running context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t42 = (dataValue.get (dataValue.lookup context scopeObject locals "si") "visible")
-  if dataValue.truthy _q_t42
-    _q_t42 = (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject locals "si") "google"))
-  mut _q_t41 = _q_t42
-  if dataValue.truthy _q_t41
-    _q_t41 = (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject locals "si") "waiting"))
-  _q_t41
+pub def BusyDots_value_running context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value55 = (get (lookup context scopeObject locals "si") "waiting")
+  if not (truthy value55)
+    value55 = (get (lookup context scopeObject locals "si") "loadingRemotes")
+  value55
 
-pub def Timer_triggered context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  _q_t43 = dataValue.new_obj
-  onResult16 = fn (inputs16:dataValue.Call) -> dataValue.Value
-    callbackScope16 = dataValue.childScope locals
-    dataValue.obj_put callbackScope16 "r" (dataValue.arg inputs16.args 0)
-    mut _q_t44 = (dataValue.lookup context scopeObject callbackScope16 "r")
-    if dataValue.truthy _q_t44
-      _q_t44 = (dataValue.sne (dataValue.call_method (dataValue.lookup context scopeObject callbackScope16 "JSON") "stringify" [(dataValue.lookup context scopeObject callbackScope16 "r")]) (dataValue.call_method (dataValue.lookup context scopeObject callbackScope16 "JSON") "stringify" [(dataValue.get (dataValue.lookup context scopeObject callbackScope16 "si") "remotes")]))
-    if dataValue.truthy _q_t44
-      _ = (dataValue.set (dataValue.lookup context scopeObject callbackScope16 "si") "remotes" (dataValue.lookup context scopeObject callbackScope16 "r"))
-    dataValue.undefined
-  onResult17 = fn (inputs17:dataValue.Call) -> dataValue.Value
-    callbackScope17 = dataValue.childScope locals
-    dataValue.undefined
-  _ = (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "si") "win") "api" [(dataValue.str "rclone_remotes"), (dataValue.object _q_t43), (dataValue.fun "" onResult16), (dataValue.fun "" onResult17)])
-  dataValue.undefined
+pub def BusyDots_value_visible context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value56 = (get (lookup context scopeObject locals "si") "waiting")
+  if not (truthy value56)
+    value56 = (get (lookup context scopeObject locals "si") "loadingRemotes")
+  value56
 
-pub def Segmented_value_model context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  _q_t46 = dataValue.new_obj
-  dataValue.obj_put _q_t46 "text" (dataValue.str "Google Drive")
-  dataValue.obj_put _q_t46 "tip" (dataValue.str "A Google account (Docs, shared drives, sharing)")
-  _q_t47 = dataValue.new_obj
-  dataValue.obj_put _q_t47 "text" (dataValue.str "Other Clouds")
-  dataValue.obj_put _q_t47 "tip" (dataValue.str "Dropbox, OneDrive, Box, S3, SFTP, WebDAV, pCloud… through rclone")
-  (dataValue.arr [(dataValue.object _q_t46), (dataValue.object _q_t47)])
+pub def Column_value_visible context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value57 = (get (lookup context scopeObject locals "si") "google")
+  if truthy value57
+    value57 = (get (lookup context scopeObject locals "si") "useHearth")
+  value57
 
-pub def Segmented_picked context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "i" (dataValue.arg arguments 0)
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "si") "tab" (dataValue.lookup context scopeObject locals "i"))
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "si") "error" (dataValue.str ""))
-  dataValue.undefined
+pub def Repeater_value_model2 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value58 = (get (get (lookup context scopeObject locals "si") "hearth") "accounts")
+  if not (truthy value58)
+    value58 = (arr [])
+  value58
 
-pub def GLabel_value_text3 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t48 = dataValue.undefined
-  if dataValue.truthy (dataValue.seq (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "si") "remotes") "available") (dataValue.bool false))
-    _q_t48 = (dataValue.str "Other clouds go through rclone, which isn't installed.")
-  else
-    mut _q_t49 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "si") "remotes") "remotes")
-    if not (dataValue.truthy _q_t49)
-      _q_t49 = (dataValue.arr [])
-    mut _q_t50 = dataValue.undefined
-    if dataValue.truthy (dataValue.get _q_t49 "length")
-      _q_t50 = (dataValue.str "Pick one of your cloud drives, or add another:")
-    else
-      _q_t50 = (dataValue.str "First add the cloud drive (once, for all your apps): click Add a Cloud Drive below, pick the service and sign in. It shows up here by itself.")
-    _q_t48 = (dataValue.add (dataValue.str "canopy keeps a folder in ~/Canopy and the cloud the same, both ways (no mounting: the files are really here). ") _q_t50)
-  _q_t48
+pub def GLabel_value_visible context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value59 = (get (get (lookup context scopeObject locals "si") "hearth") "accounts")
+  if not (truthy value59)
+    value59 = (arr [])
+  (seq (get value59 "length") (num 0.0))
 
-pub def Repeater_value_model context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t51 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "si") "remotes") "remotes")
-  if not (dataValue.truthy _q_t51)
-    _q_t51 = (dataValue.arr [])
-  _q_t51
+pub def GLabel_value_text4 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value60 = if truthy (get (get (lookup context scopeObject locals "si") "hearth") "registered") then (str "No Google account in Internet Accounts yet.") else (str "Google sign-in isn't set up in Internet Accounts yet: Settings walks you through it once (about five minutes).")
+  value60
 
-pub def folderField_value_visible context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t52 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "si") "remotes") "remotes")
-  if not (dataValue.truthy _q_t52)
-    _q_t52 = (dataValue.arr [])
-  (dataValue.gt (dataValue.get _q_t52 "length") (dataValue.num 0.0))
+pub def GButton_value_text context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value61 = if truthy (get (get (lookup context scopeObject locals "si") "hearth") "registered") then (str "Add a Google Account in Settings…") else (str "Set Up Google in Settings…")
+  value61
 
-pub def PushButton_value_primary context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t53 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "si") "remotes") "remotes")
-  if not (dataValue.truthy _q_t53)
-    _q_t53 = (dataValue.arr [])
-  (dataValue.seq (dataValue.get _q_t53 "length") (dataValue.num 0.0))
+pub def GButton_clicked context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  value62 = new_obj
+  value63 = if truthy (get (get (lookup context scopeObject locals "si") "hearth") "registered") then (str "signin:google") else (str "setup:google")
+  obj_put value62 "arg" value63
+  call_method (get (lookup context scopeObject locals "si") "win") "api" [(str "hearth_open"), (object value62)]
+  undefined
 
-pub def PushButton_value_tip2 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t54 = dataValue.undefined
-  if dataValue.truthy (dataValue.get (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "si") "win") "status") "hearth")
-    _q_t54 = (dataValue.str "Opens Settings › Accounts › Cloud Drives: pick the service (Dropbox, OneDrive, S3…) and sign in, once for all your apps")
-  else
-    _q_t54 = (dataValue.str "Opens grove's Connect to Server, where cloud drives are set up")
-  _q_t54
+pub def Column_value_visible2 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value66 = (get (lookup context scopeObject locals "si") "google")
+  if truthy value66
+    value66 = (lnot (get (lookup context scopeObject locals "si") "useHearth"))
+  mut value65 = value66
+  if truthy value65
+    value65 = (sne (get (get (get (lookup context scopeObject locals "si") "win") "status") "has_client") (bool true))
+  mut value64 = value65
+  if truthy value64
+    value64 = (lnot (get (lookup context scopeObject locals "si") "waiting"))
+  value64
 
-pub def BusyDots_value_running context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t55 = (dataValue.get (dataValue.lookup context scopeObject locals "si") "waiting")
-  if not (dataValue.truthy _q_t55)
-    _q_t55 = (dataValue.get (dataValue.lookup context scopeObject locals "si") "loadingRemotes")
-  _q_t55
+pub def GButton_clicked2 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  call_method (get (get (lookup context scopeObject locals "si") "win") "cn") "openUrl" [(str "https://console.cloud.google.com/apis/credentials")]
+  undefined
 
-pub def BusyDots_value_visible context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t56 = (dataValue.get (dataValue.lookup context scopeObject locals "si") "waiting")
-  if not (dataValue.truthy _q_t56)
-    _q_t56 = (dataValue.get (dataValue.lookup context scopeObject locals "si") "loadingRemotes")
-  _q_t56
+pub def GLabel_value_visible2 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value68 = (get (lookup context scopeObject locals "si") "google")
+  if truthy value68
+    value68 = (lnot (get (lookup context scopeObject locals "si") "useHearth"))
+  mut value67 = value68
+  if truthy value67
+    value67 = (lnot (get (lookup context scopeObject locals "si") "waiting"))
+  value67
 
-pub def Column_value_visible context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t57 = (dataValue.get (dataValue.lookup context scopeObject locals "si") "google")
-  if dataValue.truthy _q_t57
-    _q_t57 = (dataValue.get (dataValue.lookup context scopeObject locals "si") "useHearth")
-  _q_t57
+pub def Column_value_visible3 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value70 = (get (lookup context scopeObject locals "si") "google")
+  if truthy value70
+    value70 = (lnot (get (lookup context scopeObject locals "si") "useHearth"))
+  mut value69 = value70
+  if truthy value69
+    value69 = (get (lookup context scopeObject locals "si") "waiting")
+  value69
 
-pub def Repeater_value_model2 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t58 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "si") "hearth") "accounts")
-  if not (dataValue.truthy _q_t58)
-    _q_t58 = (dataValue.arr [])
-  _q_t58
+pub def GButton_clicked3 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  call_method (get (get (lookup context scopeObject locals "si") "win") "cn") "copyText" [(get (lookup context scopeObject locals "si") "url")]
+  call_method (get (get (lookup context scopeObject locals "si") "win") "toast") "show" [(str "Sign-in address copied.")]
+  undefined
 
-pub def GLabel_value_visible context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t59 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "si") "hearth") "accounts")
-  if not (dataValue.truthy _q_t59)
-    _q_t59 = (dataValue.arr [])
-  (dataValue.seq (dataValue.get _q_t59 "length") (dataValue.num 0.0))
-
-pub def GLabel_value_text4 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t60 = dataValue.undefined
-  if dataValue.truthy (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "si") "hearth") "registered")
-    _q_t60 = (dataValue.str "No Google account in Internet Accounts yet.")
-  else
-    _q_t60 = (dataValue.str "Google sign-in isn't set up in Internet Accounts yet: Settings walks you through it once (about five minutes).")
-  _q_t60
-
-pub def GButton_value_text context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t61 = dataValue.undefined
-  if dataValue.truthy (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "si") "hearth") "registered")
-    _q_t61 = (dataValue.str "Add a Google Account in Settings…")
-  else
-    _q_t61 = (dataValue.str "Set Up Google in Settings…")
-  _q_t61
-
-pub def GButton_clicked context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  _q_t62 = dataValue.new_obj
-  mut _q_t63 = dataValue.undefined
-  if dataValue.truthy (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "si") "hearth") "registered")
-    _q_t63 = (dataValue.str "signin:google")
-  else
-    _q_t63 = (dataValue.str "setup:google")
-  dataValue.obj_put _q_t62 "arg" _q_t63
-  _ = (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "si") "win") "api" [(dataValue.str "hearth_open"), (dataValue.object _q_t62)])
-  dataValue.undefined
-
-pub def Column_value_visible2 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t66 = (dataValue.get (dataValue.lookup context scopeObject locals "si") "google")
-  if dataValue.truthy _q_t66
-    _q_t66 = (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject locals "si") "useHearth"))
-  mut _q_t65 = _q_t66
-  if dataValue.truthy _q_t65
-    _q_t65 = (dataValue.sne (dataValue.get (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "si") "win") "status") "has_client") (dataValue.bool true))
-  mut _q_t64 = _q_t65
-  if dataValue.truthy _q_t64
-    _q_t64 = (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject locals "si") "waiting"))
-  _q_t64
-
-pub def GButton_clicked2 context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  _ = (dataValue.call_method (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "si") "win") "cn") "openUrl" [(dataValue.str "https://console.cloud.google.com/apis/credentials")])
-  dataValue.undefined
-
-pub def GLabel_value_visible2 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t68 = (dataValue.get (dataValue.lookup context scopeObject locals "si") "google")
-  if dataValue.truthy _q_t68
-    _q_t68 = (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject locals "si") "useHearth"))
-  mut _q_t67 = _q_t68
-  if dataValue.truthy _q_t67
-    _q_t67 = (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject locals "si") "waiting"))
-  _q_t67
-
-pub def Column_value_visible3 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t70 = (dataValue.get (dataValue.lookup context scopeObject locals "si") "google")
-  if dataValue.truthy _q_t70
-    _q_t70 = (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject locals "si") "useHearth"))
-  mut _q_t69 = _q_t70
-  if dataValue.truthy _q_t69
-    _q_t69 = (dataValue.get (dataValue.lookup context scopeObject locals "si") "waiting")
-  _q_t69
-
-pub def GButton_clicked3 context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  _ = (dataValue.call_method (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "si") "win") "cn") "copyText" [(dataValue.get (dataValue.lookup context scopeObject locals "si") "url")])
-  _ = (dataValue.call_method (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "si") "win") "toast") "show" [(dataValue.str "Sign-in address copied.")])
-  dataValue.undefined
-
-pub def paste_accepted context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  _q_t71 = dataValue.new_obj
-  dataValue.obj_put _q_t71 "login" (dataValue.get (dataValue.lookup context scopeObject locals "si") "login")
-  dataValue.obj_put _q_t71 "text" (dataValue.call_method (dataValue.lookup context scopeObject locals "text") "trim" [])
-  onResult18 = fn (inputs18:dataValue.Call) -> dataValue.Value
-    callbackScope18 = dataValue.childScope locals
-    dataValue.obj_put callbackScope18 "done" (dataValue.arg inputs18.args 0)
-    _ = (dataValue.set (dataValue.lookup context scopeObject callbackScope18 "si") "waiting" (dataValue.bool false))
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject callbackScope18 "si") "close" [])
-    _ = (dataValue.call_method (dataValue.get (dataValue.get (dataValue.lookup context scopeObject callbackScope18 "si") "win") "cn") "refresh" [])
-    _ = (dataValue.call_method (dataValue.get (dataValue.get (dataValue.lookup context scopeObject callbackScope18 "si") "win") "toast") "show" [(dataValue.add (dataValue.add (dataValue.str "Added ") (dataValue.get (dataValue.lookup context scopeObject callbackScope18 "done") "email")) (dataValue.str "."))])
-    dataValue.undefined
-  onResult19 = fn (inputs19:dataValue.Call) -> dataValue.Value
-    callbackScope19 = dataValue.childScope locals
-    dataValue.obj_put callbackScope19 "e" (dataValue.arg inputs19.args 0)
-    (dataValue.set (dataValue.lookup context scopeObject callbackScope19 "si") "error" (dataValue.lookup context scopeObject callbackScope19 "e"))
-  _ = (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "si") "win") "api" [(dataValue.str "login_paste"), (dataValue.object _q_t71), (dataValue.fun "" onResult18), (dataValue.fun "" onResult19)])
-  dataValue.undefined
+pub def paste_accepted context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  value71 = new_obj
+  obj_put value71 "login" (get (lookup context scopeObject locals "si") "login")
+  obj_put value71 "text" (call_method (lookup context scopeObject locals "text") "trim" [])
+  onResult18 = fn (inputs18:Call) -> Value
+    callbackScope18 = childScope locals
+    obj_put callbackScope18 "done" (arg inputs18.args 0)
+    set (lookup context scopeObject callbackScope18 "si") "waiting" (bool false)
+    call_method (lookup context scopeObject callbackScope18 "si") "close" []
+    call_method (get (get (lookup context scopeObject callbackScope18 "si") "win") "cn") "refresh" []
+    call_method (get (get (lookup context scopeObject callbackScope18 "si") "win") "toast") "show" [(add (add (str "Added ") (get (lookup context scopeObject callbackScope18 "done") "email")) (str "."))]
+    undefined
+  onResult19 = fn (inputs19:Call) -> Value
+    callbackScope19 = childScope locals
+    obj_put callbackScope19 "e" (arg inputs19.args 0)
+    (set (lookup context scopeObject callbackScope19 "si") "error" (lookup context scopeObject callbackScope19 "e"))
+  call_method (get (lookup context scopeObject locals "si") "win") "api" [(str "login_paste"), (object value71), (fun "" onResult18), (fun "" onResult19)]
+  undefined
 
 pub def build_SignInSheet buildRequest:ui_core.BuildReq -> i64
   ui.mount "SignInSheet" buildRequest view3
 
 def view3 -> ui.Entry
-  ui.Widget "Sheet"
-    ui.id "si"
-    ui.property "win" "var" (dataValue.undefined)
-    ui.property "tab" "int" (dataValue.num 0.0)
-    ui.readonly "google" "bool" (dataValue.bool false)
-    ui.property "remotes" "var" (dataValue.undefined)
-    ui.property "loadingRemotes" "bool" (dataValue.bool false)
-    ui.property "login" "string" (dataValue.str "")
-    ui.property "url" "string" (dataValue.str "")
-    ui.property "waiting" "bool" (dataValue.bool false)
-    ui.property "pasting" "bool" (dataValue.bool false)
-    ui.property "error" "string" (dataValue.str "")
-    ui.property "cid" "string" (dataValue.str "")
-    ui.property "csecret" "string" (dataValue.str "")
-    ui.readonly "hasClient" "bool" (dataValue.bool false)
-    ui.property "hearth" "var" (dataValue.undefined)
-    ui.property "own" "bool" (dataValue.bool false)
-    ui.readonly "useHearth" "bool" (dataValue.bool false)
+  Sheet
+    @id si
+    @property win: var = (undefined)
+    @property tab: int = (num 0.0)
+    @readonly google: bool = (bool false)
+    @property remotes: var = (undefined)
+    @property loadingRemotes: bool = (bool false)
+    @property login: string = (str "")
+    @property url: string = (str "")
+    @property waiting: bool = (bool false)
+    @property pasting: bool = (bool false)
+    @property error: string = (str "")
+    @property cid: string = (str "")
+    @property csecret: string = (str "")
+    @readonly hasClient: bool = (bool false)
+    @property hearth: var = (undefined)
+    @property own: bool = (bool false)
+    @readonly useHearth: bool = (bool false)
     ui.method "loadRemotes" loadRemotes
     ui.method "addCloudDrive" addCloudDrive
     ui.method "addRemote" addRemote
     ui.method "loadHearth" loadHearth
     ui.method "useAccount" useAccount
     ui.method "begin" begin
-    ui.num "tab" 0.0
-    ui.live "google" (fn (s:ui.Scope) -> ui.Value = dataValue.seq (ui.lookup s "tab") (dataValue.num 0.0))
+    tab: 0.0
+    google: seq (ui.lookup s "tab") (num 0.0)
     ui.bind "remotes" si_value_remotes
-    ui.flag "loadingRemotes" false
-    ui.text "login" ""
-    ui.text "url" ""
-    ui.flag "waiting" false
-    ui.flag "pasting" false
-    ui.text "error" ""
-    ui.text "cid" ""
-    ui.text "csecret" ""
+    loadingRemotes: false
+    login: ""
+    url: ""
+    waiting: false
+    pasting: false
+    error: ""
+    cid: ""
+    csecret: ""
     ui.bind "hasClient" si_value_hasClient
     ui.bind "hearth" si_value_hearth
-    ui.flag "own" false
+    own: false
     ui.bind "useHearth" si_value_useHearth
-    ui.text "title" "Add an Account"
-    ui.explicit "width"
+    title: "Add an Account"
     ui.bind "width" si_value_width
     ui.references "buttons" [1, 2]
     ui.on "opened" si_opened
     ui.on "closed" si_closed
-    ui.Widget "PushButton"
-      ui.text "text" "Cancel"
-      ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "si") "close" []))
-    ui.Widget "PushButton"
+    PushButton
+      text: "Cancel"
+      ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "si") "close" []))
+    PushButton
       ui.bind "visible" PushButton_value_visible
-      ui.flag "primary" true
-      ui.text "text" "Sign In with Google…"
-      ui.live "enabled" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "si") "hasClient")
+      primary: true
+      text: "Sign In with Google…"
+      enabled: get (ui.lookup s "si") "hasClient"
       ui.bind "tip" PushButton_value_tip
-      ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "si") "begin" []))
-    ui.Widget "Timer"
-      ui.num "interval" 3000.0
-      ui.flag "repeat" true
+      ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "si") "begin" []))
+    Timer
+      interval: 3000.0
+      repeat: true
       ui.bind "running" Timer_value_running
       ui.on "triggered" Timer_triggered
-    ui.Widget "Connections"
-      ui.live "target" (fn (s:ui.Scope) -> ui.Value = dataValue.get (dataValue.get (ui.lookup s "si") "win") "cn")
-      ui.connection "event" fn (context:i64, scopeObject:i64, arguments:Array[dataValue.Value]) -> ui.Value
-        locals = dataValue.rootScope
-        dataValue.obj_put locals "json" (dataValue.arg arguments 0)
-        mut _q_t45 = (dataValue.get (dataValue.lookup context scopeObject locals "si") "visible")
-        if dataValue.truthy _q_t45
-          _q_t45 = (dataValue.ge (dataValue.call_method (dataValue.lookup context scopeObject locals "json") "indexOf" [(dataValue.str "hearth_changed")]) (dataValue.num 0.0))
-        if dataValue.truthy _q_t45
-          _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "si") "loadHearth" [])
-        dataValue.undefined
-    ui.Widget "Segmented"
+    Connections
+      target: get (get (ui.lookup s "si") "win") "cn"
+      ui.connection "event" fn (context:i64, scopeObject:i64, arguments:Array[Value]) -> ui.Value
+        locals = rootScope
+        obj_put locals "json" (arg arguments 0)
+        mut value45 = (get (lookup context scopeObject locals "si") "visible")
+        if truthy value45
+          value45 = (ge (call_method (lookup context scopeObject locals "json") "indexOf" [(str "hearth_changed")]) (num 0.0))
+        if truthy value45
+          call_method (lookup context scopeObject locals "si") "loadHearth" []
+        undefined
+    Segmented
       ui.bind "model" Segmented_value_model
-      ui.live "current" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "si") "tab")
-      ui.live "enabled" (fn (s:ui.Scope) -> ui.Value = dataValue.lnot (dataValue.get (ui.lookup s "si") "waiting"))
+      current: get (ui.lookup s "si") "tab"
+      enabled: lnot (get (ui.lookup s "si") "waiting")
       ui.on "picked" Segmented_picked
-    ui.Widget "Column"
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.lnot (dataValue.get (ui.lookup s "si") "google"))
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-      ui.num "spacing" 10.0
-      ui.Widget "GLabel"
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-        ui.live "wrapMode" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "Wrap")
-        ui.live "elide" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "ElideNone")
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "fgSecondary")
+    Column
+      visible: lnot (get (ui.lookup s "si") "google")
+      width: get (ui.lookup s "parent") "width"
+      spacing: 10.0
+      GLabel
+        width: get (ui.lookup s "parent") "width"
+        wrapMode: get (ui.lookup s "Text") "Wrap"
+        elide: get (ui.lookup s "Text") "ElideNone"
+        color: get (ui.lookup s "Theme") "fgSecondary"
         ui.bind "text" GLabel_value_text3
-      ui.Widget "Repeater"
+      Repeater
         ui.bind "model" Repeater_value_model
         ui.delegate "delegate" "Rectangle" buildRectangle_delegate
-      ui.Widget "GField"
-        ui.id "folderField"
+      GField
+        @id folderField
         ui.bind "visible" folderField_value_visible
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-        ui.text "placeholderText" "Only a folder of it (optional), e.g. Work or bucket/backup"
-        ui.text "tip" "Sync just this folder of the cloud instead of all of it (needed for S3 and other services where the top level holds buckets)"
-      ui.Widget "Row"
-        ui.num "spacing" 8.0
-        ui.Widget "PushButton"
+        width: get (ui.lookup s "parent") "width"
+        placeholderText: "Only a folder of it (optional), e.g. Work or bucket/backup"
+        tip: "Sync just this folder of the cloud instead of all of it (needed for S3 and other services where the top level holds buckets)"
+      Row
+        spacing: 8.0
+        PushButton
           ui.bind "primary" PushButton_value_primary
-          ui.text "text" "Add a Cloud Drive…"
+          text: "Add a Cloud Drive…"
           ui.bind "tip" PushButton_value_tip2
-          ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "si") "addCloudDrive" []))
-        ui.Widget "GButton"
-          ui.flag "flat" false
-          ui.text "iconName" "view-refresh"
-          ui.text "text" "Look Again"
-          ui.text "tip" "List rclone's clouds again"
-          ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "si") "loadRemotes" []))
-      ui.Widget "BusyDots"
+          ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "si") "addCloudDrive" []))
+        GButton
+          flat: false
+          iconName: "view-refresh"
+          text: "Look Again"
+          tip: "List rclone's clouds again"
+          ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "si") "loadRemotes" []))
+      BusyDots
         ui.bind "running" BusyDots_value_running
         ui.bind "visible" BusyDots_value_visible
-    ui.Widget "Column"
+    Column
       ui.bind "visible" Column_value_visible
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-      ui.num "spacing" 10.0
-      ui.Widget "GLabel"
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-        ui.live "wrapMode" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "Wrap")
-        ui.live "elide" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "ElideNone")
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "fgSecondary")
-        ui.text "text" "Google accounts come from Settings › Internet Accounts, where you set them up once for every app (mail, calendars, grove…). Pick one to sync:"
-      ui.Widget "Repeater"
+      width: get (ui.lookup s "parent") "width"
+      spacing: 10.0
+      GLabel
+        width: get (ui.lookup s "parent") "width"
+        wrapMode: get (ui.lookup s "Text") "Wrap"
+        elide: get (ui.lookup s "Text") "ElideNone"
+        color: get (ui.lookup s "Theme") "fgSecondary"
+        text: "Google accounts come from Settings › Internet Accounts, where you set them up once for every app (mail, calendars, grove…). Pick one to sync:"
+      Repeater
         ui.bind "model" Repeater_value_model2
         ui.delegate "delegate" "Rectangle" buildRectangle_delegate2
-      ui.Widget "GLabel"
+      GLabel
         ui.bind "visible" GLabel_value_visible
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-        ui.live "wrapMode" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "Wrap")
-        ui.live "elide" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "ElideNone")
+        width: get (ui.lookup s "parent") "width"
+        wrapMode: get (ui.lookup s "Text") "Wrap"
+        elide: get (ui.lookup s "Text") "ElideNone"
         ui.bind "text" GLabel_value_text4
-      ui.Widget "Row"
-        ui.num "spacing" 8.0
-        ui.Widget "GButton"
-          ui.flag "flat" false
-          ui.text "iconName" "list-add-user|list-add"
+      Row
+        spacing: 8.0
+        GButton
+          flat: false
+          iconName: "list-add-user|list-add"
           ui.bind "text" GButton_value_text
-          ui.text "tip" "Open Settings › Internet Accounts"
+          tip: "Open Settings › Internet Accounts"
           ui.on "clicked" GButton_clicked
-        ui.Widget "GButton"
-          ui.flag "flat" true
-          ui.text "text" "Other Ways…"
-          ui.text "tip" "Sign in with a Google Cloud client of canopy's own (not through Internet Accounts)"
-          ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.set (ui.lookup s "si") "own" (dataValue.bool true)))
-      ui.Widget "BusyDots"
-        ui.live "running" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "si") "waiting")
-        ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "si") "waiting")
-    ui.Widget "Column"
+        GButton
+          flat: true
+          text: "Other Ways…"
+          tip: "Sign in with a Google Cloud client of canopy's own (not through Internet Accounts)"
+          ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (set (ui.lookup s "si") "own" (bool true)))
+      BusyDots
+        running: get (ui.lookup s "si") "waiting"
+        visible: get (ui.lookup s "si") "waiting"
+    Column
       ui.bind "visible" Column_value_visible2
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-      ui.num "spacing" 8.0
-      ui.Widget "GLabel"
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-        ui.live "wrapMode" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "Wrap")
-        ui.live "elide" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "ElideNone")
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "fgSecondary")
-        ui.text "text" "First, once: Google only lets apps it has reviewed use your whole Drive, so canopy uses a sign-in client of your own. In the Google Cloud console make a project, enable the Google Drive API, set up the consent screen (External, publish it), and create an OAuth client of type “Desktop app”. Then paste its ID and secret here."
-      ui.Widget "Row"
-        ui.num "spacing" 8.0
-        ui.Widget "GButton"
-          ui.text "text" "Open Google Cloud Console"
-          ui.flag "flat" false
-          ui.text "iconName" "internet-web-browser"
-          ui.text "tip" "console.cloud.google.com"
+      width: get (ui.lookup s "parent") "width"
+      spacing: 8.0
+      GLabel
+        width: get (ui.lookup s "parent") "width"
+        wrapMode: get (ui.lookup s "Text") "Wrap"
+        elide: get (ui.lookup s "Text") "ElideNone"
+        color: get (ui.lookup s "Theme") "fgSecondary"
+        text: "First, once: Google only lets apps it has reviewed use your whole Drive, so canopy uses a sign-in client of your own. In the Google Cloud console make a project, enable the Google Drive API, set up the consent screen (External, publish it), and create an OAuth client of type “Desktop app”. Then paste its ID and secret here."
+      Row
+        spacing: 8.0
+        GButton
+          text: "Open Google Cloud Console"
+          flat: false
+          iconName: "internet-web-browser"
+          tip: "console.cloud.google.com"
           ui.on "clicked" GButton_clicked2
-        ui.Widget "GButton"
-          ui.text "text" "Step-by-Step Help"
-          ui.flag "flat" false
-          ui.text "iconName" "help-about"
-          ui.text "tip" "Help › Setting up Google sign-in"
-          ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (dataValue.get (ui.lookup s "si") "win") "act" [(dataValue.str "help")]))
-      ui.Widget "GField"
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-        ui.text "placeholderText" "Client ID (….apps.googleusercontent.com)"
-        ui.text "tip" "Credentials › your Desktop app client › Client ID"
-        ui.action "textChanged" (fn (s:ui.Scope) -> ui.Value = (dataValue.set (ui.lookup s "si") "cid" (ui.lookup s "text")))
-      ui.Widget "GField"
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-        ui.text "placeholderText" "Client secret (GOCSPX-…)"
-        ui.live "echoMode" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "TextInput") "Password")
-        ui.text "tip" "Shown next to the client ID"
-        ui.action "textChanged" (fn (s:ui.Scope) -> ui.Value = (dataValue.set (ui.lookup s "si") "csecret" (ui.lookup s "text")))
-    ui.Widget "GLabel"
+        GButton
+          text: "Step-by-Step Help"
+          flat: false
+          iconName: "help-about"
+          tip: "Help › Setting up Google sign-in"
+          ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (get (ui.lookup s "si") "win") "act" [(str "help")]))
+      GField
+        width: get (ui.lookup s "parent") "width"
+        placeholderText: "Client ID (….apps.googleusercontent.com)"
+        tip: "Credentials › your Desktop app client › Client ID"
+        ui.action "textChanged" (fn (s:ui.Scope) -> ui.Value = (set (ui.lookup s "si") "cid" (ui.lookup s "text")))
+      GField
+        width: get (ui.lookup s "parent") "width"
+        placeholderText: "Client secret (GOCSPX-…)"
+        echoMode: get (ui.lookup s "TextInput") "Password"
+        tip: "Shown next to the client ID"
+        ui.action "textChanged" (fn (s:ui.Scope) -> ui.Value = (set (ui.lookup s "si") "csecret" (ui.lookup s "text")))
+    GLabel
       ui.bind "visible" GLabel_value_visible2
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-      ui.live "wrapMode" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "Wrap")
-      ui.live "elide" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "ElideNone")
-      ui.text "text" "Your browser opens Google's sign-in. Choose your account; when Google says it hasn't verified the app, click Advanced › Go to your app, and allow everything it asks for. Your files go to ~/Canopy/<your email>."
-    ui.Widget "Column"
+      width: get (ui.lookup s "parent") "width"
+      wrapMode: get (ui.lookup s "Text") "Wrap"
+      elide: get (ui.lookup s "Text") "ElideNone"
+      text: "Your browser opens Google's sign-in. Choose your account; when Google says it hasn't verified the app, click Advanced › Go to your app, and allow everything it asks for. Your files go to ~/Canopy/<your email>."
+    Column
       ui.bind "visible" Column_value_visible3
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-      ui.num "spacing" 10.0
-      ui.Widget "Row"
-        ui.num "spacing" 10.0
-        ui.Widget "BusyDots"
-          ui.live "running" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "si") "waiting")
-          ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-        ui.Widget "GLabel"
-          ui.text "text" "Waiting for you to finish in the browser…"
-      ui.Widget "Row"
-        ui.num "spacing" 8.0
-        ui.Widget "GButton"
-          ui.text "text" "Open Again"
-          ui.flag "flat" false
-          ui.text "tip" "Open the sign-in page in the browser again"
-          ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (dataValue.get (dataValue.get (ui.lookup s "si") "win") "cn") "openUrl" [(dataValue.get (ui.lookup s "si") "url")]))
-        ui.Widget "GButton"
-          ui.text "text" "Copy Address"
-          ui.flag "flat" false
-          ui.text "tip" "Copy the sign-in address (to open it on another computer)"
+      width: get (ui.lookup s "parent") "width"
+      spacing: 10.0
+      Row
+        spacing: 10.0
+        BusyDots
+          running: get (ui.lookup s "si") "waiting"
+          anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+        GLabel
+          text: "Waiting for you to finish in the browser…"
+      Row
+        spacing: 8.0
+        GButton
+          text: "Open Again"
+          flat: false
+          tip: "Open the sign-in page in the browser again"
+          ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (get (get (ui.lookup s "si") "win") "cn") "openUrl" [(get (ui.lookup s "si") "url")]))
+        GButton
+          text: "Copy Address"
+          flat: false
+          tip: "Copy the sign-in address (to open it on another computer)"
           ui.on "clicked" GButton_clicked3
-        ui.Widget "GButton"
-          ui.text "text" "Paste the Answer…"
-          ui.flag "flat" false
-          ui.text "tip" "Signed in on another computer? Paste the address its browser ended on"
-          ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.set (ui.lookup s "si") "pasting" (dataValue.bool true)))
-      ui.Widget "GField"
-        ui.id "paste"
-        ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "si") "pasting")
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-        ui.text "placeholderText" "http://127.0.0.1:…/?state=…&code=…"
-        ui.text "tip" "The address the browser showed after signing in (the page itself doesn't load)"
+        GButton
+          text: "Paste the Answer…"
+          flat: false
+          tip: "Signed in on another computer? Paste the address its browser ended on"
+          ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (set (ui.lookup s "si") "pasting" (bool true)))
+      GField
+        @id paste
+        visible: get (ui.lookup s "si") "pasting"
+        width: get (ui.lookup s "parent") "width"
+        placeholderText: "http://127.0.0.1:…/?state=…&code=…"
+        tip: "The address the browser showed after signing in (the page itself doesn't load)"
         ui.on "accepted" paste_accepted
-    ui.Widget "GLabel"
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.sne (dataValue.get (ui.lookup s "si") "error") (dataValue.str ""))
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-      ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "si") "error")
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "danger")
-      ui.live "wrapMode" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "Wrap")
-      ui.live "elide" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "ElideNone")
+    GLabel
+      visible: sne (get (ui.lookup s "si") "error") (str "")
+      width: get (ui.lookup s "parent") "width"
+      text: get (ui.lookup s "si") "error"
+      color: get (ui.lookup s "Theme") "danger"
+      wrapMode: get (ui.lookup s "Text") "Wrap"
+      elide: get (ui.lookup s "Text") "ElideNone"
 
 pub def register -> ()
   ui_items.init

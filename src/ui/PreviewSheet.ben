@@ -1,185 +1,159 @@
+from ui_values import objectOrEmpty
+from ui_values import orDefault
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import Object, Value, childScope, obj_put, arg, lookup, truthy, new_obj
+from ui_values import object, set, bool, undefined, call_method, get, arr, str
+from ui_values import new_regexp, sub, num, seq, add, lnot, gt, get_idx
+from ui_values import rootScope, assign, invoke, fun, Call, mul
 
 
-pub def pv_openForCallback context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  dataValue.obj_put locals "res" (dataValue.arg arguments 0)
-  mut _q_t3 = (dataValue.lookup context scopeObject locals "res")
-  if not (dataValue.truthy _q_t3)
-    _q_t4 = dataValue.new_obj
-    _q_t3 = (dataValue.object _q_t4)
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "pv") "result" _q_t3)
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "pv") "loading" (dataValue.bool false))
-  dataValue.undefined
+pub def pv_openForCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
+  locals = childScope parentEnv
+  obj_put locals "res" (arg arguments 0)
+  value3 = objectOrEmpty (lookup context scopeObject locals "res")
+  set (lookup context scopeObject locals "pv") "result" value3
+  set (lookup context scopeObject locals "pv") "loading" (bool false)
+  undefined
 
-pub def pv_openForCallback2 context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  dataValue.obj_put locals "e" (dataValue.arg arguments 0)
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "pv") "loading" (dataValue.bool false))
-  _ = (dataValue.call_method (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "pv") "win") "toast") "show" [(dataValue.lookup context scopeObject locals "e"), (dataValue.arr []), (dataValue.bool true)])
-  dataValue.undefined
+pub def pv_openForCallback2 context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
+  locals = childScope parentEnv
+  obj_put locals "e" (arg arguments 0)
+  set (lookup context scopeObject locals "pv") "loading" (bool false)
+  call_method (get (get (lookup context scopeObject locals "pv") "win") "toast") "show" [(lookup context scopeObject locals "e"), (arr []), (bool true)]
+  undefined
 
 pub def buildGLabel_delegate buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "GLabel"
-    ui.property "modelData" "string" (dataValue.str "")
-    ui.explicit "width"
-    ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-    ui.live "text" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "modelData")
-    ui.live "family" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "mono") "font"
-    ui.live "pixelSize" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "small") "font"
-    ui.live "color" fn (s:ui.Scope) -> ui.Value
-      mut _q_t5 = dataValue.undefined
-      if dataValue.truthy (dataValue.call_method (dataValue.new_regexp "trash|Trash|stop syncing" "") "test" [(ui.lookup s "modelData")])
-        _q_t5 = (dataValue.get (ui.lookup s "Theme") "danger")
-      else
-        _q_t5 = (dataValue.get (ui.lookup s "Theme") "fgSecondary")
-      _q_t5
-    ui.live "elide" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "ElideMiddle")
+  GLabel
+    @property modelData: string = (str "")
+    width: get (ui.lookup s "parent") "width"
+    text: ui.lookup s "modelData"
+    font.family: get (ui.lookup s "Theme") "mono"
+    font.pixelSize: get (ui.lookup s "Theme") "small"
+    color:
+      value5 = if truthy (call_method (new_regexp "trash|Trash|stop syncing" "") "test" [(ui.lookup s "modelData")]) then (get (ui.lookup s "Theme") "danger") else (get (ui.lookup s "Theme") "fgSecondary")
+      value5
+    elide: get (ui.lookup s "Text") "ElideMiddle"
 
 pub def buildColumn_delegate buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view2
 
 def view2 -> ui.Entry
-  ui.Widget "Column"
-    ui.property "modelData" "var" (dataValue.undefined)
-    ui.explicit "width"
-    ui.live "width" fn (s:ui.Scope) -> ui.Value
-      (dataValue.sub (dataValue.get (dataValue.get (ui.lookup s "ListView") "view") "width") (dataValue.num 12.0))
-    ui.num "spacing" 4.0
-    ui.Widget "GLabel"
-      ui.live "text" fn (s:ui.Scope) -> ui.Value
-        mut _q_t6 = dataValue.undefined
-        if dataValue.truthy (dataValue.get (dataValue.get (ui.lookup s "modelData") "plan") "length")
-          mut _q_t7 = dataValue.undefined
-          if dataValue.truthy (dataValue.seq (dataValue.get (dataValue.get (ui.lookup s "modelData") "plan") "length") (dataValue.num 1.0))
-            _q_t7 = (dataValue.str "")
-          else
-            _q_t7 = (dataValue.str "s")
-          _q_t6 = (dataValue.add (dataValue.add (dataValue.get (dataValue.get (ui.lookup s "modelData") "plan") "length") (dataValue.str " change")) _q_t7)
+  Column
+    @property modelData: var = (undefined)
+    width:
+      (sub (get (get (ui.lookup s "ListView") "view") "width") (num 12.0))
+    spacing: 4.0
+    GLabel
+      text:
+        mut value6 = undefined
+        if truthy (get (get (ui.lookup s "modelData") "plan") "length")
+          value7 = if truthy (seq (get (get (ui.lookup s "modelData") "plan") "length") (num 1.0)) then (str "") else (str "s")
+          value6 = (add (add (get (get (ui.lookup s "modelData") "plan") "length") (str " change")) value7)
         else
-          _q_t6 = (dataValue.str "nothing to do")
-        (dataValue.add (dataValue.add (dataValue.add (dataValue.get (ui.lookup s "modelData") "name") (dataValue.str "  (")) _q_t6) (dataValue.str ")"))
-      ui.live "weight" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Font") "DemiBold") "font"
-    ui.Widget "GLabel"
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.lnot (dataValue.lnot (dataValue.get (ui.lookup s "modelData") "held")))
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-      ui.live "text" fn (s:ui.Scope) -> ui.Value
-        mut _q_t8 = (dataValue.get (ui.lookup s "modelData") "held")
-        if not (dataValue.truthy _q_t8)
-          _q_t8 = (dataValue.str "")
-        _q_t8
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "danger")
-      ui.live "wrapMode" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "Wrap")
-      ui.live "elide" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "ElideNone")
-    ui.Widget "Repeater"
-      ui.live "model" fn (s:ui.Scope) -> ui.Value
-        (dataValue.call_method (dataValue.get (ui.lookup s "modelData") "plan") "slice" [(dataValue.num 0.0), (dataValue.num 500.0)])
+          value6 = (str "nothing to do")
+        (add (add (add (get (ui.lookup s "modelData") "name") (str "  (")) value6) (str ")"))
+      font.weight: get (ui.lookup s "Font") "DemiBold"
+    GLabel
+      visible: lnot (lnot (get (ui.lookup s "modelData") "held"))
+      width: get (ui.lookup s "parent") "width"
+      text:
+        value8 = orDefault (get (ui.lookup s "modelData") "held") (str "")
+        value8
+      color: get (ui.lookup s "Theme") "danger"
+      wrapMode: get (ui.lookup s "Text") "Wrap"
+      elide: get (ui.lookup s "Text") "ElideNone"
+    Repeater
+      model:
+        (call_method (get (ui.lookup s "modelData") "plan") "slice" [(num 0.0), (num 500.0)])
       ui.delegate "delegate" "GLabel" buildGLabel_delegate
-    ui.Widget "GLabel"
-      ui.live "visible" fn (s:ui.Scope) -> ui.Value
-        (dataValue.gt (dataValue.get (dataValue.get (ui.lookup s "modelData") "plan") "length") (dataValue.num 500.0))
-      ui.live "text" fn (s:ui.Scope) -> ui.Value
-        (dataValue.add (dataValue.add (dataValue.str "…and ") (dataValue.sub (dataValue.get (dataValue.get (ui.lookup s "modelData") "plan") "length") (dataValue.num 500.0))) (dataValue.str " more"))
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "fgTertiary")
-    ui.Widget "Item"
-      ui.explicit "width"
-      ui.num "width" 1.0
-      ui.explicit "height"
-      ui.num "height" 8.0
+    GLabel
+      visible:
+        (gt (get (get (ui.lookup s "modelData") "plan") "length") (num 500.0))
+      text:
+        (add (add (str "…and ") (sub (get (get (ui.lookup s "modelData") "plan") "length") (num 500.0))) (str " more"))
+      color: get (ui.lookup s "Theme") "fgTertiary"
+    Item
+      width: 1.0
+      height: 8.0
 
-pub def pv_rootsCallback context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  dataValue.obj_put locals "k" (dataValue.arg arguments 0)
-  _q_t10 = dataValue.new_obj
-  dataValue.obj_put _q_t10 "id" (dataValue.lookup context scopeObject locals "k")
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "Object") "assign" [(dataValue.object _q_t10), (dataValue.get_idx (dataValue.lookup context scopeObject locals "result") (dataValue.lookup context scopeObject locals "k"))])
+pub def pv_rootsCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
+  locals = childScope parentEnv
+  obj_put locals "k" (arg arguments 0)
+  value10 = new_obj
+  obj_put value10 "id" (lookup context scopeObject locals "k")
+  (call_method (lookup context scopeObject locals "Object") "assign" [(object value10), (get_idx (lookup context scopeObject locals "result") (lookup context scopeObject locals "k"))])
 
 pub def build_PreviewSheet buildRequest:ui_core.BuildReq -> i64
   ui.mount "PreviewSheet" buildRequest view3
 
 def view3 -> ui.Entry
-  ui.Widget "Sheet"
-    ui.id "pv"
-    ui.property "win" "var" (dataValue.undefined)
-    ui.property "account" "string" (dataValue.str "")
-    ui.property "root" "string" (dataValue.str "")
-    ui.property "result" "var" (dataValue.undefined)
-    ui.property "loading" "bool" (dataValue.bool false)
-    ui.readonly "roots" "var" (dataValue.undefined)
+  Sheet
+    @id pv
+    @property win: var = (undefined)
+    @property account: string = (str "")
+    @property root: string = (str "")
+    @property result: var = (undefined)
+    @property loading: bool = (bool false)
+    @readonly roots: var = (undefined)
     ui.method "openFor" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      dataValue.obj_put locals "acc" (dataValue.arg arguments 0)
-      dataValue.obj_put locals "r" (dataValue.arg arguments 1)
-      _ = (dataValue.assign context scopeObject locals "account" (dataValue.lookup context scopeObject locals "acc"))
-      mut _q_t0 = (dataValue.lookup context scopeObject locals "r")
-      if not (dataValue.truthy _q_t0)
-        _q_t0 = (dataValue.str "")
-      _ = (dataValue.assign context scopeObject locals "root" _q_t0)
-      _q_t1 = dataValue.new_obj
-      _ = (dataValue.assign context scopeObject locals "result" (dataValue.object _q_t1))
-      _ = (dataValue.assign context scopeObject locals "loading" (dataValue.bool true))
-      _ = (dataValue.invoke context scopeObject locals "open" [])
-      _q_t2 = dataValue.new_obj
-      dataValue.obj_put _q_t2 "account" (dataValue.lookup context scopeObject locals "acc")
-      dataValue.obj_put _q_t2 "root" (dataValue.lookup context scopeObject locals "root")
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "win") "api" [(dataValue.str "preview"), (dataValue.object _q_t2), (dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = pv_openForCallback context scopeObject locals invocation.args)), (dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = pv_openForCallback2 context scopeObject locals invocation.args))])
-      dataValue.undefined
-    ui.text "account" ""
-    ui.text "root" ""
-    ui.live "result" fn (s:ui.Scope) -> ui.Value
-      _q_t9 = dataValue.new_obj
-      (dataValue.object _q_t9)
-    ui.flag "loading" false
+      locals = rootScope
+      obj_put locals "acc" (arg arguments 0)
+      obj_put locals "r" (arg arguments 1)
+      assign context scopeObject locals "account" (lookup context scopeObject locals "acc")
+      value0 = orDefault (lookup context scopeObject locals "r") (str "")
+      assign context scopeObject locals "root" value0
+      value1 = new_obj
+      assign context scopeObject locals "result" (object value1)
+      assign context scopeObject locals "loading" (bool true)
+      invoke context scopeObject locals "open" []
+      value2 = new_obj
+      obj_put value2 "account" (lookup context scopeObject locals "acc")
+      obj_put value2 "root" (lookup context scopeObject locals "root")
+      call_method (lookup context scopeObject locals "win") "api" [(str "preview"), (object value2), (fun "" (fn (invocation:Call) -> Value = pv_openForCallback context scopeObject locals invocation.args)), (fun "" (fn (invocation:Call) -> Value = pv_openForCallback2 context scopeObject locals invocation.args))]
+      undefined
+    account: ""
+    root: ""
+    result:
+      value9 = new_obj
+      (object value9)
+    loading: false
     ui.bind "roots" fn (context:i64, scopeObject:i64) -> ui.Value
-      locals = dataValue.rootScope
-      (dataValue.call_method (dataValue.call_method (dataValue.lookup context scopeObject locals "Object") "keys" [(dataValue.lookup context scopeObject locals "result")]) "map" [(dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = pv_rootsCallback context scopeObject locals invocation.args))])
-    ui.text "title" "What Syncing Would Do"
-    ui.text "message" "Nothing has been changed yet."
-    ui.explicit "width"
-    ui.live "width" fn (s:ui.Scope) -> ui.Value
-      mut _q_t11 = dataValue.undefined
-      if dataValue.truthy (ui.lookup s "parent")
-        _q_t11 = (dataValue.sub (dataValue.get (ui.lookup s "parent") "width") (dataValue.num 40.0))
-      else
-        _q_t11 = (dataValue.num 700.0)
-      (dataValue.call_method (ui.lookup s "Math") "min" [_q_t11, (dataValue.call_method (ui.lookup s "Math") "round" [(dataValue.mul (dataValue.num 640.0) (dataValue.get (ui.lookup s "Theme") "pt"))])])
+      locals = rootScope
+      (call_method (call_method (lookup context scopeObject locals "Object") "keys" [(lookup context scopeObject locals "result")]) "map" [(fun "" (fn (invocation:Call) -> Value = pv_rootsCallback context scopeObject locals invocation.args))])
+    title: "What Syncing Would Do"
+    message: "Nothing has been changed yet."
+    width:
+      value11 = if truthy (ui.lookup s "parent") then (sub (get (ui.lookup s "parent") "width") (num 40.0)) else (num 700.0)
+      (call_method (ui.lookup s "Math") "min" [value11, (call_method (ui.lookup s "Math") "round" [(mul (num 640.0) (get (ui.lookup s "Theme") "pt"))])])
     ui.references "buttons" [1]
-    ui.Widget "PushButton"
-      ui.flag "primary" true
-      ui.text "text" "Done"
-      ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "pv") "close" []))
-    ui.Widget "BusyDots"
-      ui.live "running" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "pv") "loading")
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "pv") "loading")
-    ui.Widget "ListView"
-      ui.id "kineticList"
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-      ui.explicit "height"
-      ui.live "height" fn (s:ui.Scope) -> ui.Value
-        mut _q_t12 = dataValue.undefined
-        if dataValue.truthy (dataValue.get (ui.lookup s "pv") "parent")
-          _q_t12 = (dataValue.get (dataValue.get (ui.lookup s "pv") "parent") "height")
-        else
-          _q_t12 = (dataValue.num 700.0)
-        (dataValue.call_method (ui.lookup s "Math") "min" [(ui.lookup s "contentHeight"), (dataValue.sub _q_t12 (dataValue.num 260.0))])
-      ui.flag "clip" true
-      ui.live "model" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "pv") "roots")
-      ui.Attached "ScrollBar"
+    PushButton
+      primary: true
+      text: "Done"
+      ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "pv") "close" []))
+    BusyDots
+      running: get (ui.lookup s "pv") "loading"
+      visible: get (ui.lookup s "pv") "loading"
+    ListView
+      @id kineticList
+      width: get (ui.lookup s "parent") "width"
+      height:
+        value12 = if truthy (get (ui.lookup s "pv") "parent") then (get (get (ui.lookup s "pv") "parent") "height") else (num 700.0)
+        (call_method (ui.lookup s "Math") "min" [(ui.lookup s "contentHeight"), (sub value12 (num 260.0))])
+      clip: true
+      model: get (ui.lookup s "pv") "roots"
+      @attached ScrollBar
         ui.reference "vertical" 4
       ui.delegate "delegate" "Column" buildColumn_delegate
-      ui.Widget "ScrollBar"
-        ui.live "policy" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "ScrollBar") "AsNeeded")
-      ui.Widget "KineticWheel"
-        ui.live "flickable" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "kineticList")
-        ui.num "notch" 80.0
+      ScrollBar
+        policy: get (ui.lookup s "ScrollBar") "AsNeeded"
+      KineticWheel
+        flickable: ui.lookup s "kineticList"
+        notch: 80.0
 
 pub def register -> ()
   ui_items.init

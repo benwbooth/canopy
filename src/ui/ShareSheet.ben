@@ -1,401 +1,354 @@
+from ui_values import orDefault
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import Object, Value, childScope, obj_put, arg, set, lookup, get
+from ui_values import truthy, arr, bool, undefined, rootScope, Call, seq, call_method
+from ui_values import num, fun, str, sub, sne, new_obj, get_idx, object
+from ui_values import assign, nullValue, invoke, add, mul, lnot, new_regexp
 
 
-pub def sh_loadCallback context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  dataValue.obj_put locals "r" (dataValue.arg arguments 0)
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "sh") "item" (dataValue.get (dataValue.lookup context scopeObject locals "r") "item"))
-  mut _q_t0 = (dataValue.get (dataValue.lookup context scopeObject locals "r") "permissions")
-  if not (dataValue.truthy _q_t0)
-    _q_t0 = (dataValue.arr [])
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "sh") "perms" _q_t0)
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "sh") "busy" (dataValue.bool false))
-  dataValue.undefined
+pub def sh_loadCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
+  locals = childScope parentEnv
+  obj_put locals "r" (arg arguments 0)
+  set (lookup context scopeObject locals "sh") "item" (get (lookup context scopeObject locals "r") "item")
+  mut value0 = (get (lookup context scopeObject locals "r") "permissions")
+  if not (truthy value0)
+    value0 = (arr [])
+  set (lookup context scopeObject locals "sh") "perms" value0
+  set (lookup context scopeObject locals "sh") "busy" (bool false)
+  undefined
 
-pub def sh_loadCallback2 context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  dataValue.obj_put locals "e" (dataValue.arg arguments 0)
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "sh") "error" (dataValue.lookup context scopeObject locals "e"))
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "sh") "busy" (dataValue.bool false))
-  dataValue.undefined
+pub def sh_loadCallback2 context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
+  locals = childScope parentEnv
+  obj_put locals "e" (arg arguments 0)
+  set (lookup context scopeObject locals "sh") "error" (lookup context scopeObject locals "e")
+  set (lookup context scopeObject locals "sh") "busy" (bool false)
+  undefined
 
-pub def sh_actCallback context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  dataValue.obj_put locals "r" (dataValue.arg arguments 0)
-  mut _q_t2 = (dataValue.get (dataValue.lookup context scopeObject locals "r") "permissions")
-  if not (dataValue.truthy _q_t2)
-    _q_t2 = (dataValue.arr [])
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "sh") "perms" _q_t2)
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "sh") "busy" (dataValue.bool false))
-  dataValue.undefined
+pub def sh_actCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
+  locals = childScope parentEnv
+  obj_put locals "r" (arg arguments 0)
+  mut value2 = (get (lookup context scopeObject locals "r") "permissions")
+  if not (truthy value2)
+    value2 = (arr [])
+  set (lookup context scopeObject locals "sh") "perms" value2
+  set (lookup context scopeObject locals "sh") "busy" (bool false)
+  undefined
 
-pub def sh_actCallback2 context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  dataValue.obj_put locals "e" (dataValue.arg arguments 0)
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "sh") "error" (dataValue.lookup context scopeObject locals "e"))
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "sh") "busy" (dataValue.bool false))
-  dataValue.undefined
+pub def sh_actCallback2 context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
+  locals = childScope parentEnv
+  obj_put locals "e" (arg arguments 0)
+  set (lookup context scopeObject locals "sh") "error" (lookup context scopeObject locals "e")
+  set (lookup context scopeObject locals "sh") "busy" (bool false)
+  undefined
 
-pub def roleIndex context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "r" (dataValue.arg arguments 0)
-  onResult1 = fn (inputs1:dataValue.Call) -> dataValue.Value
-    callbackScope1 = dataValue.childScope locals
-    dataValue.obj_put callbackScope1 "x" (dataValue.arg inputs1.args 0)
-    (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject callbackScope1 "x") "v") (dataValue.lookup context scopeObject callbackScope1 "r"))
-  return (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "max" [(dataValue.num 0.0), (dataValue.call_method (dataValue.lookup context scopeObject locals "roles") "findIndex" [(dataValue.fun "" onResult1)])])
-  dataValue.undefined
+pub def roleIndex context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "r" (arg arguments 0)
+  onResult1 = fn (inputs1:Call) -> Value
+    callbackScope1 = childScope locals
+    obj_put callbackScope1 "x" (arg inputs1.args 0)
+    (seq (get (lookup context scopeObject callbackScope1 "x") "v") (lookup context scopeObject callbackScope1 "r"))
+  return (call_method (lookup context scopeObject locals "Math") "max" [(num 0.0), (call_method (lookup context scopeObject locals "roles") "findIndex" [(fun "" onResult1)])])
+  undefined
 
 pub def buildRow_delegate buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "Row"
-    ui.property "modelData" "var" (dataValue.undefined)
-    ui.readonly "p" "var" (dataValue.undefined)
-    ui.live "p" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "modelData")
-    ui.explicit "width"
-    ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-    ui.num "spacing" 8.0
-    ui.Widget "Rectangle"
-      ui.explicit "width"
-      ui.num "width" 28.0
-      ui.explicit "height"
-      ui.num "height" 28.0
-      ui.num "radius" 14.0
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "accent")
-      ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-      ui.Widget "GLabel"
-        ui.live "centerIn" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-        ui.live "text" fn (s:ui.Scope) -> ui.Value
-          mut _q_t4 = (dataValue.get (ui.lookup s "p") "displayName")
-          if not (dataValue.truthy _q_t4)
-            _q_t4 = (dataValue.get (ui.lookup s "p") "emailAddress")
-          mut _q_t3 = _q_t4
-          if not (dataValue.truthy _q_t3)
-            _q_t3 = (dataValue.str "?")
-          (dataValue.call_method (dataValue.call_method _q_t3 "charAt" [(dataValue.num 0.0)]) "toUpperCase" [])
-        ui.text "color" "white"
-        ui.value "bold" (dataValue.bool true) "font"
-    ui.Widget "Column"
-      ui.explicit "width"
-      ui.live "width" fn (s:ui.Scope) -> ui.Value
-        (dataValue.sub (dataValue.sub (dataValue.sub (dataValue.sub (dataValue.get (ui.lookup s "parent") "width") (dataValue.num 28.0)) (dataValue.num 150.0)) (dataValue.num 40.0)) (dataValue.num 24.0))
-      ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-      ui.Widget "GLabel"
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-        ui.live "text" fn (s:ui.Scope) -> ui.Value
-          mut _q_t7 = (dataValue.get (ui.lookup s "p") "displayName")
-          if not (dataValue.truthy _q_t7)
-            _q_t7 = (dataValue.get (ui.lookup s "p") "emailAddress")
-          mut _q_t6 = _q_t7
-          if not (dataValue.truthy _q_t6)
-            _q_t6 = (dataValue.get (ui.lookup s "p") "domain")
-          mut _q_t5 = _q_t6
-          if not (dataValue.truthy _q_t5)
-            _q_t5 = (dataValue.str "")
-          _q_t5
-      ui.Widget "GLabel"
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-        ui.live "text" fn (s:ui.Scope) -> ui.Value
-          mut _q_t8 = (dataValue.get (ui.lookup s "p") "emailAddress")
-          if not (dataValue.truthy _q_t8)
-            _q_t8 = (dataValue.str "")
-          _q_t8
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "fgSecondary")
-        ui.live "pixelSize" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "small") "font"
-    ui.Widget "GLabel"
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.seq (dataValue.get (ui.lookup s "p") "role") (dataValue.str "owner"))
-      ui.explicit "width"
-      ui.num "width" 150.0
-      ui.text "text" "Owner"
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "fgSecondary")
-      ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-    ui.Widget "GCombo"
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.sne (dataValue.get (ui.lookup s "p") "role") (dataValue.str "owner"))
-      ui.explicit "width"
-      ui.num "width" 150.0
+  Row
+    @property modelData: var = (undefined)
+    @readonly p: var = (undefined)
+    p: ui.lookup s "modelData"
+    width: get (ui.lookup s "parent") "width"
+    spacing: 8.0
+    Rectangle
+      width: 28.0
+      height: 28.0
+      radius: 14.0
+      color: get (ui.lookup s "Theme") "accent"
+      anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+      GLabel
+        anchors.centerIn: ui.lookup s "parent"
+        text:
+          mut value4 = (get (ui.lookup s "p") "displayName")
+          if not (truthy value4)
+            value4 = (get (ui.lookup s "p") "emailAddress")
+          value3 = orDefault value4 (str "?")
+          (call_method (call_method value3 "charAt" [(num 0.0)]) "toUpperCase" [])
+        color: "white"
+        ui.value "bold" (bool true) "font"
+    Column
+      width:
+        (sub (sub (sub (sub (get (ui.lookup s "parent") "width") (num 28.0)) (num 150.0)) (num 40.0)) (num 24.0))
+      anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+      GLabel
+        width: get (ui.lookup s "parent") "width"
+        text:
+          mut value7 = (get (ui.lookup s "p") "displayName")
+          if not (truthy value7)
+            value7 = (get (ui.lookup s "p") "emailAddress")
+          mut value6 = value7
+          if not (truthy value6)
+            value6 = (get (ui.lookup s "p") "domain")
+          value5 = orDefault value6 (str "")
+          value5
+      GLabel
+        width: get (ui.lookup s "parent") "width"
+        text:
+          value8 = orDefault (get (ui.lookup s "p") "emailAddress") (str "")
+          value8
+        color: get (ui.lookup s "Theme") "fgSecondary"
+        font.pixelSize: get (ui.lookup s "Theme") "small"
+    GLabel
+      visible: seq (get (ui.lookup s "p") "role") (str "owner")
+      width: 150.0
+      text: "Owner"
+      color: get (ui.lookup s "Theme") "fgSecondary"
+      anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+    GCombo
+      visible: sne (get (ui.lookup s "p") "role") (str "owner")
+      width: 150.0
       ui.bind "model" fn (context:i64, scopeObject:i64) -> ui.Value
-        locals = dataValue.rootScope
-        (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "sh") "roles") "map" [(dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = (dataValue.get (dataValue.arg invocation.args 0) "t")))])
-      ui.live "currentIndex" fn (s:ui.Scope) -> ui.Value
-        (dataValue.call_method (ui.lookup s "sh") "roleIndex" [(dataValue.get (ui.lookup s "p") "role")])
-      ui.text "tip" "What this person can do"
-      ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
+        locals = rootScope
+        (call_method (get (lookup context scopeObject locals "sh") "roles") "map" [(fun "" (fn (invocation:Call) -> Value = (get (arg invocation.args 0) "t")))])
+      currentIndex:
+        (call_method (ui.lookup s "sh") "roleIndex" [(get (ui.lookup s "p") "role")])
+      tip: "What this person can do"
+      anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
       ui.on "activated" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-        locals = dataValue.rootScope
-        dataValue.obj_put locals "i" (dataValue.arg arguments 0)
-        _q_t9 = dataValue.new_obj
-        dataValue.obj_put _q_t9 "action" (dataValue.str "role")
-        dataValue.obj_put _q_t9 "perm" (dataValue.get (dataValue.lookup context scopeObject locals "p") "id")
-        dataValue.obj_put _q_t9 "role" (dataValue.get (dataValue.get_idx (dataValue.get (dataValue.lookup context scopeObject locals "sh") "roles") (dataValue.lookup context scopeObject locals "i")) "v")
-        (dataValue.call_method (dataValue.lookup context scopeObject locals "sh") "act" [(dataValue.object _q_t9)])
-    ui.Widget "GButton"
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.sne (dataValue.get (ui.lookup s "p") "role") (dataValue.str "owner"))
-      ui.text "iconName" "list-remove|edit-delete"
-      ui.text "tip" "Remove their access"
-      ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
+        locals = rootScope
+        obj_put locals "i" (arg arguments 0)
+        value9 = new_obj
+        obj_put value9 "action" (str "role")
+        obj_put value9 "perm" (get (lookup context scopeObject locals "p") "id")
+        obj_put value9 "role" (get (get_idx (get (lookup context scopeObject locals "sh") "roles") (lookup context scopeObject locals "i")) "v")
+        (call_method (lookup context scopeObject locals "sh") "act" [(object value9)])
+    GButton
+      visible: sne (get (ui.lookup s "p") "role") (str "owner")
+      iconName: "list-remove|edit-delete"
+      tip: "Remove their access"
+      anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
       ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-        locals = dataValue.rootScope
-        _q_t10 = dataValue.new_obj
-        dataValue.obj_put _q_t10 "action" (dataValue.str "remove")
-        dataValue.obj_put _q_t10 "perm" (dataValue.get (dataValue.lookup context scopeObject locals "p") "id")
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "sh") "act" [(dataValue.object _q_t10)])
-        dataValue.undefined
+        locals = rootScope
+        value10 = new_obj
+        obj_put value10 "action" (str "remove")
+        obj_put value10 "perm" (get (lookup context scopeObject locals "p") "id")
+        call_method (lookup context scopeObject locals "sh") "act" [(object value10)]
+        undefined
 
 pub def build_ShareSheet buildRequest:ui_core.BuildReq -> i64
   ui.mount "ShareSheet" buildRequest view2
 
 def view2 -> ui.Entry
-  ui.Widget "Sheet"
-    ui.id "sh"
-    ui.property "win" "var" (dataValue.undefined)
-    ui.property "target" "var" (dataValue.undefined)
-    ui.property "item" "var" (dataValue.undefined)
-    ui.property "perms" "var" (dataValue.undefined)
-    ui.property "busy" "bool" (dataValue.bool false)
-    ui.property "error" "string" (dataValue.str "")
-    ui.readonly "anyone" "var" (dataValue.undefined)
-    ui.readonly "people" "var" (dataValue.undefined)
-    ui.readonly "roles" "var" (dataValue.undefined)
+  Sheet
+    @id sh
+    @property win: var = (undefined)
+    @property target: var = (undefined)
+    @property item: var = (undefined)
+    @property perms: var = (undefined)
+    @property busy: bool = (bool false)
+    @property error: string = (str "")
+    @readonly anyone: var = (undefined)
+    @readonly people: var = (undefined)
+    @readonly roles: var = (undefined)
     ui.method "openFor" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      dataValue.obj_put locals "t" (dataValue.arg arguments 0)
-      _ = (dataValue.assign context scopeObject locals "target" (dataValue.lookup context scopeObject locals "t"))
-      _ = (dataValue.assign context scopeObject locals "item" dataValue.nullValue)
-      _ = (dataValue.assign context scopeObject locals "perms" (dataValue.arr []))
-      _ = (dataValue.assign context scopeObject locals "error" (dataValue.str ""))
-      _ = (dataValue.invoke context scopeObject locals "open" [])
-      _ = (dataValue.invoke context scopeObject locals "load" [])
-      dataValue.undefined
+      locals = rootScope
+      obj_put locals "t" (arg arguments 0)
+      assign context scopeObject locals "target" (lookup context scopeObject locals "t")
+      assign context scopeObject locals "item" nullValue
+      assign context scopeObject locals "perms" (arr [])
+      assign context scopeObject locals "error" (str "")
+      invoke context scopeObject locals "open" []
+      invoke context scopeObject locals "load" []
+      undefined
     ui.method "load" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      _ = (dataValue.assign context scopeObject locals "busy" (dataValue.bool true))
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "win") "api" [(dataValue.str "share_info"), (dataValue.lookup context scopeObject locals "target"), (dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = sh_loadCallback context scopeObject locals invocation.args)), (dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = sh_loadCallback2 context scopeObject locals invocation.args))])
-      dataValue.undefined
+      locals = rootScope
+      assign context scopeObject locals "busy" (bool true)
+      call_method (lookup context scopeObject locals "win") "api" [(str "share_info"), (lookup context scopeObject locals "target"), (fun "" (fn (invocation:Call) -> Value = sh_loadCallback context scopeObject locals invocation.args)), (fun "" (fn (invocation:Call) -> Value = sh_loadCallback2 context scopeObject locals invocation.args))]
+      undefined
     ui.method "act" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      dataValue.obj_put locals "o" (dataValue.arg arguments 0)
-      _ = (dataValue.assign context scopeObject locals "busy" (dataValue.bool true))
-      _q_t1 = dataValue.new_obj
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "win") "api" [(dataValue.str "share"), (dataValue.call_method (dataValue.lookup context scopeObject locals "Object") "assign" [(dataValue.object _q_t1), (dataValue.lookup context scopeObject locals "target"), (dataValue.lookup context scopeObject locals "o")]), (dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = sh_actCallback context scopeObject locals invocation.args)), (dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = sh_actCallback2 context scopeObject locals invocation.args))])
-      dataValue.undefined
+      locals = rootScope
+      obj_put locals "o" (arg arguments 0)
+      assign context scopeObject locals "busy" (bool true)
+      value1 = new_obj
+      call_method (lookup context scopeObject locals "win") "api" [(str "share"), (call_method (lookup context scopeObject locals "Object") "assign" [(object value1), (lookup context scopeObject locals "target"), (lookup context scopeObject locals "o")]), (fun "" (fn (invocation:Call) -> Value = sh_actCallback context scopeObject locals invocation.args)), (fun "" (fn (invocation:Call) -> Value = sh_actCallback2 context scopeObject locals invocation.args))]
+      undefined
     ui.method "roleIndex" roleIndex
-    ui.live "target" fn (s:ui.Scope) -> ui.Value
-      _q_t11 = dataValue.new_obj
-      (dataValue.object _q_t11)
-    ui.value "item" (dataValue.nullValue)
-    ui.live "perms" (fn (s:ui.Scope) -> ui.Value = dataValue.arr [])
-    ui.flag "busy" false
-    ui.text "error" ""
+    target:
+      value11 = new_obj
+      (object value11)
+    ui.value "item" (nullValue)
+    perms: arr []
+    busy: false
+    error: ""
     ui.bind "anyone" fn (context:i64, scopeObject:i64) -> ui.Value
-      locals = dataValue.rootScope
-      mut _q_t12 = (dataValue.call_method (dataValue.lookup context scopeObject locals "perms") "find" [(dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = (dataValue.seq (dataValue.get (dataValue.arg invocation.args 0) "type") (dataValue.str "anyone"))))])
-      if not (dataValue.truthy _q_t12)
-        _q_t12 = dataValue.nullValue
-      _q_t12
+      locals = rootScope
+      value12 = orDefault (call_method (lookup context scopeObject locals "perms") "find" [(fun "" (fn (invocation:Call) -> Value = (seq (get (arg invocation.args 0) "type") (str "anyone"))))]) nullValue
+      value12
     ui.bind "people" fn (context:i64, scopeObject:i64) -> ui.Value
-      locals = dataValue.rootScope
-      (dataValue.call_method (dataValue.lookup context scopeObject locals "perms") "filter" [(dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = (dataValue.sne (dataValue.get (dataValue.arg invocation.args 0) "type") (dataValue.str "anyone"))))])
-    ui.live "roles" fn (s:ui.Scope) -> ui.Value
-      _q_t13 = dataValue.new_obj
-      dataValue.obj_put _q_t13 "v" (dataValue.str "reader")
-      dataValue.obj_put _q_t13 "t" (dataValue.str "Viewer")
-      _q_t14 = dataValue.new_obj
-      dataValue.obj_put _q_t14 "v" (dataValue.str "commenter")
-      dataValue.obj_put _q_t14 "t" (dataValue.str "Commenter")
-      _q_t15 = dataValue.new_obj
-      dataValue.obj_put _q_t15 "v" (dataValue.str "writer")
-      dataValue.obj_put _q_t15 "t" (dataValue.str "Editor")
-      (dataValue.arr [(dataValue.object _q_t13), (dataValue.object _q_t14), (dataValue.object _q_t15)])
-    ui.live "title" fn (s:ui.Scope) -> ui.Value
-      mut _q_t16 = dataValue.undefined
-      if dataValue.truthy (ui.lookup s "item")
-        _q_t16 = (dataValue.add (dataValue.add (dataValue.str "Share “") (dataValue.get (ui.lookup s "item") "name")) (dataValue.str "”"))
-      else
-        _q_t16 = (dataValue.str "Share")
-      _q_t16
-    ui.explicit "width"
-    ui.live "width" fn (s:ui.Scope) -> ui.Value
-      mut _q_t17 = dataValue.undefined
-      if dataValue.truthy (ui.lookup s "parent")
-        _q_t17 = (dataValue.sub (dataValue.get (ui.lookup s "parent") "width") (dataValue.num 40.0))
-      else
-        _q_t17 = (dataValue.num 600.0)
-      (dataValue.call_method (ui.lookup s "Math") "min" [_q_t17, (dataValue.call_method (ui.lookup s "Math") "round" [(dataValue.mul (dataValue.num 540.0) (dataValue.get (ui.lookup s "Theme") "pt"))])])
+      locals = rootScope
+      (call_method (lookup context scopeObject locals "perms") "filter" [(fun "" (fn (invocation:Call) -> Value = (sne (get (arg invocation.args 0) "type") (str "anyone"))))])
+    roles:
+      value13 = new_obj
+      obj_put value13 "v" (str "reader")
+      obj_put value13 "t" (str "Viewer")
+      value14 = new_obj
+      obj_put value14 "v" (str "commenter")
+      obj_put value14 "t" (str "Commenter")
+      value15 = new_obj
+      obj_put value15 "v" (str "writer")
+      obj_put value15 "t" (str "Editor")
+      (arr [(object value13), (object value14), (object value15)])
+    title:
+      value16 = if truthy (ui.lookup s "item") then (add (add (str "Share “") (get (ui.lookup s "item") "name")) (str "”")) else (str "Share")
+      value16
+    width:
+      value17 = if truthy (ui.lookup s "parent") then (sub (get (ui.lookup s "parent") "width") (num 40.0)) else (num 600.0)
+      (call_method (ui.lookup s "Math") "min" [value17, (call_method (ui.lookup s "Math") "round" [(mul (num 540.0) (get (ui.lookup s "Theme") "pt"))])])
     ui.references "buttons" [1]
-    ui.Widget "PushButton"
-      ui.flag "primary" true
-      ui.text "text" "Done"
-      ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "sh") "close" []))
-    ui.Widget "BusyDots"
-      ui.live "running" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "sh") "busy")
-      ui.live "visible" fn (s:ui.Scope) -> ui.Value
-        mut _q_t18 = (dataValue.get (ui.lookup s "sh") "busy")
-        if dataValue.truthy _q_t18
-          _q_t18 = (dataValue.lnot (dataValue.get (ui.lookup s "sh") "item"))
-        _q_t18
-    ui.Widget "Column"
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.sne (dataValue.get (ui.lookup s "sh") "item") dataValue.nullValue)
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-      ui.num "spacing" 12.0
-      ui.Widget "Row"
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-        ui.num "spacing" 8.0
-        ui.Widget "GField"
-          ui.id "link"
-          ui.explicit "width"
-          ui.live "width" fn (s:ui.Scope) -> ui.Value
-            (dataValue.sub (dataValue.sub (dataValue.get (ui.lookup s "parent") "width") (dataValue.get (ui.lookup s "copy") "width")) (dataValue.num 8.0))
-          ui.flag "readOnly" true
-          ui.live "text" fn (s:ui.Scope) -> ui.Value
-            mut _q_t19 = dataValue.undefined
-            if dataValue.truthy (dataValue.get (ui.lookup s "sh") "item")
-              _q_t19 = (dataValue.get (dataValue.get (ui.lookup s "sh") "item") "web")
-            else
-              _q_t19 = (dataValue.str "")
-            _q_t19
-          ui.text "tip" "This file's address on Google Drive"
-        ui.Widget "PushButton"
-          ui.id "copy"
-          ui.text "text" "Copy Link"
-          ui.text "tip" "Copy the address"
+    PushButton
+      primary: true
+      text: "Done"
+      ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "sh") "close" []))
+    BusyDots
+      running: get (ui.lookup s "sh") "busy"
+      visible:
+        mut value18 = (get (ui.lookup s "sh") "busy")
+        if truthy value18
+          value18 = (lnot (get (ui.lookup s "sh") "item"))
+        value18
+    Column
+      visible: sne (get (ui.lookup s "sh") "item") nullValue
+      width: get (ui.lookup s "parent") "width"
+      spacing: 12.0
+      Row
+        width: get (ui.lookup s "parent") "width"
+        spacing: 8.0
+        GField
+          @id link
+          width:
+            (sub (sub (get (ui.lookup s "parent") "width") (get (ui.lookup s "copy") "width")) (num 8.0))
+          readOnly: true
+          text:
+            value19 = if truthy (get (ui.lookup s "sh") "item") then (get (get (ui.lookup s "sh") "item") "web") else (str "")
+            value19
+          tip: "This file's address on Google Drive"
+        PushButton
+          @id copy
+          text: "Copy Link"
+          tip: "Copy the address"
           ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-            locals = dataValue.rootScope
-            _ = (dataValue.call_method (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "sh") "win") "cn") "copyText" [(dataValue.get (dataValue.lookup context scopeObject locals "link") "text")])
-            _ = (dataValue.call_method (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "sh") "win") "toast") "show" [(dataValue.str "Link copied.")])
-            dataValue.undefined
-      ui.Widget "GLabel"
-        ui.text "text" "General access"
-        ui.live "weight" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Font") "DemiBold") "font"
-      ui.Widget "Row"
-        ui.num "spacing" 8.0
-        ui.Widget "GCombo"
-          ui.explicit "width"
-          ui.live "width" fn (s:ui.Scope) -> ui.Value
-            (dataValue.call_method (ui.lookup s "Math") "round" [(dataValue.mul (dataValue.num 220.0) (dataValue.get (ui.lookup s "Theme") "pt"))])
-          ui.live "model" fn (s:ui.Scope) -> ui.Value
-            (dataValue.arr [(dataValue.str "Only people added below"), (dataValue.str "Anyone with the link")])
-          ui.live "currentIndex" fn (s:ui.Scope) -> ui.Value
-            mut _q_t20 = dataValue.undefined
-            if dataValue.truthy (dataValue.get (ui.lookup s "sh") "anyone")
-              _q_t20 = (dataValue.num 1.0)
-            else
-              _q_t20 = (dataValue.num 0.0)
-            _q_t20
-          ui.text "tip" "Who can open it with just the link"
+            locals = rootScope
+            call_method (get (get (lookup context scopeObject locals "sh") "win") "cn") "copyText" [(get (lookup context scopeObject locals "link") "text")]
+            call_method (get (get (lookup context scopeObject locals "sh") "win") "toast") "show" [(str "Link copied.")]
+            undefined
+      GLabel
+        text: "General access"
+        font.weight: get (ui.lookup s "Font") "DemiBold"
+      Row
+        spacing: 8.0
+        GCombo
+          width:
+            (call_method (ui.lookup s "Math") "round" [(mul (num 220.0) (get (ui.lookup s "Theme") "pt"))])
+          model:
+            (arr [(str "Only people added below"), (str "Anyone with the link")])
+          currentIndex:
+            value20 = if truthy (get (ui.lookup s "sh") "anyone") then (num 1.0) else (num 0.0)
+            value20
+          tip: "Who can open it with just the link"
           ui.on "activated" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-            locals = dataValue.rootScope
-            dataValue.obj_put locals "i" (dataValue.arg arguments 0)
-            _q_t21 = dataValue.new_obj
-            dataValue.obj_put _q_t21 "action" (dataValue.str "anyone")
-            mut _q_t22 = dataValue.undefined
-            if dataValue.truthy (dataValue.seq (dataValue.lookup context scopeObject locals "i") (dataValue.num 1.0))
-              _q_t22 = (dataValue.str "reader")
-            else
-              _q_t22 = (dataValue.str "")
-            dataValue.obj_put _q_t21 "role" _q_t22
-            (dataValue.call_method (dataValue.lookup context scopeObject locals "sh") "act" [(dataValue.object _q_t21)])
-        ui.Widget "GCombo"
-          ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.sne (dataValue.get (ui.lookup s "sh") "anyone") dataValue.nullValue)
-          ui.explicit "width"
-          ui.live "width" fn (s:ui.Scope) -> ui.Value
-            (dataValue.call_method (ui.lookup s "Math") "round" [(dataValue.mul (dataValue.num 130.0) (dataValue.get (ui.lookup s "Theme") "pt"))])
+            locals = rootScope
+            obj_put locals "i" (arg arguments 0)
+            value21 = new_obj
+            obj_put value21 "action" (str "anyone")
+            value22 = if truthy (seq (lookup context scopeObject locals "i") (num 1.0)) then (str "reader") else (str "")
+            obj_put value21 "role" value22
+            (call_method (lookup context scopeObject locals "sh") "act" [(object value21)])
+        GCombo
+          visible: sne (get (ui.lookup s "sh") "anyone") nullValue
+          width:
+            (call_method (ui.lookup s "Math") "round" [(mul (num 130.0) (get (ui.lookup s "Theme") "pt"))])
           ui.bind "model" fn (context:i64, scopeObject:i64) -> ui.Value
-            locals = dataValue.rootScope
-            (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "sh") "roles") "map" [(dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = (dataValue.get (dataValue.arg invocation.args 0) "t")))])
-          ui.live "currentIndex" fn (s:ui.Scope) -> ui.Value
-            mut _q_t23 = dataValue.undefined
-            if dataValue.truthy (dataValue.get (ui.lookup s "sh") "anyone")
-              _q_t23 = (dataValue.call_method (ui.lookup s "sh") "roleIndex" [(dataValue.get (dataValue.get (ui.lookup s "sh") "anyone") "role")])
-            else
-              _q_t23 = (dataValue.num 0.0)
-            _q_t23
-          ui.text "tip" "What people with the link can do"
+            locals = rootScope
+            (call_method (get (lookup context scopeObject locals "sh") "roles") "map" [(fun "" (fn (invocation:Call) -> Value = (get (arg invocation.args 0) "t")))])
+          currentIndex:
+            value23 = if truthy (get (ui.lookup s "sh") "anyone") then (call_method (ui.lookup s "sh") "roleIndex" [(get (get (ui.lookup s "sh") "anyone") "role")]) else (num 0.0)
+            value23
+          tip: "What people with the link can do"
           ui.on "activated" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-            locals = dataValue.rootScope
-            dataValue.obj_put locals "i" (dataValue.arg arguments 0)
-            _q_t24 = dataValue.new_obj
-            dataValue.obj_put _q_t24 "action" (dataValue.str "anyone")
-            dataValue.obj_put _q_t24 "role" (dataValue.get (dataValue.get_idx (dataValue.get (dataValue.lookup context scopeObject locals "sh") "roles") (dataValue.lookup context scopeObject locals "i")) "v")
-            (dataValue.call_method (dataValue.lookup context scopeObject locals "sh") "act" [(dataValue.object _q_t24)])
-      ui.Widget "GLabel"
-        ui.text "text" "People with access"
-        ui.live "weight" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Font") "DemiBold") "font"
-      ui.Widget "Repeater"
-        ui.live "model" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "sh") "people")
+            locals = rootScope
+            obj_put locals "i" (arg arguments 0)
+            value24 = new_obj
+            obj_put value24 "action" (str "anyone")
+            obj_put value24 "role" (get (get_idx (get (lookup context scopeObject locals "sh") "roles") (lookup context scopeObject locals "i")) "v")
+            (call_method (lookup context scopeObject locals "sh") "act" [(object value24)])
+      GLabel
+        text: "People with access"
+        font.weight: get (ui.lookup s "Font") "DemiBold"
+      Repeater
+        model: get (ui.lookup s "sh") "people"
         ui.delegate "delegate" "Row" buildRow_delegate
-      ui.Widget "GLabel"
-        ui.text "text" "Add people"
-        ui.live "weight" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Font") "DemiBold") "font"
-      ui.Widget "Row"
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-        ui.num "spacing" 8.0
-        ui.Widget "GField"
-          ui.id "email"
-          ui.explicit "width"
-          ui.live "width" fn (s:ui.Scope) -> ui.Value
-            (dataValue.sub (dataValue.sub (dataValue.get (ui.lookup s "parent") "width") (dataValue.num 150.0)) (dataValue.num 8.0))
-          ui.text "placeholderText" "name@example.com"
-          ui.text "tip" "Their Google account's email address"
-        ui.Widget "GCombo"
-          ui.id "newRole"
-          ui.explicit "width"
-          ui.num "width" 150.0
+      GLabel
+        text: "Add people"
+        font.weight: get (ui.lookup s "Font") "DemiBold"
+      Row
+        width: get (ui.lookup s "parent") "width"
+        spacing: 8.0
+        GField
+          @id email
+          width:
+            (sub (sub (get (ui.lookup s "parent") "width") (num 150.0)) (num 8.0))
+          placeholderText: "name@example.com"
+          tip: "Their Google account's email address"
+        GCombo
+          @id newRole
+          width: 150.0
           ui.bind "model" fn (context:i64, scopeObject:i64) -> ui.Value
-            locals = dataValue.rootScope
-            (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "sh") "roles") "map" [(dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = (dataValue.get (dataValue.arg invocation.args 0) "t")))])
-          ui.num "currentIndex" 0.0
-          ui.text "tip" "What they can do"
-      ui.Widget "GField"
-        ui.id "msg"
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-        ui.text "placeholderText" "Message (optional)"
-        ui.text "tip" "Sent with the email Google sends them"
-      ui.Widget "Row"
-        ui.num "spacing" 12.0
-        ui.Widget "GCheck"
-          ui.id "notify"
-          ui.flag "checked" true
-          ui.text "text" "Notify them by email"
-          ui.text "tip" "Google emails them a link"
-        ui.Widget "PushButton"
-          ui.flag "primary" true
-          ui.text "text" "Share"
-          ui.live "enabled" fn (s:ui.Scope) -> ui.Value
-            mut _q_t25 = (dataValue.call_method (dataValue.new_regexp ".+@.+\\..+" "") "test" [(dataValue.call_method (dataValue.get (ui.lookup s "email") "text") "trim" [])])
-            if dataValue.truthy _q_t25
-              _q_t25 = (dataValue.lnot (dataValue.get (ui.lookup s "sh") "busy"))
-            _q_t25
+            locals = rootScope
+            (call_method (get (lookup context scopeObject locals "sh") "roles") "map" [(fun "" (fn (invocation:Call) -> Value = (get (arg invocation.args 0) "t")))])
+          currentIndex: 0.0
+          tip: "What they can do"
+      GField
+        @id msg
+        width: get (ui.lookup s "parent") "width"
+        placeholderText: "Message (optional)"
+        tip: "Sent with the email Google sends them"
+      Row
+        spacing: 12.0
+        GCheck
+          @id notify
+          checked: true
+          text: "Notify them by email"
+          tip: "Google emails them a link"
+        PushButton
+          primary: true
+          text: "Share"
+          enabled:
+            mut value25 = (call_method (new_regexp ".+@.+\\..+" "") "test" [(call_method (get (ui.lookup s "email") "text") "trim" [])])
+            if truthy value25
+              value25 = (lnot (get (ui.lookup s "sh") "busy"))
+            value25
           ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-            locals = dataValue.rootScope
-            _q_t26 = dataValue.new_obj
-            dataValue.obj_put _q_t26 "action" (dataValue.str "add")
-            dataValue.obj_put _q_t26 "email" (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "email") "text") "trim" [])
-            dataValue.obj_put _q_t26 "role" (dataValue.get (dataValue.get_idx (dataValue.get (dataValue.lookup context scopeObject locals "sh") "roles") (dataValue.get (dataValue.lookup context scopeObject locals "newRole") "currentIndex")) "v")
-            dataValue.obj_put _q_t26 "notify" (dataValue.get (dataValue.lookup context scopeObject locals "notify") "checked")
-            dataValue.obj_put _q_t26 "message" (dataValue.get (dataValue.lookup context scopeObject locals "msg") "text")
-            _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "sh") "act" [(dataValue.object _q_t26)])
-            _ = (dataValue.set (dataValue.lookup context scopeObject locals "email") "text" (dataValue.str ""))
-            _ = (dataValue.set (dataValue.lookup context scopeObject locals "msg") "text" (dataValue.str ""))
-            dataValue.undefined
-    ui.Widget "GLabel"
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.sne (dataValue.get (ui.lookup s "sh") "error") (dataValue.str ""))
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-      ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "sh") "error")
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "danger")
-      ui.live "wrapMode" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "Wrap")
-      ui.live "elide" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "ElideNone")
+            locals = rootScope
+            value26 = new_obj
+            obj_put value26 "action" (str "add")
+            obj_put value26 "email" (call_method (get (lookup context scopeObject locals "email") "text") "trim" [])
+            obj_put value26 "role" (get (get_idx (get (lookup context scopeObject locals "sh") "roles") (get (lookup context scopeObject locals "newRole") "currentIndex")) "v")
+            obj_put value26 "notify" (get (lookup context scopeObject locals "notify") "checked")
+            obj_put value26 "message" (get (lookup context scopeObject locals "msg") "text")
+            call_method (lookup context scopeObject locals "sh") "act" [(object value26)]
+            set (lookup context scopeObject locals "email") "text" (str "")
+            set (lookup context scopeObject locals "msg") "text" (str "")
+            undefined
+    GLabel
+      visible: sne (get (ui.lookup s "sh") "error") (str "")
+      width: get (ui.lookup s "parent") "width"
+      text: get (ui.lookup s "sh") "error"
+      color: get (ui.lookup s "Theme") "danger"
+      wrapMode: get (ui.lookup s "Text") "Wrap"
+      elide: get (ui.lookup s "Text") "ElideNone"
 
 pub def register -> ()
   ui_items.init

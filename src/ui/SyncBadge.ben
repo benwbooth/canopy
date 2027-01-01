@@ -1,160 +1,145 @@
+from ui_values import orDefault
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import Value, rootScope, undefined, truthy, seq, get, lookup, str
+from ui_values import call_method, num, mul, new_obj, obj_put, get_idx, object, sne
+from ui_values import div, sub, bool, assign, lnot
 
 
-pub def Rectangle_value_color context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t2 = dataValue.undefined
-  if dataValue.truthy (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "b") "kind") (dataValue.str "ok"))
-    _q_t2 = (dataValue.get (dataValue.lookup context scopeObject locals "Theme") "good")
+pub def Rectangle_value_color context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value2 = undefined
+  if truthy (seq (get (lookup context scopeObject locals "b") "kind") (str "ok"))
+    value2 = (get (lookup context scopeObject locals "Theme") "good")
   else
-    mut _q_t3 = dataValue.undefined
-    if dataValue.truthy (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "b") "kind") (dataValue.str "busy"))
-      _q_t3 = (dataValue.get (dataValue.lookup context scopeObject locals "Theme") "accent")
+    mut value3 = undefined
+    if truthy (seq (get (lookup context scopeObject locals "b") "kind") (str "busy"))
+      value3 = (get (lookup context scopeObject locals "Theme") "accent")
     else
-      mut _q_t4 = (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "b") "kind") (dataValue.str "error"))
-      if not (dataValue.truthy _q_t4)
-        _q_t4 = (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "b") "kind") (dataValue.str "conflict"))
-      mut _q_t5 = dataValue.undefined
-      if dataValue.truthy _q_t4
-        _q_t5 = (dataValue.get (dataValue.lookup context scopeObject locals "Theme") "danger")
+      mut value4 = (seq (get (lookup context scopeObject locals "b") "kind") (str "error"))
+      if not (truthy value4)
+        value4 = (seq (get (lookup context scopeObject locals "b") "kind") (str "conflict"))
+      mut value5 = undefined
+      if truthy value4
+        value5 = (get (lookup context scopeObject locals "Theme") "danger")
       else
-        mut _q_t6 = dataValue.undefined
-        if dataValue.truthy (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "b") "kind") (dataValue.str "partial"))
-          _q_t6 = (dataValue.call_method (dataValue.lookup context scopeObject locals "Qt") "rgba" [(dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "Theme") "good") "r"), (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "Theme") "good") "g"), (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "Theme") "good") "b"), (dataValue.num 0.55)])
+        mut value6 = undefined
+        if truthy (seq (get (lookup context scopeObject locals "b") "kind") (str "partial"))
+          value6 = (call_method (lookup context scopeObject locals "Qt") "rgba" [(get (get (lookup context scopeObject locals "Theme") "good") "r"), (get (get (lookup context scopeObject locals "Theme") "good") "g"), (get (get (lookup context scopeObject locals "Theme") "good") "b"), (num 0.55)])
         else
-          mut _q_t7 = dataValue.undefined
-          if dataValue.truthy (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "b") "kind") (dataValue.str "cloud"))
-            _q_t7 = (dataValue.str "transparent")
-          else
-            _q_t7 = (dataValue.get (dataValue.lookup context scopeObject locals "Theme") "fgTertiary")
-          _q_t6 = _q_t7
-        _q_t5 = _q_t6
-      _q_t3 = _q_t5
-    _q_t2 = _q_t3
-  _q_t2
+          value7 = if truthy (seq (get (lookup context scopeObject locals "b") "kind") (str "cloud")) then (str "transparent") else (get (lookup context scopeObject locals "Theme") "fgTertiary")
+          value6 = value7
+        value5 = value6
+      value3 = value5
+    value2 = value3
+  value2
 
-pub def Rectangle_border_width context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t8 = dataValue.undefined
-  if dataValue.truthy (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "b") "kind") (dataValue.str "cloud"))
-    _q_t8 = (dataValue.num 1.2)
-  else
-    _q_t8 = (dataValue.num 0.0)
-  _q_t8
+pub def Rectangle_border_width context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value8 = if truthy (seq (get (lookup context scopeObject locals "b") "kind") (str "cloud")) then (num 1.2) else (num 0.0)
+  value8
 
-pub def mark_font_pixelSize context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "round" [(dataValue.mul (dataValue.get (dataValue.lookup context scopeObject locals "b") "size") (dataValue.num 0.62))])
+pub def mark_font_pixelSize context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (call_method (lookup context scopeObject locals "Math") "round" [(mul (get (lookup context scopeObject locals "b") "size") (num 0.62))])
 
 pub def build_SyncBadge buildRequest:ui_core.BuildReq -> i64
   ui.mount "SyncBadge" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "Item"
-    ui.id "b"
-    ui.property "sync" "string" (dataValue.str "")
-    ui.property "size" "int" (dataValue.num 0.0)
-    ui.property "tip" "string" (dataValue.str "")
-    ui.readonly "kind" "string" (dataValue.str "")
-    ui.text "sync" ""
-    ui.num "size" 16.0
-    ui.text "tip" ""
-    ui.live "kind" fn (s:ui.Scope) -> ui.Value
-      _q_t1 = dataValue.new_obj
-      dataValue.obj_put _q_t1 "synced" (dataValue.str "ok")
-      dataValue.obj_put _q_t1 "S" (dataValue.str "ok")
-      dataValue.obj_put _q_t1 "idle" (dataValue.str "ok")
-      dataValue.obj_put _q_t1 "syncing" (dataValue.str "busy")
-      dataValue.obj_put _q_t1 "P" (dataValue.str "busy")
-      dataValue.obj_put _q_t1 "pending" (dataValue.str "busy")
-      dataValue.obj_put _q_t1 "starting" (dataValue.str "busy")
-      dataValue.obj_put _q_t1 "connecting" (dataValue.str "busy")
-      dataValue.obj_put _q_t1 "paused" (dataValue.str "paused")
-      dataValue.obj_put _q_t1 "offline" (dataValue.str "offline")
-      dataValue.obj_put _q_t1 "error" (dataValue.str "error")
-      dataValue.obj_put _q_t1 "E" (dataValue.str "error")
-      dataValue.obj_put _q_t1 "signed_out" (dataValue.str "error")
-      dataValue.obj_put _q_t1 "C" (dataValue.str "conflict")
-      dataValue.obj_put _q_t1 "I" (dataValue.str "ignored")
-      dataValue.obj_put _q_t1 "partial" (dataValue.str "partial")
-      dataValue.obj_put _q_t1 "cloud" (dataValue.str "cloud")
-      dataValue.obj_put _q_t1 "empty" (dataValue.str "cloud")
-      mut _q_t0 = (dataValue.get_idx (dataValue.object _q_t1) (ui.lookup s "sync"))
-      if not (dataValue.truthy _q_t0)
-        _q_t0 = (dataValue.str "")
-      _q_t0
-    ui.explicit "width"
-    ui.live "width" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "size")
-    ui.explicit "height"
-    ui.live "height" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "size")
-    ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.sne (ui.lookup s "kind") (dataValue.str ""))
-    ui.Widget "Rectangle"
-      ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-      ui.live "radius" (fn (s:ui.Scope) -> ui.Value = dataValue.div (ui.lookup s "width") (dataValue.num 2.0))
+  Item
+    @id b
+    @property sync: string = (str "")
+    @property size: int = (num 0.0)
+    @property tip: string = (str "")
+    @readonly kind: string = (str "")
+    sync: ""
+    size: 16.0
+    tip: ""
+    kind:
+      value1 = new_obj
+      obj_put value1 "synced" (str "ok")
+      obj_put value1 "S" (str "ok")
+      obj_put value1 "idle" (str "ok")
+      obj_put value1 "syncing" (str "busy")
+      obj_put value1 "P" (str "busy")
+      obj_put value1 "pending" (str "busy")
+      obj_put value1 "starting" (str "busy")
+      obj_put value1 "connecting" (str "busy")
+      obj_put value1 "paused" (str "paused")
+      obj_put value1 "offline" (str "offline")
+      obj_put value1 "error" (str "error")
+      obj_put value1 "E" (str "error")
+      obj_put value1 "signed_out" (str "error")
+      obj_put value1 "C" (str "conflict")
+      obj_put value1 "I" (str "ignored")
+      obj_put value1 "partial" (str "partial")
+      obj_put value1 "cloud" (str "cloud")
+      obj_put value1 "empty" (str "cloud")
+      value0 = orDefault (get_idx (object value1) (ui.lookup s "sync")) (str "")
+      value0
+    width: ui.lookup s "size"
+    height: ui.lookup s "size"
+    visible: sne (ui.lookup s "kind") (str "")
+    Rectangle
+      anchors.fill: ui.lookup s "parent"
+      radius: div (ui.lookup s "width") (num 2.0)
       ui.bind "color" Rectangle_value_color
       ui.bind "width" Rectangle_border_width "border"
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "fgSecondary") "border"
-    ui.Widget "GLabel"
-      ui.id "mark"
-      ui.live "x" fn (s:ui.Scope) -> ui.Value
-        (dataValue.div (dataValue.sub (dataValue.get (ui.lookup s "parent") "width") (ui.lookup s "width")) (dataValue.num 2.0))
-      ui.live "y" fn (s:ui.Scope) -> ui.Value
-        (dataValue.div (dataValue.sub (dataValue.get (ui.lookup s "parent") "height") (ui.lookup s "height")) (dataValue.num 2.0))
-      ui.live "text" fn (s:ui.Scope) -> ui.Value
-        _q_t10 = dataValue.new_obj
-        dataValue.obj_put _q_t10 "ok" (dataValue.str "✓")
-        dataValue.obj_put _q_t10 "busy" (dataValue.str "↻")
-        dataValue.obj_put _q_t10 "paused" (dataValue.str "‖")
-        dataValue.obj_put _q_t10 "offline" (dataValue.str "–")
-        dataValue.obj_put _q_t10 "error" (dataValue.str "!")
-        dataValue.obj_put _q_t10 "conflict" (dataValue.str "!")
-        dataValue.obj_put _q_t10 "ignored" (dataValue.str "–")
-        dataValue.obj_put _q_t10 "partial" (dataValue.str "✓")
-        dataValue.obj_put _q_t10 "cloud" (dataValue.str "☁")
-        mut _q_t9 = (dataValue.get_idx (dataValue.object _q_t10) (dataValue.get (ui.lookup s "b") "kind"))
-        if not (dataValue.truthy _q_t9)
-          _q_t9 = (dataValue.str "")
-        _q_t9
-      ui.live "color" fn (s:ui.Scope) -> ui.Value
-        mut _q_t11 = dataValue.undefined
-        if dataValue.truthy (dataValue.seq (dataValue.get (ui.lookup s "b") "kind") (dataValue.str "cloud"))
-          _q_t11 = (dataValue.get (ui.lookup s "Theme") "fgSecondary")
-        else
-          _q_t11 = (dataValue.str "white")
-        _q_t11
+      border.color: get (ui.lookup s "Theme") "fgSecondary"
+    GLabel
+      @id mark
+      x:
+        (div (sub (get (ui.lookup s "parent") "width") (ui.lookup s "width")) (num 2.0))
+      y:
+        (div (sub (get (ui.lookup s "parent") "height") (ui.lookup s "height")) (num 2.0))
+      text:
+        value10 = new_obj
+        obj_put value10 "ok" (str "✓")
+        obj_put value10 "busy" (str "↻")
+        obj_put value10 "paused" (str "‖")
+        obj_put value10 "offline" (str "–")
+        obj_put value10 "error" (str "!")
+        obj_put value10 "conflict" (str "!")
+        obj_put value10 "ignored" (str "–")
+        obj_put value10 "partial" (str "✓")
+        obj_put value10 "cloud" (str "☁")
+        value9 = orDefault (get_idx (object value10) (get (ui.lookup s "b") "kind")) (str "")
+        value9
+      color:
+        value11 = if truthy (seq (get (ui.lookup s "b") "kind") (str "cloud")) then (get (ui.lookup s "Theme") "fgSecondary") else (str "white")
+        value11
       ui.bind "pixelSize" mark_font_pixelSize "font"
-      ui.value "bold" (dataValue.bool true) "font"
+      ui.value "bold" (bool true) "font"
       ui.on "textChanged" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-        locals = dataValue.rootScope
-        _ = (dataValue.assign context scopeObject locals "rotation" (dataValue.num 0.0))
-        dataValue.undefined
-      ui.Widget "RotationAnimation"
-        ui.live "running" fn (s:ui.Scope) -> ui.Value
-          mut _q_t12 = (dataValue.seq (dataValue.get (ui.lookup s "b") "kind") (dataValue.str "busy"))
-          if dataValue.truthy _q_t12
-            _q_t12 = (dataValue.lnot (dataValue.get (ui.lookup s "Theme") "reduceMotion"))
-          _q_t12
-        ui.live "loops" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Animation") "Infinite")
-        ui.num "from" 0.0
-        ui.num "to" 360.0
-        ui.num "duration" 1600.0
+        locals = rootScope
+        assign context scopeObject locals "rotation" (num 0.0)
+        undefined
+      RotationAnimation
+        running:
+          mut value12 = (seq (get (ui.lookup s "b") "kind") (str "busy"))
+          if truthy value12
+            value12 = (lnot (get (ui.lookup s "Theme") "reduceMotion"))
+          value12
+        loops: get (ui.lookup s "Animation") "Infinite"
+        from: 0.0
+        to: 360.0
+        duration: 1600.0
         ui.reference "target" 2
-        ui.text "property" "rotation"
-    ui.Widget "MouseArea"
-      ui.id "ma"
-      ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-      ui.live "hoverEnabled" (fn (s:ui.Scope) -> ui.Value = dataValue.sne (dataValue.get (ui.lookup s "b") "tip") (dataValue.str ""))
-      ui.live "acceptedButtons" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Qt") "NoButton")
-    ui.Widget "GTip"
-      ui.live "visible" fn (s:ui.Scope) -> ui.Value
-        mut _q_t13 = (dataValue.get (ui.lookup s "ma") "containsMouse")
-        if dataValue.truthy _q_t13
-          _q_t13 = (dataValue.sne (dataValue.get (ui.lookup s "b") "tip") (dataValue.str ""))
-        _q_t13
-      ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "b") "tip")
+        property: "rotation"
+    MouseArea
+      @id ma
+      anchors.fill: ui.lookup s "parent"
+      hoverEnabled: sne (get (ui.lookup s "b") "tip") (str "")
+      acceptedButtons: get (ui.lookup s "Qt") "NoButton"
+    GTip
+      visible:
+        mut value13 = (get (ui.lookup s "ma") "containsMouse")
+        if truthy value13
+          value13 = (sne (get (ui.lookup s "b") "tip") (str ""))
+        value13
+      text: get (ui.lookup s "b") "tip"
 
 pub def register -> ()
   ui_items.init

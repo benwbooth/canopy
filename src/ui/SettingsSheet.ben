@@ -1,417 +1,354 @@
+from ui_values import objectOrEmpty
+from ui_values import orDefault
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import str, get, add, call_method, num, sub, sne, Object
+from ui_values import Value, childScope, obj_put, arg, lookup, truthy, new_obj, object
+from ui_values import set, undefined, rootScope, set_idx, assign, mul, fun, Call
+from ui_values import arr, seq, bool, get_idx, invoke
 
 
-pub def buildSettingsSheet__Line_Line buildRequest:ui_core.BuildReq -> i64
+pub def buildSettingsSheetLine_Line buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "Item"
-    ui.property "label" "string" (dataValue.str "")
-    ui.property "help" "string" (dataValue.str "")
+  Item
+    @property label: string = (str "")
+    @property help: string = (str "")
     ui.alias "control" "holder" "data"
     ui.defaultProperty "control"
-    ui.text "label" ""
-    ui.text "help" ""
-    ui.explicit "width"
-    ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-    ui.explicit "height"
-    ui.live "height" fn (s:ui.Scope) -> ui.Value
-      (dataValue.add (dataValue.call_method (ui.lookup s "Math") "max" [(dataValue.get (ui.lookup s "lc") "implicitHeight"), (dataValue.get (dataValue.get (ui.lookup s "holder") "childrenRect") "height")]) (dataValue.num 6.0))
-    ui.Widget "Column"
-      ui.id "lc"
-      ui.explicit "width"
-      ui.live "width" fn (s:ui.Scope) -> ui.Value
-        (dataValue.sub (dataValue.sub (dataValue.get (ui.lookup s "parent") "width") (dataValue.get (ui.lookup s "holder") "width")) (dataValue.num 16.0))
-      ui.Widget "GLabel"
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-        ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (dataValue.get (ui.lookup s "parent") "parent") "label")
-        ui.live "wrapMode" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "Wrap")
-        ui.live "elide" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "ElideNone")
-      ui.Widget "GLabel"
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-        ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.sne (ui.lookup s "text") (dataValue.str ""))
-        ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (dataValue.get (ui.lookup s "parent") "parent") "help")
-        ui.live "pixelSize" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "small") "font"
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "fgSecondary")
-        ui.live "wrapMode" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "Wrap")
-        ui.live "elide" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "ElideNone")
-    ui.Widget "Item"
-      ui.id "holder"
-      ui.live "right" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "right") "anchors"
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "childrenRect") "width")
-      ui.explicit "height"
-      ui.live "height" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "childrenRect") "height")
+    label: ""
+    help: ""
+    width: get (ui.lookup s "parent") "width"
+    height:
+      (add (call_method (ui.lookup s "Math") "max" [(get (ui.lookup s "lc") "implicitHeight"), (get (get (ui.lookup s "holder") "childrenRect") "height")]) (num 6.0))
+    Column
+      @id lc
+      width:
+        (sub (sub (get (ui.lookup s "parent") "width") (get (ui.lookup s "holder") "width")) (num 16.0))
+      GLabel
+        width: get (ui.lookup s "parent") "width"
+        text: get (get (ui.lookup s "parent") "parent") "label"
+        wrapMode: get (ui.lookup s "Text") "Wrap"
+        elide: get (ui.lookup s "Text") "ElideNone"
+      GLabel
+        width: get (ui.lookup s "parent") "width"
+        visible: sne (ui.lookup s "text") (str "")
+        text: get (get (ui.lookup s "parent") "parent") "help"
+        font.pixelSize: get (ui.lookup s "Theme") "small"
+        color: get (ui.lookup s "Theme") "fgSecondary"
+        wrapMode: get (ui.lookup s "Text") "Wrap"
+        elide: get (ui.lookup s "Text") "ElideNone"
+    Item
+      @id holder
+      anchors.right: get (ui.lookup s "parent") "right"
+      width: get (ui.lookup s "childrenRect") "width"
+      height: get (ui.lookup s "childrenRect") "height"
 
-pub def ss_openedCallback context:i64 scopeObject:i64 parentEnv:Arc[dataValue.Object] arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.childScope parentEnv
-  dataValue.obj_put locals "r" (dataValue.arg arguments 0)
-  mut _q_t8 = (dataValue.lookup context scopeObject locals "r")
-  if not (dataValue.truthy _q_t8)
-    _q_t9 = dataValue.new_obj
-    _q_t8 = (dataValue.object _q_t9)
-  (dataValue.set (dataValue.lookup context scopeObject locals "ss") "s" _q_t8)
+pub def ss_openedCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
+  locals = childScope parentEnv
+  obj_put locals "r" (arg arguments 0)
+  value8 = objectOrEmpty (lookup context scopeObject locals "r")
+  (set (lookup context scopeObject locals "ss") "s" value8)
 
 pub def build_SettingsSheet buildRequest:ui_core.BuildReq -> i64
   ui.mount "SettingsSheet" buildRequest view2
 
 def view2 -> ui.Entry
-  ui.Widget "Sheet"
-    ui.id "ss"
-    ui.component "Line" "SettingsSheet__Line" buildSettingsSheet__Line_Line
-    ui.property "win" "var" (dataValue.undefined)
-    ui.property "tab" "int" (dataValue.num 0.0)
-    ui.property "s" "var" (dataValue.undefined)
+  Sheet
+    @id ss
+    ui.component "Line" "SettingsSheet.Line" buildSettingsSheetLine_Line
+    @property win: var = (undefined)
+    @property tab: int = (num 0.0)
+    @property s: var = (undefined)
     ui.method "put" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      dataValue.obj_put locals "k" (dataValue.arg arguments 0)
-      dataValue.obj_put locals "v" (dataValue.arg arguments 1)
-      _q_t1 = dataValue.new_obj
-      dataValue.obj_put locals "o" (dataValue.object _q_t1)
-      _ = (dataValue.set_idx (dataValue.lookup context scopeObject locals "o") (dataValue.lookup context scopeObject locals "k") (dataValue.lookup context scopeObject locals "v"))
-      _q_t2 = dataValue.new_obj
-      _ = (dataValue.assign context scopeObject locals "s" (dataValue.call_method (dataValue.lookup context scopeObject locals "Object") "assign" [(dataValue.object _q_t2), (dataValue.lookup context scopeObject locals "s"), (dataValue.lookup context scopeObject locals "o")]))
-      _q_t3 = dataValue.new_obj
-      _ = (dataValue.set (dataValue.lookup context scopeObject locals "win") "settings" (dataValue.call_method (dataValue.lookup context scopeObject locals "Object") "assign" [(dataValue.object _q_t3), (dataValue.get (dataValue.lookup context scopeObject locals "win") "settings"), (dataValue.lookup context scopeObject locals "o")]))
-      _q_t4 = dataValue.new_obj
-      dataValue.obj_put _q_t4 "settings" (dataValue.lookup context scopeObject locals "o")
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "win") "api" [(dataValue.str "set_settings"), (dataValue.object _q_t4)])
-      dataValue.undefined
-    ui.num "tab" 0.0
-    ui.live "s" fn (s:ui.Scope) -> ui.Value
-      _q_t5 = dataValue.new_obj
-      (dataValue.object _q_t5)
-    ui.text "title" "Settings"
-    ui.explicit "width"
-    ui.live "width" fn (s:ui.Scope) -> ui.Value
-      mut _q_t6 = dataValue.undefined
-      if dataValue.truthy (ui.lookup s "parent")
-        _q_t6 = (dataValue.sub (dataValue.get (ui.lookup s "parent") "width") (dataValue.num 40.0))
-      else
-        _q_t6 = (dataValue.num 600.0)
-      (dataValue.call_method (ui.lookup s "Math") "min" [_q_t6, (dataValue.call_method (ui.lookup s "Math") "round" [(dataValue.mul (dataValue.num 560.0) (dataValue.get (ui.lookup s "Theme") "pt"))])])
+      locals = rootScope
+      obj_put locals "k" (arg arguments 0)
+      obj_put locals "v" (arg arguments 1)
+      value1 = new_obj
+      obj_put locals "o" (object value1)
+      set_idx (lookup context scopeObject locals "o") (lookup context scopeObject locals "k") (lookup context scopeObject locals "v")
+      value2 = new_obj
+      assign context scopeObject locals "s" (call_method (lookup context scopeObject locals "Object") "assign" [(object value2), (lookup context scopeObject locals "s"), (lookup context scopeObject locals "o")])
+      value3 = new_obj
+      set (lookup context scopeObject locals "win") "settings" (call_method (lookup context scopeObject locals "Object") "assign" [(object value3), (get (lookup context scopeObject locals "win") "settings"), (lookup context scopeObject locals "o")])
+      value4 = new_obj
+      obj_put value4 "settings" (lookup context scopeObject locals "o")
+      call_method (lookup context scopeObject locals "win") "api" [(str "set_settings"), (object value4)]
+      undefined
+    tab: 0.0
+    s:
+      value5 = new_obj
+      (object value5)
+    title: "Settings"
+    width:
+      value6 = if truthy (ui.lookup s "parent") then (sub (get (ui.lookup s "parent") "width") (num 40.0)) else (num 600.0)
+      (call_method (ui.lookup s "Math") "min" [value6, (call_method (ui.lookup s "Math") "round" [(mul (num 560.0) (get (ui.lookup s "Theme") "pt"))])])
     ui.references "buttons" [1]
     ui.on "opened" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      _q_t7 = dataValue.new_obj
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "win") "api" [(dataValue.str "settings"), (dataValue.object _q_t7), (dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = ss_openedCallback context scopeObject locals invocation.args))])
-      dataValue.undefined
-    ui.Widget "PushButton"
-      ui.flag "primary" true
-      ui.text "text" "Done"
-      ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "ss") "close" []))
-    ui.Widget "Segmented"
-      ui.live "model" fn (s:ui.Scope) -> ui.Value
-        _q_t10 = dataValue.new_obj
-        dataValue.obj_put _q_t10 "text" (dataValue.str "General")
-        dataValue.obj_put _q_t10 "tip" (dataValue.str "Start-up, notifications, appearance")
-        _q_t11 = dataValue.new_obj
-        dataValue.obj_put _q_t11 "text" (dataValue.str "Network")
-        dataValue.obj_put _q_t11 "tip" (dataValue.str "Speed limits and proxy")
-        _q_t12 = dataValue.new_obj
-        dataValue.obj_put _q_t12 "text" (dataValue.str "Google Sign-In")
-        dataValue.obj_put _q_t12 "tip" (dataValue.str "Your Google Cloud client (needed to add accounts)")
-        (dataValue.arr [(dataValue.object _q_t10), (dataValue.object _q_t11), (dataValue.object _q_t12)])
-      ui.live "current" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "ss") "tab")
+      locals = rootScope
+      value7 = new_obj
+      call_method (lookup context scopeObject locals "win") "api" [(str "settings"), (object value7), (fun "" (fn (invocation:Call) -> Value = ss_openedCallback context scopeObject locals invocation.args))]
+      undefined
+    PushButton
+      primary: true
+      text: "Done"
+      ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "ss") "close" []))
+    Segmented
+      model:
+        value10 = new_obj
+        obj_put value10 "text" (str "General")
+        obj_put value10 "tip" (str "Start-up, notifications, appearance")
+        value11 = new_obj
+        obj_put value11 "text" (str "Network")
+        obj_put value11 "tip" (str "Speed limits and proxy")
+        value12 = new_obj
+        obj_put value12 "text" (str "Google Sign-In")
+        obj_put value12 "tip" (str "Your Google Cloud client (needed to add accounts)")
+        (arr [(object value10), (object value11), (object value12)])
+      current: get (ui.lookup s "ss") "tab"
       ui.on "picked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-        locals = dataValue.rootScope
-        dataValue.obj_put locals "i" (dataValue.arg arguments 0)
-        (dataValue.set (dataValue.lookup context scopeObject locals "ss") "tab" (dataValue.lookup context scopeObject locals "i"))
-    ui.Widget "Column"
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.seq (dataValue.get (ui.lookup s "ss") "tab") (dataValue.num 0.0))
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-      ui.num "spacing" 10.0
-      ui.Widget "SettingsSheet__Line"
-        ui.text "label" "Start canopy when you log in"
-        ui.text "help" "Syncing starts in the background (the window stays closed)."
-        ui.Widget "GSwitch"
-          ui.live "checked" fn (s:ui.Scope) -> ui.Value
-            (dataValue.sne (dataValue.get (dataValue.get (ui.lookup s "ss") "s") "start_at_login") (dataValue.bool false))
-          ui.text "tip" "Start syncing at login"
-          ui.action "toggled" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "ss") "put" [(dataValue.str "start_at_login"), (ui.lookup s "checked")]))
-      ui.Widget "SettingsSheet__Line"
-        ui.text "label" "Notifications"
-        ui.text "help" "Tell me about conflicts, errors and paused folders."
-        ui.Widget "GSwitch"
-          ui.live "checked" fn (s:ui.Scope) -> ui.Value
-            (dataValue.sne (dataValue.get (dataValue.get (ui.lookup s "ss") "s") "notifications") (dataValue.bool false))
-          ui.text "tip" "Show notifications"
-          ui.action "toggled" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "ss") "put" [(dataValue.str "notifications"), (ui.lookup s "checked")]))
-      ui.Widget "SettingsSheet__Line"
-        ui.text "label" "Warn about symbolic links"
-        ui.text "help" "Clouds can't store links; canopy lists them once under Needs Attention."
-        ui.Widget "GSwitch"
-          ui.live "checked" fn (s:ui.Scope) -> ui.Value
-            (dataValue.sne (dataValue.get (dataValue.get (ui.lookup s "ss") "s") "symlink_warnings") (dataValue.bool false))
-          ui.text "tip" "Show symbolic link warnings"
-          ui.action "toggled" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "ss") "put" [(dataValue.str "symlink_warnings"), (ui.lookup s "checked")]))
-      ui.Widget "SettingsSheet__Line"
-        ui.text "label" "Deletions made while canopy wasn't running"
-        ui.text "help" "Delete in the cloud too, or only stop syncing those files (safer when the folder is shared with another system, e.g. dual boot)."
-        ui.Widget "GCombo"
-          ui.live "model" fn (s:ui.Scope) -> ui.Value
-            (dataValue.arr [(dataValue.str "Delete in the cloud too"), (dataValue.str "Only stop syncing them")])
-          ui.live "currentIndex" fn (s:ui.Scope) -> ui.Value
-            mut _q_t13 = dataValue.undefined
-            if dataValue.truthy (dataValue.seq (dataValue.get (dataValue.get (ui.lookup s "ss") "s") "sync_offline_deletions") (dataValue.bool false))
-              _q_t13 = (dataValue.num 1.0)
-            else
-              _q_t13 = (dataValue.num 0.0)
-            _q_t13
-          ui.text "tip" "What a deletion made while canopy was off means"
+        locals = rootScope
+        obj_put locals "i" (arg arguments 0)
+        (set (lookup context scopeObject locals "ss") "tab" (lookup context scopeObject locals "i"))
+    Column
+      visible: seq (get (ui.lookup s "ss") "tab") (num 0.0)
+      width: get (ui.lookup s "parent") "width"
+      spacing: 10.0
+      SettingsSheet.Line
+        label: "Start canopy when you log in"
+        help: "Syncing starts in the background (the window stays closed)."
+        GSwitch
+          checked:
+            (sne (get (get (ui.lookup s "ss") "s") "start_at_login") (bool false))
+          tip: "Start syncing at login"
+          ui.action "toggled" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "ss") "put" [(str "start_at_login"), (ui.lookup s "checked")]))
+      SettingsSheet.Line
+        label: "Notifications"
+        help: "Tell me about conflicts, errors and paused folders."
+        GSwitch
+          checked:
+            (sne (get (get (ui.lookup s "ss") "s") "notifications") (bool false))
+          tip: "Show notifications"
+          ui.action "toggled" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "ss") "put" [(str "notifications"), (ui.lookup s "checked")]))
+      SettingsSheet.Line
+        label: "Warn about symbolic links"
+        help: "Clouds can't store links; canopy lists them once under Needs Attention."
+        GSwitch
+          checked:
+            (sne (get (get (ui.lookup s "ss") "s") "symlink_warnings") (bool false))
+          tip: "Show symbolic link warnings"
+          ui.action "toggled" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "ss") "put" [(str "symlink_warnings"), (ui.lookup s "checked")]))
+      SettingsSheet.Line
+        label: "Deletions made while canopy wasn't running"
+        help: "Delete in the cloud too, or only stop syncing those files (safer when the folder is shared with another system, e.g. dual boot)."
+        GCombo
+          model:
+            (arr [(str "Delete in the cloud too"), (str "Only stop syncing them")])
+          currentIndex:
+            value13 = if truthy (seq (get (get (ui.lookup s "ss") "s") "sync_offline_deletions") (bool false)) then (num 1.0) else (num 0.0)
+            value13
+          tip: "What a deletion made while canopy was off means"
           ui.on "activated" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-            locals = dataValue.rootScope
-            dataValue.obj_put locals "i" (dataValue.arg arguments 0)
-            (dataValue.call_method (dataValue.lookup context scopeObject locals "ss") "put" [(dataValue.str "sync_offline_deletions"), (dataValue.seq (dataValue.lookup context scopeObject locals "i") (dataValue.num 0.0))])
-      ui.Widget "SettingsSheet__Line"
-        ui.text "label" "Appearance"
-        ui.text "help" "Follows hearth's light and dark setting unless you choose."
-        ui.Widget "Segmented"
-          ui.live "model" fn (s:ui.Scope) -> ui.Value
-            _q_t14 = dataValue.new_obj
-            dataValue.obj_put _q_t14 "text" (dataValue.str "Auto")
-            dataValue.obj_put _q_t14 "tip" (dataValue.str "Like the desktop")
-            _q_t15 = dataValue.new_obj
-            dataValue.obj_put _q_t15 "text" (dataValue.str "Light")
-            dataValue.obj_put _q_t15 "tip" (dataValue.str "Always light")
-            _q_t16 = dataValue.new_obj
-            dataValue.obj_put _q_t16 "text" (dataValue.str "Dark")
-            dataValue.obj_put _q_t16 "tip" (dataValue.str "Always dark")
-            (dataValue.arr [(dataValue.object _q_t14), (dataValue.object _q_t15), (dataValue.object _q_t16)])
-          ui.live "current" fn (s:ui.Scope) -> ui.Value
-            mut _q_t17 = (dataValue.get (dataValue.get (ui.lookup s "ss") "s") "appearance")
-            if not (dataValue.truthy _q_t17)
-              _q_t17 = (dataValue.str "auto")
-            (dataValue.call_method (dataValue.arr [(dataValue.str "auto"), (dataValue.str "light"), (dataValue.str "dark")]) "indexOf" [_q_t17])
+            locals = rootScope
+            obj_put locals "i" (arg arguments 0)
+            (call_method (lookup context scopeObject locals "ss") "put" [(str "sync_offline_deletions"), (seq (lookup context scopeObject locals "i") (num 0.0))])
+      SettingsSheet.Line
+        label: "Appearance"
+        help: "Follows hearth's light and dark setting unless you choose."
+        Segmented
+          model:
+            value14 = new_obj
+            obj_put value14 "text" (str "Auto")
+            obj_put value14 "tip" (str "Like the desktop")
+            value15 = new_obj
+            obj_put value15 "text" (str "Light")
+            obj_put value15 "tip" (str "Always light")
+            value16 = new_obj
+            obj_put value16 "text" (str "Dark")
+            obj_put value16 "tip" (str "Always dark")
+            (arr [(object value14), (object value15), (object value16)])
+          current:
+            value17 = orDefault (get (get (ui.lookup s "ss") "s") "appearance") (str "auto")
+            (call_method (arr [(str "auto"), (str "light"), (str "dark")]) "indexOf" [value17])
           ui.on "picked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-            locals = dataValue.rootScope
-            dataValue.obj_put locals "i" (dataValue.arg arguments 0)
-            (dataValue.call_method (dataValue.lookup context scopeObject locals "ss") "put" [(dataValue.str "appearance"), (dataValue.get_idx (dataValue.arr [(dataValue.str "auto"), (dataValue.str "light"), (dataValue.str "dark")]) (dataValue.lookup context scopeObject locals "i"))])
-    ui.Widget "Column"
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.seq (dataValue.get (ui.lookup s "ss") "tab") (dataValue.num 1.0))
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-      ui.num "spacing" 10.0
-      ui.Widget "SettingsSheet__Line"
-        ui.text "label" "Upload speed limit"
-        ui.text "help" "KB per second; 0 means no limit."
-        ui.Widget "GField"
-          ui.explicit "width"
-          ui.num "width" 110.0
+            locals = rootScope
+            obj_put locals "i" (arg arguments 0)
+            (call_method (lookup context scopeObject locals "ss") "put" [(str "appearance"), (get_idx (arr [(str "auto"), (str "light"), (str "dark")]) (lookup context scopeObject locals "i"))])
+    Column
+      visible: seq (get (ui.lookup s "ss") "tab") (num 1.0)
+      width: get (ui.lookup s "parent") "width"
+      spacing: 10.0
+      SettingsSheet.Line
+        label: "Upload speed limit"
+        help: "KB per second; 0 means no limit."
+        GField
+          width: 110.0
           ui.bind "text" fn (context:i64, scopeObject:i64) -> ui.Value
-            locals = dataValue.rootScope
-            mut _q_t18 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "ss") "s") "upload_limit")
-            if not (dataValue.truthy _q_t18)
-              _q_t18 = (dataValue.num 0.0)
-            (dataValue.invoke context scopeObject locals "String" [_q_t18])
-          ui.live "inputMethodHints" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Qt") "ImhDigitsOnly")
-          ui.text "tip" "Limit uploads (KB/s, 0 = none)"
+            locals = rootScope
+            value18 = orDefault (get (get (lookup context scopeObject locals "ss") "s") "upload_limit") (num 0.0)
+            (invoke context scopeObject locals "String" [value18])
+          inputMethodHints: get (ui.lookup s "Qt") "ImhDigitsOnly"
+          tip: "Limit uploads (KB/s, 0 = none)"
           ui.on "editingFinished" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-            locals = dataValue.rootScope
-            mut _q_t19 = (dataValue.invoke context scopeObject locals "parseInt" [(dataValue.lookup context scopeObject locals "text")])
-            if not (dataValue.truthy _q_t19)
-              _q_t19 = (dataValue.num 0.0)
-            _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "ss") "put" [(dataValue.str "upload_limit"), (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "max" [(dataValue.num 0.0), _q_t19])])
-            dataValue.undefined
-      ui.Widget "SettingsSheet__Line"
-        ui.text "label" "Download speed limit"
-        ui.text "help" "KB per second; 0 means no limit."
-        ui.Widget "GField"
-          ui.explicit "width"
-          ui.num "width" 110.0
+            locals = rootScope
+            value19 = orDefault (invoke context scopeObject locals "parseInt" [(lookup context scopeObject locals "text")]) (num 0.0)
+            call_method (lookup context scopeObject locals "ss") "put" [(str "upload_limit"), (call_method (lookup context scopeObject locals "Math") "max" [(num 0.0), value19])]
+            undefined
+      SettingsSheet.Line
+        label: "Download speed limit"
+        help: "KB per second; 0 means no limit."
+        GField
+          width: 110.0
           ui.bind "text" fn (context:i64, scopeObject:i64) -> ui.Value
-            locals = dataValue.rootScope
-            mut _q_t20 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "ss") "s") "download_limit")
-            if not (dataValue.truthy _q_t20)
-              _q_t20 = (dataValue.num 0.0)
-            (dataValue.invoke context scopeObject locals "String" [_q_t20])
-          ui.live "inputMethodHints" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Qt") "ImhDigitsOnly")
-          ui.text "tip" "Limit downloads (KB/s, 0 = none)"
+            locals = rootScope
+            value20 = orDefault (get (get (lookup context scopeObject locals "ss") "s") "download_limit") (num 0.0)
+            (invoke context scopeObject locals "String" [value20])
+          inputMethodHints: get (ui.lookup s "Qt") "ImhDigitsOnly"
+          tip: "Limit downloads (KB/s, 0 = none)"
           ui.on "editingFinished" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-            locals = dataValue.rootScope
-            mut _q_t21 = (dataValue.invoke context scopeObject locals "parseInt" [(dataValue.lookup context scopeObject locals "text")])
-            if not (dataValue.truthy _q_t21)
-              _q_t21 = (dataValue.num 0.0)
-            _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "ss") "put" [(dataValue.str "download_limit"), (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "max" [(dataValue.num 0.0), _q_t21])])
-            dataValue.undefined
-      ui.Widget "SettingsSheet__Line"
-        ui.text "label" "Files transferred at once"
-        ui.text "help" "More is faster on a fast connection; clouds may slow down very many small files."
-        ui.Widget "GCombo"
-          ui.live "model" fn (s:ui.Scope) -> ui.Value
-            (dataValue.arr [(dataValue.str "1"), (dataValue.str "2"), (dataValue.str "4"), (dataValue.str "6"), (dataValue.str "8"), (dataValue.str "12"), (dataValue.str "16")])
+            locals = rootScope
+            value21 = orDefault (invoke context scopeObject locals "parseInt" [(lookup context scopeObject locals "text")]) (num 0.0)
+            call_method (lookup context scopeObject locals "ss") "put" [(str "download_limit"), (call_method (lookup context scopeObject locals "Math") "max" [(num 0.0), value21])]
+            undefined
+      SettingsSheet.Line
+        label: "Files transferred at once"
+        help: "More is faster on a fast connection; clouds may slow down very many small files."
+        GCombo
+          model:
+            (arr [(str "1"), (str "2"), (str "4"), (str "6"), (str "8"), (str "12"), (str "16")])
           ui.bind "currentIndex" fn (context:i64, scopeObject:i64) -> ui.Value
-            locals = dataValue.rootScope
-            mut _q_t22 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "ss") "s") "transfers")
-            if not (dataValue.truthy _q_t22)
-              _q_t22 = (dataValue.num 4.0)
-            (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "max" [(dataValue.num 0.0), (dataValue.call_method (dataValue.lookup context scopeObject locals "model") "indexOf" [(dataValue.invoke context scopeObject locals "String" [_q_t22])])])
-          ui.text "tip" "Parallel transfers"
+            locals = rootScope
+            value22 = orDefault (get (get (lookup context scopeObject locals "ss") "s") "transfers") (num 4.0)
+            (call_method (lookup context scopeObject locals "Math") "max" [(num 0.0), (call_method (lookup context scopeObject locals "model") "indexOf" [(invoke context scopeObject locals "String" [value22])])])
+          tip: "Parallel transfers"
           ui.on "activated" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-            locals = dataValue.rootScope
-            dataValue.obj_put locals "i" (dataValue.arg arguments 0)
-            (dataValue.call_method (dataValue.lookup context scopeObject locals "ss") "put" [(dataValue.str "transfers"), (dataValue.invoke context scopeObject locals "parseInt" [(dataValue.get_idx (dataValue.lookup context scopeObject locals "model") (dataValue.lookup context scopeObject locals "i"))])])
-      ui.Widget "SettingsSheet__Line"
-        ui.text "label" "Check the cloud for changes every"
-        ui.text "help" "How quickly changes made elsewhere show up here."
-        ui.Widget "GCombo"
-          ui.readonly "secs" "var" (dataValue.undefined)
-          ui.live "secs" fn (s:ui.Scope) -> ui.Value
-            (dataValue.arr [(dataValue.num 10.0), (dataValue.num 20.0), (dataValue.num 60.0), (dataValue.num 300.0)])
-          ui.live "model" fn (s:ui.Scope) -> ui.Value
-            (dataValue.arr [(dataValue.str "10 seconds"), (dataValue.str "20 seconds"), (dataValue.str "1 minute"), (dataValue.str "5 minutes")])
-          ui.live "currentIndex" fn (s:ui.Scope) -> ui.Value
-            mut _q_t23 = (dataValue.get (dataValue.get (ui.lookup s "ss") "s") "poll_seconds")
-            if not (dataValue.truthy _q_t23)
-              _q_t23 = (dataValue.num 20.0)
-            (dataValue.call_method (ui.lookup s "Math") "max" [(dataValue.num 0.0), (dataValue.call_method (ui.lookup s "secs") "indexOf" [_q_t23])])
-          ui.text "tip" "Polling interval"
+            locals = rootScope
+            obj_put locals "i" (arg arguments 0)
+            (call_method (lookup context scopeObject locals "ss") "put" [(str "transfers"), (invoke context scopeObject locals "parseInt" [(get_idx (lookup context scopeObject locals "model") (lookup context scopeObject locals "i"))])])
+      SettingsSheet.Line
+        label: "Check the cloud for changes every"
+        help: "How quickly changes made elsewhere show up here."
+        GCombo
+          @readonly secs: var = (undefined)
+          secs:
+            (arr [(num 10.0), (num 20.0), (num 60.0), (num 300.0)])
+          model:
+            (arr [(str "10 seconds"), (str "20 seconds"), (str "1 minute"), (str "5 minutes")])
+          currentIndex:
+            value23 = orDefault (get (get (ui.lookup s "ss") "s") "poll_seconds") (num 20.0)
+            (call_method (ui.lookup s "Math") "max" [(num 0.0), (call_method (ui.lookup s "secs") "indexOf" [value23])])
+          tip: "Polling interval"
           ui.on "activated" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-            locals = dataValue.rootScope
-            dataValue.obj_put locals "i" (dataValue.arg arguments 0)
-            (dataValue.call_method (dataValue.lookup context scopeObject locals "ss") "put" [(dataValue.str "poll_seconds"), (dataValue.get_idx (dataValue.lookup context scopeObject locals "secs") (dataValue.lookup context scopeObject locals "i"))])
-      ui.Widget "SettingsSheet__Line"
-        ui.text "label" "Proxy"
-        ui.text "help" "System uses the desktop's proxy settings (http_proxy...)."
-        ui.Widget "GCombo"
-          ui.readonly "vals" "var" (dataValue.undefined)
-          ui.live "vals" fn (s:ui.Scope) -> ui.Value
-            (dataValue.arr [(dataValue.str "system"), (dataValue.str "none"), (dataValue.str "manual")])
-          ui.live "model" fn (s:ui.Scope) -> ui.Value
-            (dataValue.arr [(dataValue.str "System"), (dataValue.str "None"), (dataValue.str "Manual")])
-          ui.live "currentIndex" fn (s:ui.Scope) -> ui.Value
-            mut _q_t25 = (dataValue.get (dataValue.get (ui.lookup s "ss") "s") "proxy")
-            if not (dataValue.truthy _q_t25)
-              _q_t26 = dataValue.new_obj
-              _q_t25 = (dataValue.object _q_t26)
-            mut _q_t24 = (dataValue.get _q_t25 "mode")
-            if not (dataValue.truthy _q_t24)
-              _q_t24 = (dataValue.str "system")
-            (dataValue.call_method (ui.lookup s "Math") "max" [(dataValue.num 0.0), (dataValue.call_method (ui.lookup s "vals") "indexOf" [_q_t24])])
-          ui.text "tip" "How to reach the internet"
+            locals = rootScope
+            obj_put locals "i" (arg arguments 0)
+            (call_method (lookup context scopeObject locals "ss") "put" [(str "poll_seconds"), (get_idx (lookup context scopeObject locals "secs") (lookup context scopeObject locals "i"))])
+      SettingsSheet.Line
+        label: "Proxy"
+        help: "System uses the desktop's proxy settings (http_proxy...)."
+        GCombo
+          @readonly vals: var = (undefined)
+          vals:
+            (arr [(str "system"), (str "none"), (str "manual")])
+          model:
+            (arr [(str "System"), (str "None"), (str "Manual")])
+          currentIndex:
+            value25 = objectOrEmpty (get (get (ui.lookup s "ss") "s") "proxy")
+            value24 = orDefault (get value25 "mode") (str "system")
+            (call_method (ui.lookup s "Math") "max" [(num 0.0), (call_method (ui.lookup s "vals") "indexOf" [value24])])
+          tip: "How to reach the internet"
           ui.on "activated" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-            locals = dataValue.rootScope
-            dataValue.obj_put locals "i" (dataValue.arg arguments 0)
-            _q_t27 = dataValue.new_obj
-            dataValue.obj_put _q_t27 "mode" (dataValue.get_idx (dataValue.lookup context scopeObject locals "vals") (dataValue.lookup context scopeObject locals "i"))
-            mut _q_t29 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "ss") "s") "proxy")
-            if not (dataValue.truthy _q_t29)
-              _q_t30 = dataValue.new_obj
-              _q_t29 = (dataValue.object _q_t30)
-            mut _q_t28 = (dataValue.get _q_t29 "url")
-            if not (dataValue.truthy _q_t28)
-              _q_t28 = (dataValue.str "")
-            dataValue.obj_put _q_t27 "url" _q_t28
-            (dataValue.call_method (dataValue.lookup context scopeObject locals "ss") "put" [(dataValue.str "proxy"), (dataValue.object _q_t27)])
-      ui.Widget "GField"
-        ui.live "visible" fn (s:ui.Scope) -> ui.Value
-          mut _q_t31 = (dataValue.get (dataValue.get (ui.lookup s "ss") "s") "proxy")
-          if not (dataValue.truthy _q_t31)
-            _q_t32 = dataValue.new_obj
-            _q_t31 = (dataValue.object _q_t32)
-          (dataValue.seq (dataValue.get _q_t31 "mode") (dataValue.str "manual"))
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-        ui.text "placeholderText" "socks5://host:1080 or http://user:password@host:3128"
-        ui.live "text" fn (s:ui.Scope) -> ui.Value
-          mut _q_t34 = (dataValue.get (dataValue.get (ui.lookup s "ss") "s") "proxy")
-          if not (dataValue.truthy _q_t34)
-            _q_t35 = dataValue.new_obj
-            _q_t34 = (dataValue.object _q_t35)
-          mut _q_t33 = (dataValue.get _q_t34 "url")
-          if not (dataValue.truthy _q_t33)
-            _q_t33 = (dataValue.str "")
-          _q_t33
-        ui.text "tip" "The proxy's address"
+            locals = rootScope
+            obj_put locals "i" (arg arguments 0)
+            value27 = new_obj
+            obj_put value27 "mode" (get_idx (lookup context scopeObject locals "vals") (lookup context scopeObject locals "i"))
+            value29 = objectOrEmpty (get (get (lookup context scopeObject locals "ss") "s") "proxy")
+            value28 = orDefault (get value29 "url") (str "")
+            obj_put value27 "url" value28
+            (call_method (lookup context scopeObject locals "ss") "put" [(str "proxy"), (object value27)])
+      GField
+        visible:
+          value31 = objectOrEmpty (get (get (ui.lookup s "ss") "s") "proxy")
+          (seq (get value31 "mode") (str "manual"))
+        width: get (ui.lookup s "parent") "width"
+        placeholderText: "socks5://host:1080 or http://user:password@host:3128"
+        text:
+          value34 = objectOrEmpty (get (get (ui.lookup s "ss") "s") "proxy")
+          value33 = orDefault (get value34 "url") (str "")
+          value33
+        tip: "The proxy's address"
         ui.on "editingFinished" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-          locals = dataValue.rootScope
-          _q_t36 = dataValue.new_obj
-          dataValue.obj_put _q_t36 "mode" (dataValue.str "manual")
-          dataValue.obj_put _q_t36 "url" (dataValue.call_method (dataValue.lookup context scopeObject locals "text") "trim" [])
-          _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "ss") "put" [(dataValue.str "proxy"), (dataValue.object _q_t36)])
-          dataValue.undefined
-    ui.Widget "Column"
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.seq (dataValue.get (ui.lookup s "ss") "tab") (dataValue.num 2.0))
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-      ui.num "spacing" 10.0
-      ui.Widget "GLabel"
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-        ui.live "wrapMode" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "Wrap")
-        ui.live "elide" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "ElideNone")
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Theme") "fgSecondary")
-        ui.text "text" "canopy signs in to Google through an OAuth client of your own (Google only lets apps it has reviewed use whole Drives). Make a \"Desktop app\" client once in the Google Cloud console and paste it here. Help › Setting up Google sign-in has the steps."
-      ui.Widget "Row"
-        ui.num "spacing" 8.0
-        ui.Widget "GButton"
-          ui.text "text" "Open Google Cloud Console"
-          ui.flag "flat" false
-          ui.text "iconName" "internet-web-browser"
-          ui.text "tip" "console.cloud.google.com › APIs & Services › Credentials"
+          locals = rootScope
+          value36 = new_obj
+          obj_put value36 "mode" (str "manual")
+          obj_put value36 "url" (call_method (lookup context scopeObject locals "text") "trim" [])
+          call_method (lookup context scopeObject locals "ss") "put" [(str "proxy"), (object value36)]
+          undefined
+    Column
+      visible: seq (get (ui.lookup s "ss") "tab") (num 2.0)
+      width: get (ui.lookup s "parent") "width"
+      spacing: 10.0
+      GLabel
+        width: get (ui.lookup s "parent") "width"
+        wrapMode: get (ui.lookup s "Text") "Wrap"
+        elide: get (ui.lookup s "Text") "ElideNone"
+        color: get (ui.lookup s "Theme") "fgSecondary"
+        text: "canopy signs in to Google through an OAuth client of your own (Google only lets apps it has reviewed use whole Drives). Make a \"Desktop app\" client once in the Google Cloud console and paste it here. Help › Setting up Google sign-in has the steps."
+      Row
+        spacing: 8.0
+        GButton
+          text: "Open Google Cloud Console"
+          flat: false
+          iconName: "internet-web-browser"
+          tip: "console.cloud.google.com › APIs & Services › Credentials"
           ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-            locals = dataValue.rootScope
-            _ = (dataValue.call_method (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "ss") "win") "cn") "openUrl" [(dataValue.str "https://console.cloud.google.com/apis/credentials")])
-            dataValue.undefined
-        ui.Widget "GButton"
-          ui.text "text" "Show the Steps"
-          ui.flag "flat" false
-          ui.text "iconName" "help-about"
-          ui.text "tip" "Help: setting up Google sign-in"
+            locals = rootScope
+            call_method (get (get (lookup context scopeObject locals "ss") "win") "cn") "openUrl" [(str "https://console.cloud.google.com/apis/credentials")]
+            undefined
+        GButton
+          text: "Show the Steps"
+          flat: false
+          iconName: "help-about"
+          tip: "Help: setting up Google sign-in"
           ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-            locals = dataValue.rootScope
-            _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "ss") "close" [])
-            _ = (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "ss") "win") "act" [(dataValue.str "help")])
-            dataValue.undefined
-      ui.Widget "GLabel"
-        ui.text "text" "Client ID"
-      ui.Widget "GField"
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-        ui.live "text" fn (s:ui.Scope) -> ui.Value
-          mut _q_t37 = (dataValue.get (dataValue.get (ui.lookup s "ss") "s") "client_id")
-          if not (dataValue.truthy _q_t37)
-            _q_t37 = (dataValue.str "")
-          _q_t37
-        ui.text "placeholderText" "1234567890-abc….apps.googleusercontent.com"
-        ui.text "tip" "From Credentials › OAuth 2.0 Client IDs"
+            locals = rootScope
+            call_method (lookup context scopeObject locals "ss") "close" []
+            call_method (get (lookup context scopeObject locals "ss") "win") "act" [(str "help")]
+            undefined
+      GLabel
+        text: "Client ID"
+      GField
+        width: get (ui.lookup s "parent") "width"
+        text:
+          value37 = orDefault (get (get (ui.lookup s "ss") "s") "client_id") (str "")
+          value37
+        placeholderText: "1234567890-abc….apps.googleusercontent.com"
+        tip: "From Credentials › OAuth 2.0 Client IDs"
         ui.on "editingFinished" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-          locals = dataValue.rootScope
-          mut _q_t38 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "ss") "s") "client_id")
-          if not (dataValue.truthy _q_t38)
-            _q_t38 = (dataValue.str "")
-          if dataValue.truthy (dataValue.sne (dataValue.call_method (dataValue.lookup context scopeObject locals "text") "trim" []) _q_t38)
-            _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "ss") "put" [(dataValue.str "client_id"), (dataValue.call_method (dataValue.lookup context scopeObject locals "text") "trim" [])])
-          dataValue.undefined
-      ui.Widget "GLabel"
-        ui.text "text" "Client secret"
-      ui.Widget "GField"
-        ui.explicit "width"
-        ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "width")
-        ui.live "text" fn (s:ui.Scope) -> ui.Value
-          mut _q_t39 = (dataValue.get (dataValue.get (ui.lookup s "ss") "s") "client_secret")
-          if not (dataValue.truthy _q_t39)
-            _q_t39 = (dataValue.str "")
-          _q_t39
-        ui.live "echoMode" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "TextInput") "Password")
-        ui.text "placeholderText" "GOCSPX-…"
-        ui.text "tip" "Shown next to the client ID (for desktop apps it isn't really secret)"
+          locals = rootScope
+          value38 = orDefault (get (get (lookup context scopeObject locals "ss") "s") "client_id") (str "")
+          if truthy (sne (call_method (lookup context scopeObject locals "text") "trim" []) value38)
+            call_method (lookup context scopeObject locals "ss") "put" [(str "client_id"), (call_method (lookup context scopeObject locals "text") "trim" [])]
+          undefined
+      GLabel
+        text: "Client secret"
+      GField
+        width: get (ui.lookup s "parent") "width"
+        text:
+          value39 = orDefault (get (get (ui.lookup s "ss") "s") "client_secret") (str "")
+          value39
+        echoMode: get (ui.lookup s "TextInput") "Password"
+        placeholderText: "GOCSPX-…"
+        tip: "Shown next to the client ID (for desktop apps it isn't really secret)"
         ui.on "editingFinished" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-          locals = dataValue.rootScope
-          mut _q_t40 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "ss") "s") "client_secret")
-          if not (dataValue.truthy _q_t40)
-            _q_t40 = (dataValue.str "")
-          if dataValue.truthy (dataValue.sne (dataValue.call_method (dataValue.lookup context scopeObject locals "text") "trim" []) _q_t40)
-            _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "ss") "put" [(dataValue.str "client_secret"), (dataValue.call_method (dataValue.lookup context scopeObject locals "text") "trim" [])])
-          dataValue.undefined
+          locals = rootScope
+          value40 = orDefault (get (get (lookup context scopeObject locals "ss") "s") "client_secret") (str "")
+          if truthy (sne (call_method (lookup context scopeObject locals "text") "trim" []) value40)
+            call_method (lookup context scopeObject locals "ss") "put" [(str "client_secret"), (call_method (lookup context scopeObject locals "text") "trim" [])]
+          undefined
 
 pub def register -> ()
   ui_items.init
-  ui_core.register_component "SettingsSheet__Line" "Item" buildSettingsSheet__Line_Line
+  ui_core.register_component "SettingsSheet.Line" "Item" buildSettingsSheetLine_Line
   ui_core.register_component "SettingsSheet" "Sheet" build_SettingsSheet

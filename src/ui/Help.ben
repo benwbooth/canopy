@@ -1,210 +1,212 @@
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import Value, rootScope, obj_put, arg, for_of_values, lookup, truthy, seq
+from ui_values import get, nullValue, undefined, invoke, get_idx, num, str, add
+from ui_values import new_obj, arr, object
 
 
-pub def entry context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "id" (dataValue.arg arguments 0)
-  for _q_t0 in dataValue.for_of_values (dataValue.lookup context scopeObject locals "shortcuts")
-    dataValue.obj_put locals "s" _q_t0
-    if dataValue.truthy (dataValue.seq (dataValue.get (dataValue.lookup context scopeObject locals "s") "id") (dataValue.lookup context scopeObject locals "id"))
-      return (dataValue.lookup context scopeObject locals "s")
-  return dataValue.nullValue
-  dataValue.undefined
+pub def entry context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "id" (arg arguments 0)
+  for value0 in for_of_values (lookup context scopeObject locals "shortcuts")
+    obj_put locals "s" value0
+    if truthy (seq (get (lookup context scopeObject locals "s") "id") (lookup context scopeObject locals "id"))
+      return (lookup context scopeObject locals "s")
+  return nullValue
+  undefined
 
-pub def key context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "id" (dataValue.arg arguments 0)
-  dataValue.obj_put locals "e" (dataValue.invoke context scopeObject locals "entry" [(dataValue.lookup context scopeObject locals "id")])
-  mut _q_t1 = (dataValue.lookup context scopeObject locals "e")
-  if dataValue.truthy _q_t1
-    _q_t1 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "e") "keys") "length")
-  mut _q_t2 = dataValue.undefined
-  if dataValue.truthy _q_t1
-    _q_t2 = (dataValue.get_idx (dataValue.get (dataValue.lookup context scopeObject locals "e") "keys") (dataValue.num 0.0))
+pub def key context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "id" (arg arguments 0)
+  obj_put locals "e" (invoke context scopeObject locals "entry" [(lookup context scopeObject locals "id")])
+  mut value1 = (lookup context scopeObject locals "e")
+  if truthy value1
+    value1 = (get (get (lookup context scopeObject locals "e") "keys") "length")
+  mut value2 = undefined
+  if truthy value1
+    value2 = (get_idx (get (lookup context scopeObject locals "e") "keys") (num 0.0))
   else
-    _q_t2 = (dataValue.str "")
-  return _q_t2
-  dataValue.undefined
+    value2 = (str "")
+  return value2
+  undefined
 
-pub def tip context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "text" (dataValue.arg arguments 0)
-  dataValue.obj_put locals "id" (dataValue.arg arguments 1)
-  dataValue.obj_put locals "k" (dataValue.invoke context scopeObject locals "key" [(dataValue.lookup context scopeObject locals "id")])
-  mut _q_t3 = dataValue.undefined
-  if dataValue.truthy (dataValue.lookup context scopeObject locals "k")
-    _q_t3 = (dataValue.add (dataValue.add (dataValue.add (dataValue.lookup context scopeObject locals "text") (dataValue.str "  (")) (dataValue.lookup context scopeObject locals "k")) (dataValue.str ")"))
+pub def tip context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "text" (arg arguments 0)
+  obj_put locals "id" (arg arguments 1)
+  obj_put locals "k" (invoke context scopeObject locals "key" [(lookup context scopeObject locals "id")])
+  mut value3 = undefined
+  if truthy (lookup context scopeObject locals "k")
+    value3 = (add (add (add (lookup context scopeObject locals "text") (str "  (")) (lookup context scopeObject locals "k")) (str ")"))
   else
-    _q_t3 = (dataValue.lookup context scopeObject locals "text")
-  return _q_t3
-  dataValue.undefined
+    value3 = (lookup context scopeObject locals "text")
+  return value3
+  undefined
 
-pub def QtObject_value_shortcuts context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  _q_t4 = dataValue.new_obj
-  dataValue.obj_put _q_t4 "id" (dataValue.str "activity")
-  dataValue.obj_put _q_t4 "group" (dataValue.str "Go")
-  dataValue.obj_put _q_t4 "action" (dataValue.str "Activity (what canopy did)")
-  dataValue.obj_put _q_t4 "keys" (dataValue.arr [(dataValue.str "Ctrl+1")])
-  _q_t5 = dataValue.new_obj
-  dataValue.obj_put _q_t5 "id" (dataValue.str "attention")
-  dataValue.obj_put _q_t5 "group" (dataValue.str "Go")
-  dataValue.obj_put _q_t5 "action" (dataValue.str "Needs attention (errors)")
-  dataValue.obj_put _q_t5 "keys" (dataValue.arr [(dataValue.str "Ctrl+2")])
-  _q_t6 = dataValue.new_obj
-  dataValue.obj_put _q_t6 "id" (dataValue.str "conflicts")
-  dataValue.obj_put _q_t6 "group" (dataValue.str "Go")
-  dataValue.obj_put _q_t6 "action" (dataValue.str "Conflicts")
-  dataValue.obj_put _q_t6 "keys" (dataValue.arr [(dataValue.str "Ctrl+3")])
-  _q_t7 = dataValue.new_obj
-  dataValue.obj_put _q_t7 "id" (dataValue.str "mydrive")
-  dataValue.obj_put _q_t7 "group" (dataValue.str "Go")
-  dataValue.obj_put _q_t7 "action" (dataValue.str "My Drive (choose what to sync)")
-  dataValue.obj_put _q_t7 "keys" (dataValue.arr [(dataValue.str "Ctrl+4")])
-  _q_t8 = dataValue.new_obj
-  dataValue.obj_put _q_t8 "id" (dataValue.str "folders")
-  dataValue.obj_put _q_t8 "group" (dataValue.str "Go")
-  dataValue.obj_put _q_t8 "action" (dataValue.str "Synced folders")
-  dataValue.obj_put _q_t8 "keys" (dataValue.arr [(dataValue.str "Ctrl+5")])
-  _q_t9 = dataValue.new_obj
-  dataValue.obj_put _q_t9 "id" (dataValue.str "search")
-  dataValue.obj_put _q_t9 "group" (dataValue.str "Go")
-  dataValue.obj_put _q_t9 "action" (dataValue.str "Search your clouds")
-  dataValue.obj_put _q_t9 "keys" (dataValue.arr [(dataValue.str "Ctrl+F")])
-  _q_t10 = dataValue.new_obj
-  dataValue.obj_put _q_t10 "id" (dataValue.str "back")
-  dataValue.obj_put _q_t10 "group" (dataValue.str "Go")
-  dataValue.obj_put _q_t10 "action" (dataValue.str "Up one folder (in My Drive)")
-  dataValue.obj_put _q_t10 "keys" (dataValue.arr [(dataValue.str "Alt+Up"), (dataValue.str "Backspace")])
-  _q_t11 = dataValue.new_obj
-  dataValue.obj_put _q_t11 "id" (dataValue.str "pause")
-  dataValue.obj_put _q_t11 "group" (dataValue.str "Sync")
-  dataValue.obj_put _q_t11 "action" (dataValue.str "Pause or resume syncing")
-  dataValue.obj_put _q_t11 "keys" (dataValue.arr [(dataValue.str "Ctrl+P")])
-  _q_t12 = dataValue.new_obj
-  dataValue.obj_put _q_t12 "id" (dataValue.str "syncnow")
-  dataValue.obj_put _q_t12 "group" (dataValue.str "Sync")
-  dataValue.obj_put _q_t12 "action" (dataValue.str "Look for changes now")
-  dataValue.obj_put _q_t12 "keys" (dataValue.arr [(dataValue.str "F5"), (dataValue.str "Ctrl+R")])
-  _q_t13 = dataValue.new_obj
-  dataValue.obj_put _q_t13 "id" (dataValue.str "progress")
-  dataValue.obj_put _q_t13 "group" (dataValue.str "Sync")
-  dataValue.obj_put _q_t13 "action" (dataValue.str "Show transfers in progress")
-  dataValue.obj_put _q_t13 "keys" (dataValue.arr [(dataValue.str "Ctrl+T")])
-  _q_t14 = dataValue.new_obj
-  dataValue.obj_put _q_t14 "id" (dataValue.str "addfolder")
-  dataValue.obj_put _q_t14 "group" (dataValue.str "Sync")
-  dataValue.obj_put _q_t14 "action" (dataValue.str "Sync a folder from this computer…")
-  dataValue.obj_put _q_t14 "keys" (dataValue.arr [(dataValue.str "Ctrl+Shift+N")])
-  _q_t15 = dataValue.new_obj
-  dataValue.obj_put _q_t15 "id" (dataValue.str "openbase")
-  dataValue.obj_put _q_t15 "group" (dataValue.str "Sync")
-  dataValue.obj_put _q_t15 "action" (dataValue.str "Open the Google Drive folder")
-  dataValue.obj_put _q_t15 "keys" (dataValue.arr [(dataValue.str "Ctrl+O")])
-  _q_t16 = dataValue.new_obj
-  dataValue.obj_put _q_t16 "id" (dataValue.str "addaccount")
-  dataValue.obj_put _q_t16 "group" (dataValue.str "canopy")
-  dataValue.obj_put _q_t16 "action" (dataValue.str "Add a Google account…")
-  dataValue.obj_put _q_t16 "keys" (dataValue.arr [])
-  _q_t17 = dataValue.new_obj
-  dataValue.obj_put _q_t17 "id" (dataValue.str "accountsettings")
-  dataValue.obj_put _q_t17 "group" (dataValue.str "canopy")
-  dataValue.obj_put _q_t17 "action" (dataValue.str "Account settings (Google Docs, conflicts, ignore rules)")
-  dataValue.obj_put _q_t17 "keys" (dataValue.arr [(dataValue.str "Ctrl+Shift+,")])
-  _q_t18 = dataValue.new_obj
-  dataValue.obj_put _q_t18 "id" (dataValue.str "settings")
-  dataValue.obj_put _q_t18 "group" (dataValue.str "canopy")
-  dataValue.obj_put _q_t18 "action" (dataValue.str "Settings")
-  dataValue.obj_put _q_t18 "keys" (dataValue.arr [(dataValue.str "Ctrl+,")])
-  _q_t19 = dataValue.new_obj
-  dataValue.obj_put _q_t19 "id" (dataValue.str "sidebar")
-  dataValue.obj_put _q_t19 "group" (dataValue.str "canopy")
-  dataValue.obj_put _q_t19 "action" (dataValue.str "Show or hide the sidebar")
-  dataValue.obj_put _q_t19 "keys" (dataValue.arr [(dataValue.str "Ctrl+Alt+S")])
-  _q_t20 = dataValue.new_obj
-  dataValue.obj_put _q_t20 "id" (dataValue.str "close")
-  dataValue.obj_put _q_t20 "group" (dataValue.str "canopy")
-  dataValue.obj_put _q_t20 "action" (dataValue.str "Close the window (syncing goes on)")
-  dataValue.obj_put _q_t20 "keys" (dataValue.arr [(dataValue.str "Ctrl+W")])
-  _q_t21 = dataValue.new_obj
-  dataValue.obj_put _q_t21 "id" (dataValue.str "quit")
-  dataValue.obj_put _q_t21 "group" (dataValue.str "canopy")
-  dataValue.obj_put _q_t21 "action" (dataValue.str "Quit canopy (stops syncing)")
-  dataValue.obj_put _q_t21 "keys" (dataValue.arr [(dataValue.str "Ctrl+Q")])
-  _q_t22 = dataValue.new_obj
-  dataValue.obj_put _q_t22 "id" (dataValue.str "help")
-  dataValue.obj_put _q_t22 "group" (dataValue.str "Help")
-  dataValue.obj_put _q_t22 "action" (dataValue.str "Canopy Help")
-  dataValue.obj_put _q_t22 "keys" (dataValue.arr [(dataValue.str "F1")])
-  _q_t23 = dataValue.new_obj
-  dataValue.obj_put _q_t23 "id" (dataValue.str "shortcutlist")
-  dataValue.obj_put _q_t23 "group" (dataValue.str "Help")
-  dataValue.obj_put _q_t23 "action" (dataValue.str "Keyboard shortcuts")
-  dataValue.obj_put _q_t23 "keys" (dataValue.arr [(dataValue.str "Ctrl+/")])
-  (dataValue.arr [(dataValue.object _q_t4), (dataValue.object _q_t5), (dataValue.object _q_t6), (dataValue.object _q_t7), (dataValue.object _q_t8), (dataValue.object _q_t9), (dataValue.object _q_t10), (dataValue.object _q_t11), (dataValue.object _q_t12), (dataValue.object _q_t13), (dataValue.object _q_t14), (dataValue.object _q_t15), (dataValue.object _q_t16), (dataValue.object _q_t17), (dataValue.object _q_t18), (dataValue.object _q_t19), (dataValue.object _q_t20), (dataValue.object _q_t21), (dataValue.object _q_t22), (dataValue.object _q_t23)])
+pub def QtObject_value_shortcuts context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value4 = new_obj
+  obj_put value4 "id" (str "activity")
+  obj_put value4 "group" (str "Go")
+  obj_put value4 "action" (str "Activity (what canopy did)")
+  obj_put value4 "keys" (arr [(str "Ctrl+1")])
+  value5 = new_obj
+  obj_put value5 "id" (str "attention")
+  obj_put value5 "group" (str "Go")
+  obj_put value5 "action" (str "Needs attention (errors)")
+  obj_put value5 "keys" (arr [(str "Ctrl+2")])
+  value6 = new_obj
+  obj_put value6 "id" (str "conflicts")
+  obj_put value6 "group" (str "Go")
+  obj_put value6 "action" (str "Conflicts")
+  obj_put value6 "keys" (arr [(str "Ctrl+3")])
+  value7 = new_obj
+  obj_put value7 "id" (str "mydrive")
+  obj_put value7 "group" (str "Go")
+  obj_put value7 "action" (str "My Drive (choose what to sync)")
+  obj_put value7 "keys" (arr [(str "Ctrl+4")])
+  value8 = new_obj
+  obj_put value8 "id" (str "folders")
+  obj_put value8 "group" (str "Go")
+  obj_put value8 "action" (str "Synced folders")
+  obj_put value8 "keys" (arr [(str "Ctrl+5")])
+  value9 = new_obj
+  obj_put value9 "id" (str "search")
+  obj_put value9 "group" (str "Go")
+  obj_put value9 "action" (str "Search your clouds")
+  obj_put value9 "keys" (arr [(str "Ctrl+F")])
+  value10 = new_obj
+  obj_put value10 "id" (str "back")
+  obj_put value10 "group" (str "Go")
+  obj_put value10 "action" (str "Up one folder (in My Drive)")
+  obj_put value10 "keys" (arr [(str "Alt+Up"), (str "Backspace")])
+  value11 = new_obj
+  obj_put value11 "id" (str "pause")
+  obj_put value11 "group" (str "Sync")
+  obj_put value11 "action" (str "Pause or resume syncing")
+  obj_put value11 "keys" (arr [(str "Ctrl+P")])
+  value12 = new_obj
+  obj_put value12 "id" (str "syncnow")
+  obj_put value12 "group" (str "Sync")
+  obj_put value12 "action" (str "Look for changes now")
+  obj_put value12 "keys" (arr [(str "F5"), (str "Ctrl+R")])
+  value13 = new_obj
+  obj_put value13 "id" (str "progress")
+  obj_put value13 "group" (str "Sync")
+  obj_put value13 "action" (str "Show transfers in progress")
+  obj_put value13 "keys" (arr [(str "Ctrl+T")])
+  value14 = new_obj
+  obj_put value14 "id" (str "addfolder")
+  obj_put value14 "group" (str "Sync")
+  obj_put value14 "action" (str "Sync a folder from this computer…")
+  obj_put value14 "keys" (arr [(str "Ctrl+Shift+N")])
+  value15 = new_obj
+  obj_put value15 "id" (str "openbase")
+  obj_put value15 "group" (str "Sync")
+  obj_put value15 "action" (str "Open the Google Drive folder")
+  obj_put value15 "keys" (arr [(str "Ctrl+O")])
+  value16 = new_obj
+  obj_put value16 "id" (str "addaccount")
+  obj_put value16 "group" (str "canopy")
+  obj_put value16 "action" (str "Add a Google account…")
+  obj_put value16 "keys" (arr [])
+  value17 = new_obj
+  obj_put value17 "id" (str "accountsettings")
+  obj_put value17 "group" (str "canopy")
+  obj_put value17 "action" (str "Account settings (Google Docs, conflicts, ignore rules)")
+  obj_put value17 "keys" (arr [(str "Ctrl+Shift+,")])
+  value18 = new_obj
+  obj_put value18 "id" (str "settings")
+  obj_put value18 "group" (str "canopy")
+  obj_put value18 "action" (str "Settings")
+  obj_put value18 "keys" (arr [(str "Ctrl+,")])
+  value19 = new_obj
+  obj_put value19 "id" (str "sidebar")
+  obj_put value19 "group" (str "canopy")
+  obj_put value19 "action" (str "Show or hide the sidebar")
+  obj_put value19 "keys" (arr [(str "Ctrl+Alt+S")])
+  value20 = new_obj
+  obj_put value20 "id" (str "close")
+  obj_put value20 "group" (str "canopy")
+  obj_put value20 "action" (str "Close the window (syncing goes on)")
+  obj_put value20 "keys" (arr [(str "Ctrl+W")])
+  value21 = new_obj
+  obj_put value21 "id" (str "quit")
+  obj_put value21 "group" (str "canopy")
+  obj_put value21 "action" (str "Quit canopy (stops syncing)")
+  obj_put value21 "keys" (arr [(str "Ctrl+Q")])
+  value22 = new_obj
+  obj_put value22 "id" (str "help")
+  obj_put value22 "group" (str "Help")
+  obj_put value22 "action" (str "Canopy Help")
+  obj_put value22 "keys" (arr [(str "F1")])
+  value23 = new_obj
+  obj_put value23 "id" (str "shortcutlist")
+  obj_put value23 "group" (str "Help")
+  obj_put value23 "action" (str "Keyboard shortcuts")
+  obj_put value23 "keys" (arr [(str "Ctrl+/")])
+  (arr [(object value4), (object value5), (object value6), (object value7), (object value8), (object value9), (object value10), (object value11), (object value12), (object value13), (object value14), (object value15), (object value16), (object value17), (object value18), (object value19), (object value20), (object value21), (object value22), (object value23)])
 
-pub def QtObject_value_topics context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  _q_t24 = dataValue.new_obj
-  dataValue.obj_put _q_t24 "title" (dataValue.str "What canopy does")
-  dataValue.obj_put _q_t24 "body" (dataValue.str "canopy keeps a folder on this computer and your Google Drive the same. Change, add or delete a file on either side and canopy does the same on the other side within seconds.\nYour files are in ~/Canopy/<your email>/My Drive (you can move it). canopy keeps syncing while its window is closed: the cloud icon in the menu bar shows what it's doing.")
-  _q_t25 = dataValue.new_obj
-  dataValue.obj_put _q_t25 "title" (dataValue.str "Setting up Google sign-in (once)")
-  dataValue.obj_put _q_t25 "body" (dataValue.str "On hearth, Google accounts come from Settings › Internet Accounts (set up once for every app): Add Google Account in canopy lists them. If an account says it needs permission for all your Drive files, click Sign In Again and allow “See, edit, create and delete all of your Google Drive files”.\nWithout hearth, canopy signs in by itself. Google only lets apps it has checked use your whole Drive, so canopy signs in through a Google Cloud \"client\" of your own. It takes about five minutes, once:\n1. Go to console.cloud.google.com and create a project (any name, e.g. \"canopy\").\n2. APIs & Services › Library: find \"Google Drive API\" and click Enable.\n3. APIs & Services › OAuth consent screen (Google Auth Platform): choose External, fill in an app name and your email. Under Audience add your Google account as a test user, then click Publish app (In production) so your sign-in doesn't expire every 7 days. Google will warn that the app isn't verified: that's expected for your own client.\n4. Credentials › Create credentials › OAuth client ID › Application type \"Desktop app\". Copy the Client ID and Client secret.\n5. In canopy: Settings › Google sign-in, paste both, then Add Account.\nWhen you sign in, Google shows \"Google hasn't verified this app\": click Advanced › Go to (your app name). Tick every permission it asks for.")
-  _q_t26 = dataValue.new_obj
-  dataValue.obj_put _q_t26 "title" (dataValue.str "Choosing what to sync (selective sync)")
-  dataValue.obj_put _q_t26 "body" (dataValue.str "Open My Drive in the sidebar. Every file and folder has a checkbox: ticked items are kept on this computer, unticked ones stay only in Google Drive (you can still see them here and open them on the web).\nUntick a folder you no longer need on this computer: canopy moves its local copy to the Trash and keeps it in Google Drive. Tick it again to bring it back.\nA half-filled box means some things inside are synced and some aren't.")
-  _q_t27 = dataValue.new_obj
-  dataValue.obj_put _q_t27 "title" (dataValue.str "Syncing any folder (backup)")
-  dataValue.obj_put _q_t27 "body" (dataValue.str "Click + Sync a Folder (or File › Sync a Folder…) and pick a folder anywhere on this computer, for example Pictures or a project folder. canopy makes a folder of the same name in your Google Drive and keeps them in sync.\nChoose how:\n• Two-way: changes go both ways (the usual).\n• Back up to Google Drive: only this computer's changes go up; the cloud copy follows this folder (a backup).\n• Download only: the folder follows Google Drive; changes made here aren't uploaded.\nIn grove you can right-click a folder › Sync with Google Drive.")
-  _q_t28 = dataValue.new_obj
-  dataValue.obj_put _q_t28 "title" (dataValue.str "Google Docs, Sheets and Slides")
-  dataValue.obj_put _q_t28 "body" (dataValue.str "Google's own files have no file to download, so canopy shows them one of two ways (Account settings › Google Docs):\n• As links (the usual): a small .gddoc / .gdsheet / .gdslides file that opens the document in your browser when you double-click it. Copying a link file in the folder makes a copy of the document in Google Drive.\n• Converted to Microsoft Office (.docx, .xlsx, .pptx) or OpenDocument (.odt, .ods, .odp): you can edit them in LibreOffice; when you save, canopy puts your changes back into the Google file, which stays a Google file.\nForms, scripts and maps are always links.")
-  _q_t29 = dataValue.new_obj
-  dataValue.obj_put _q_t29 "title" (dataValue.str "Conflicts")
-  dataValue.obj_put _q_t29 "body" (dataValue.str "A conflict is a file changed in two places before canopy could sync it (for example on two computers while one was offline), or changed in one place and deleted in the other.\nBy default canopy keeps both: your version is renamed \"name (conflict computer date)\" and uploaded too, so nothing is lost. Account settings › Conflicts lets you choose instead to always keep this computer's version, Google Drive's, or to ask each time (they're then listed under Conflicts).")
-  _q_t30 = dataValue.new_obj
-  dataValue.obj_put _q_t30 "title" (dataValue.str "Deleted files")
-  dataValue.obj_put _q_t30 "body" (dataValue.str "Nothing canopy deletes is gone for good:\n• A file deleted in Google Drive moves to this computer's Trash (open it from grove's sidebar).\n• A file you delete here moves to Google Drive's trash (drive.google.com › Trash) for 30 days.\nIf the whole folder goes missing (an unplugged disk, a renamed folder), canopy stops and asks instead of deleting anything in the cloud.")
-  _q_t31 = dataValue.new_obj
-  dataValue.obj_put _q_t31 "title" (dataValue.str "Ignore rules")
-  dataValue.obj_put _q_t31 "body" (dataValue.str "Account settings › Ignore Rules lists files canopy leaves alone, one rule per line (the same rules as .gitignore):\n• A name, like node_modules, matches files and folders with that name anywhere.\n• A path from the top of the folder, like Projects/build, matches just that.\n• *.iso matches every file ending in .iso; Videos/* everything inside Videos.\n• Start a line with ! to make an exception: !Videos/keep.mp4\nRules are case-sensitive. Editor lock and temporary files (~\$doc, .~lock, *.swp, *.tmp) are always ignored. Things that become ignored stop syncing but aren't deleted anywhere.")
-  _q_t32 = dataValue.new_obj
-  dataValue.obj_put _q_t32 "title" (dataValue.str "Sharing")
-  dataValue.obj_put _q_t32 "body" (dataValue.str "Right-click a file in grove › Google Drive › Share…, or use Share in My Drive. You can copy the link, let anyone with the link view (or comment, or edit), and invite people by email with a role. Removing someone takes their access away.")
-  _q_t33 = dataValue.new_obj
-  dataValue.obj_put _q_t33 "title" (dataValue.str "Badges in grove")
-  dataValue.obj_put _q_t33 "body" (dataValue.str "grove shows each file's sync state on its icon: ✓ synced, ↻ syncing, ✕ couldn't sync (open canopy › Needs Attention to see why), ! a conflict, – ignored. Right-click a synced file for Google Drive actions: copy link, view on the web, share, star, remove from this computer.")
-  _q_t34 = dataValue.new_obj
-  dataValue.obj_put _q_t34 "title" (dataValue.str "Pausing")
-  dataValue.obj_put _q_t34 "body" (dataValue.str "Click Pause in the toolbar (or the menu bar icon › Pause syncing) to stop syncing everything, for example on a slow connection. Changes made meanwhile are synced when you resume. Each account can also be paused on its own in its settings.")
-  _q_t35 = dataValue.new_obj
-  dataValue.obj_put _q_t35 "title" (dataValue.str "Limits and the network")
-  dataValue.obj_put _q_t35 "body" (dataValue.str "Settings › Network: limit upload and download speeds, how many files transfer at once, and a proxy if your network needs one. canopy retries by itself when Google Drive is busy or the network drops; big uploads and downloads continue where they stopped.")
-  _q_t36 = dataValue.new_obj
-  dataValue.obj_put _q_t36 "title" (dataValue.str "Something isn't syncing")
-  dataValue.obj_put _q_t36 "body" (dataValue.str "• Look at Needs Attention: every file canopy couldn't sync is there with the reason, and Retry.\n• Names Google Drive can't take, or files you have no permission to change, show up there too.\n• Symbolic links aren't synced (Google Drive can't hold them): sync the folder they point to instead.\n• Check the account isn't paused and that you're signed in (the sidebar shows a warning if not).")
-  _q_t37 = dataValue.new_obj
-  dataValue.obj_put _q_t37 "title" (dataValue.str "The command line")
-  dataValue.obj_put _q_t37 "body" (dataValue.str "canopy works without the window too. In a terminal:\n  canopy status            what's happening\n  canopy status -f FILE    one file's state\n  canopy pause, canopy resume    stop and start syncing\n  canopy account add    sign in (--paste without a browser)\n  canopy selective-sync    see and change what's synced\n  canopy error list    what couldn't sync\n  canopy conflict list    conflicts waiting for you\n  canopy --help            everything\ncanopyd (the part that syncs) can run as a systemd user service on a computer with no screen.")
-  _q_t38 = dataValue.new_obj
-  dataValue.obj_put _q_t38 "title" (dataValue.str "Dropbox, OneDrive and other clouds")
-  dataValue.obj_put _q_t38 "body" (dataValue.str "Besides Google Drive, canopy syncs a folder with any cloud rclone knows: Dropbox, OneDrive, Box, pCloud, Mega, Amazon S3 and other storage buckets, SFTP and WebDAV servers (Nextcloud…), and many more. The files are really on this computer (nothing is mounted), and canopy keeps them in step both ways, with the same care as for Google Drive.\nIn canopy click Add Account… › Other Clouds. The first time, Add a Cloud Drive opens Settings › Accounts › Cloud Drives: pick the service and sign in (once, for all your apps). Then click Sync next to it. Its folder is ~/Canopy/<the cloud's name>. To sync only part of it (or one bucket), type the folder in \"Only a folder of it\".\nWhat's different from Google Drive:\n• Changes made elsewhere are found by looking at the whole cloud about once a minute (Look for Changes Now looks at once).\n• Deleted files go to the cloud's own trash where it has one (Dropbox, OneDrive, Box, pCloud, Mega); elsewhere canopy moves them into a .canopy-trash folder at the top of the cloud, which you can empty when you like.\n• Clouds where names differ only in capital letters are the same name (Dropbox, OneDrive) can't hold both \"Notes.txt\" and \"notes.txt\": canopy leaves one here and lists it under Needs Attention.\n• Google Docs, sharing, stars and shared drives are Google's own and aren't there.\nFrom the command line: canopy account remotes, then canopy account add --rclone NAME:")
-  _q_t39 = dataValue.new_obj
-  dataValue.obj_put _q_t39 "title" (dataValue.str "Coming from Insync")
-  dataValue.obj_put _q_t39 "body" (dataValue.str "canopy uses the same link files as Insync (.gddoc, .gdsheet…). You can point canopy at your Insync folder: stop Insync, add your account in canopy, then in Account settings move the folder to where Insync kept it (e.g. ~/Insync/you@gmail.com/Google Drive). canopy matches the files that are already there by content instead of downloading them again.")
-  (dataValue.arr [(dataValue.object _q_t24), (dataValue.object _q_t25), (dataValue.object _q_t26), (dataValue.object _q_t27), (dataValue.object _q_t28), (dataValue.object _q_t29), (dataValue.object _q_t30), (dataValue.object _q_t31), (dataValue.object _q_t32), (dataValue.object _q_t33), (dataValue.object _q_t34), (dataValue.object _q_t35), (dataValue.object _q_t36), (dataValue.object _q_t37), (dataValue.object _q_t38), (dataValue.object _q_t39)])
+pub def QtObject_value_topics context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value24 = new_obj
+  obj_put value24 "title" (str "What canopy does")
+  obj_put value24 "body" (str "canopy keeps a folder on this computer and your Google Drive the same. Change, add or delete a file on either side and canopy does the same on the other side within seconds.\nYour files are in ~/Canopy/<your email>/My Drive (you can move it). canopy keeps syncing while its window is closed: the cloud icon in the menu bar shows what it's doing.")
+  value25 = new_obj
+  obj_put value25 "title" (str "Setting up Google sign-in (once)")
+  obj_put value25 "body" (str "On hearth, Google accounts come from Settings › Internet Accounts (set up once for every app): Add Google Account in canopy lists them. If an account says it needs permission for all your Drive files, click Sign In Again and allow “See, edit, create and delete all of your Google Drive files”.\nWithout hearth, canopy signs in by itself. Google only lets apps it has checked use your whole Drive, so canopy signs in through a Google Cloud \"client\" of your own. It takes about five minutes, once:\n1. Go to console.cloud.google.com and create a project (any name, e.g. \"canopy\").\n2. APIs & Services › Library: find \"Google Drive API\" and click Enable.\n3. APIs & Services › OAuth consent screen (Google Auth Platform): choose External, fill in an app name and your email. Under Audience add your Google account as a test user, then click Publish app (In production) so your sign-in doesn't expire every 7 days. Google will warn that the app isn't verified: that's expected for your own client.\n4. Credentials › Create credentials › OAuth client ID › Application type \"Desktop app\". Copy the Client ID and Client secret.\n5. In canopy: Settings › Google sign-in, paste both, then Add Account.\nWhen you sign in, Google shows \"Google hasn't verified this app\": click Advanced › Go to (your app name). Tick every permission it asks for.")
+  value26 = new_obj
+  obj_put value26 "title" (str "Choosing what to sync (selective sync)")
+  obj_put value26 "body" (str "Open My Drive in the sidebar. Every file and folder has a checkbox: ticked items are kept on this computer, unticked ones stay only in Google Drive (you can still see them here and open them on the web).\nUntick a folder you no longer need on this computer: canopy moves its local copy to the Trash and keeps it in Google Drive. Tick it again to bring it back.\nA half-filled box means some things inside are synced and some aren't.")
+  value27 = new_obj
+  obj_put value27 "title" (str "Syncing any folder (backup)")
+  obj_put value27 "body" (str "Click + Sync a Folder (or File › Sync a Folder…) and pick a folder anywhere on this computer, for example Pictures or a project folder. canopy makes a folder of the same name in your Google Drive and keeps them in sync.\nChoose how:\n• Two-way: changes go both ways (the usual).\n• Back up to Google Drive: only this computer's changes go up; the cloud copy follows this folder (a backup).\n• Download only: the folder follows Google Drive; changes made here aren't uploaded.\nIn grove you can right-click a folder › Sync with Google Drive.")
+  value28 = new_obj
+  obj_put value28 "title" (str "Google Docs, Sheets and Slides")
+  obj_put value28 "body" (str "Google's own files have no file to download, so canopy shows them one of two ways (Account settings › Google Docs):\n• As links (the usual): a small .gddoc / .gdsheet / .gdslides file that opens the document in your browser when you double-click it. Copying a link file in the folder makes a copy of the document in Google Drive.\n• Converted to Microsoft Office (.docx, .xlsx, .pptx) or OpenDocument (.odt, .ods, .odp): you can edit them in LibreOffice; when you save, canopy puts your changes back into the Google file, which stays a Google file.\nForms, scripts and maps are always links.")
+  value29 = new_obj
+  obj_put value29 "title" (str "Conflicts")
+  obj_put value29 "body" (str "A conflict is a file changed in two places before canopy could sync it (for example on two computers while one was offline), or changed in one place and deleted in the other.\nBy default canopy keeps both: your version is renamed \"name (conflict computer date)\" and uploaded too, so nothing is lost. Account settings › Conflicts lets you choose instead to always keep this computer's version, Google Drive's, or to ask each time (they're then listed under Conflicts).")
+  value30 = new_obj
+  obj_put value30 "title" (str "Deleted files")
+  obj_put value30 "body" (str "Nothing canopy deletes is gone for good:\n• A file deleted in Google Drive moves to this computer's Trash (open it from grove's sidebar).\n• A file you delete here moves to Google Drive's trash (drive.google.com › Trash) for 30 days.\nIf the whole folder goes missing (an unplugged disk, a renamed folder), canopy stops and asks instead of deleting anything in the cloud.")
+  value31 = new_obj
+  obj_put value31 "title" (str "Ignore rules")
+  obj_put value31 "body" (str "Account settings › Ignore Rules lists files canopy leaves alone, one rule per line (the same rules as .gitignore):\n• A name, like node_modules, matches files and folders with that name anywhere.\n• A path from the top of the folder, like Projects/build, matches just that.\n• *.iso matches every file ending in .iso; Videos/* everything inside Videos.\n• Start a line with ! to make an exception: !Videos/keep.mp4\nRules are case-sensitive. Editor lock and temporary files (~\$doc, .~lock, *.swp, *.tmp) are always ignored. Things that become ignored stop syncing but aren't deleted anywhere.")
+  value32 = new_obj
+  obj_put value32 "title" (str "Sharing")
+  obj_put value32 "body" (str "Right-click a file in grove › Google Drive › Share…, or use Share in My Drive. You can copy the link, let anyone with the link view (or comment, or edit), and invite people by email with a role. Removing someone takes their access away.")
+  value33 = new_obj
+  obj_put value33 "title" (str "Badges in grove")
+  obj_put value33 "body" (str "grove shows each file's sync state on its icon: ✓ synced, ↻ syncing, ✕ couldn't sync (open canopy › Needs Attention to see why), ! a conflict, – ignored. Right-click a synced file for Google Drive actions: copy link, view on the web, share, star, remove from this computer.")
+  value34 = new_obj
+  obj_put value34 "title" (str "Pausing")
+  obj_put value34 "body" (str "Click Pause in the toolbar (or the menu bar icon › Pause syncing) to stop syncing everything, for example on a slow connection. Changes made meanwhile are synced when you resume. Each account can also be paused on its own in its settings.")
+  value35 = new_obj
+  obj_put value35 "title" (str "Limits and the network")
+  obj_put value35 "body" (str "Settings › Network: limit upload and download speeds, how many files transfer at once, and a proxy if your network needs one. canopy retries by itself when Google Drive is busy or the network drops; big uploads and downloads continue where they stopped.")
+  value36 = new_obj
+  obj_put value36 "title" (str "Something isn't syncing")
+  obj_put value36 "body" (str "• Look at Needs Attention: every file canopy couldn't sync is there with the reason, and Retry.\n• Names Google Drive can't take, or files you have no permission to change, show up there too.\n• Symbolic links aren't synced (Google Drive can't hold them): sync the folder they point to instead.\n• Check the account isn't paused and that you're signed in (the sidebar shows a warning if not).")
+  value37 = new_obj
+  obj_put value37 "title" (str "The command line")
+  obj_put value37 "body" (str "canopy works without the window too. In a terminal:\n  canopy status            what's happening\n  canopy status -f FILE    one file's state\n  canopy pause, canopy resume    stop and start syncing\n  canopy account add    sign in (--paste without a browser)\n  canopy selective-sync    see and change what's synced\n  canopy error list    what couldn't sync\n  canopy conflict list    conflicts waiting for you\n  canopy --help            everything\ncanopyd (the part that syncs) can run as a systemd user service on a computer with no screen.")
+  value38 = new_obj
+  obj_put value38 "title" (str "Dropbox, OneDrive and other clouds")
+  obj_put value38 "body" (str "Besides Google Drive, canopy syncs a folder with any cloud rclone knows: Dropbox, OneDrive, Box, pCloud, Mega, Amazon S3 and other storage buckets, SFTP and WebDAV servers (Nextcloud…), and many more. The files are really on this computer (nothing is mounted), and canopy keeps them in step both ways, with the same care as for Google Drive.\nIn canopy click Add Account… › Other Clouds. The first time, Add a Cloud Drive opens Settings › Accounts › Cloud Drives: pick the service and sign in (once, for all your apps). Then click Sync next to it. Its folder is ~/Canopy/<the cloud's name>. To sync only part of it (or one bucket), type the folder in \"Only a folder of it\".\nWhat's different from Google Drive:\n• Changes made elsewhere are found by looking at the whole cloud about once a minute (Look for Changes Now looks at once).\n• Deleted files go to the cloud's own trash where it has one (Dropbox, OneDrive, Box, pCloud, Mega); elsewhere canopy moves them into a .canopy-trash folder at the top of the cloud, which you can empty when you like.\n• Clouds where names differ only in capital letters are the same name (Dropbox, OneDrive) can't hold both \"Notes.txt\" and \"notes.txt\": canopy leaves one here and lists it under Needs Attention.\n• Google Docs, sharing, stars and shared drives are Google's own and aren't there.\nFrom the command line: canopy account remotes, then canopy account add --rclone NAME:")
+  value39 = new_obj
+  obj_put value39 "title" (str "Coming from Insync")
+  obj_put value39 "body" (str "canopy uses the same link files as Insync (.gddoc, .gdsheet…). You can point canopy at your Insync folder: stop Insync, add your account in canopy, then in Account settings move the folder to where Insync kept it (e.g. ~/Insync/you@gmail.com/Google Drive). canopy matches the files that are already there by content instead of downloading them again.")
+  (arr [(object value24), (object value25), (object value26), (object value27), (object value28), (object value29), (object value30), (object value31), (object value32), (object value33), (object value34), (object value35), (object value36), (object value37), (object value38), (object value39)])
 
 pub def build_Help buildRequest:ui_core.BuildReq -> i64
   ui.mount "Help" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "QtObject"
-    ui.readonly "shortcuts" "var" (dataValue.undefined)
-    ui.readonly "topics" "var" (dataValue.undefined)
+  QtObject
+    @readonly shortcuts: var = (undefined)
+    @readonly topics: var = (undefined)
     ui.method "entry" entry
     ui.method "key" key
     ui.method "tip" tip
@@ -214,6 +216,6 @@ def view1 -> ui.Entry
 pub def register -> ()
   ui_items.init
   ui_core.begin_create
-  _q_s = build_Help (ui_core.BuildReq { ctx: ui_core.root_ctx, parent: -1, into: -1 })
-  ui_core.register_singleton "Help" _q_s
+  local_s = build_Help (ui_core.BuildReq { ctx: ui_core.root_ctx, parent: -1, into: -1 })
+  ui_core.register_singleton "Help" local_s
   ui_core.end_create

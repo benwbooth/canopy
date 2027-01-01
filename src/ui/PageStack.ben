@@ -1,120 +1,118 @@
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import Value, rootScope, Call, childScope, obj_put, arg, lnot, get
+from ui_values import lookup, call_method, fun, truthy, get_idx, num, str, undefined
+from ui_values import seq, gt
 
 
-pub def firstItemId context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  onResult1 = fn (inputs1:dataValue.Call) -> dataValue.Value
-    callbackScope1 = dataValue.childScope locals
-    dataValue.obj_put callbackScope1 "i" (dataValue.arg inputs1.args 0)
-    (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject callbackScope1 "i") "folder"))
-  mut _q_t0 = (dataValue.call_method (dataValue.get (dataValue.lookup context scopeObject locals "browser") "items") "find" [(dataValue.fun "" onResult1)])
-  if not (dataValue.truthy _q_t0)
-    _q_t0 = (dataValue.get_idx (dataValue.get (dataValue.lookup context scopeObject locals "browser") "items") (dataValue.num 0.0))
-  dataValue.obj_put locals "f" _q_t0
-  mut _q_t1 = dataValue.undefined
-  if dataValue.truthy (dataValue.lookup context scopeObject locals "f")
-    _q_t1 = (dataValue.get (dataValue.lookup context scopeObject locals "f") "id")
-  else
-    _q_t1 = (dataValue.str "")
-  return _q_t1
-  dataValue.undefined
+pub def firstItemId context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  onResult1 = fn (inputs1:Call) -> Value
+    callbackScope1 = childScope locals
+    obj_put callbackScope1 "i" (arg inputs1.args 0)
+    (lnot (get (lookup context scopeObject callbackScope1 "i") "folder"))
+  mut value0 = (call_method (get (lookup context scopeObject locals "browser") "items") "find" [(fun "" onResult1)])
+  if not (truthy value0)
+    value0 = (get_idx (get (lookup context scopeObject locals "browser") "items") (num 0.0))
+  obj_put locals "f" value0
+  value1 = if truthy (lookup context scopeObject locals "f") then (get (lookup context scopeObject locals "f") "id") else (str "")
+  return value1
+  undefined
 
 pub def build_PageStack buildRequest:ui_core.BuildReq -> i64
   ui.mount "PageStack" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "Item"
-    ui.id "ps"
-    ui.property "win" "var" (dataValue.undefined)
-    ui.property "searchText" "string" (dataValue.str "")
+  Item
+    @id ps
+    @property win: var = (undefined)
+    @property searchText: string = (str "")
     ui.method "reload" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "activity") "visible")
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "activity") "reload" [])
-      if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "issues") "visible")
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "issues") "reload" [])
-      if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "browser") "visible")
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "browser") "reload" [])
-      if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "search") "visible")
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "search") "reload" [])
-      dataValue.undefined
+      locals = rootScope
+      if truthy (get (lookup context scopeObject locals "activity") "visible")
+        call_method (lookup context scopeObject locals "activity") "reload" []
+      if truthy (get (lookup context scopeObject locals "issues") "visible")
+        call_method (lookup context scopeObject locals "issues") "reload" []
+      if truthy (get (lookup context scopeObject locals "browser") "visible")
+        call_method (lookup context scopeObject locals "browser") "reload" []
+      if truthy (get (lookup context scopeObject locals "search") "visible")
+        call_method (lookup context scopeObject locals "search") "reload" []
+      undefined
     ui.method "browseUp" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "browser") "up" [])
-      dataValue.undefined
+      locals = rootScope
+      call_method (lookup context scopeObject locals "browser") "up" []
+      undefined
     ui.method "openNewMenu" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "browser") "openNewMenu" [])
-      dataValue.undefined
+      locals = rootScope
+      call_method (lookup context scopeObject locals "browser") "openNewMenu" []
+      undefined
     ui.method "openFolderNamed" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      dataValue.obj_put locals "n" (dataValue.arg arguments 0)
-      _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "browser") "openNamed" [(dataValue.lookup context scopeObject locals "n")])
-      dataValue.undefined
+      locals = rootScope
+      obj_put locals "n" (arg arguments 0)
+      call_method (lookup context scopeObject locals "browser") "openNamed" [(lookup context scopeObject locals "n")]
+      undefined
     ui.method "firstItemId" firstItemId
-    ui.text "searchText" ""
-    ui.Widget "EmptyState"
-      ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-      ui.live "visible" fn (s:ui.Scope) -> ui.Value
-        mut _q_t2 = (dataValue.get (dataValue.get (ui.lookup s "ps") "win") "loaded")
-        if dataValue.truthy _q_t2
-          _q_t2 = (dataValue.seq (dataValue.get (dataValue.get (dataValue.get (ui.lookup s "ps") "win") "accounts") "length") (dataValue.num 0.0))
-        _q_t2
-      ui.live "win" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "ps") "win")
-    ui.Widget "ActivityView"
-      ui.id "activity"
-      ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-      ui.live "win" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "ps") "win")
-      ui.live "visible" fn (s:ui.Scope) -> ui.Value
-        mut _q_t3 = (dataValue.gt (dataValue.get (dataValue.get (dataValue.get (ui.lookup s "ps") "win") "accounts") "length") (dataValue.num 0.0))
-        if dataValue.truthy _q_t3
-          _q_t3 = (dataValue.seq (dataValue.get (dataValue.get (ui.lookup s "ps") "win") "page") (dataValue.str "activity"))
-        _q_t3
-    ui.Widget "IssuesView"
-      ui.id "issues"
-      ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-      ui.live "win" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "ps") "win")
-      ui.live "conflicts" fn (s:ui.Scope) -> ui.Value
-        (dataValue.seq (dataValue.get (dataValue.get (ui.lookup s "ps") "win") "page") (dataValue.str "conflicts"))
-      ui.live "visible" fn (s:ui.Scope) -> ui.Value
-        mut _q_t4 = (dataValue.gt (dataValue.get (dataValue.get (dataValue.get (ui.lookup s "ps") "win") "accounts") "length") (dataValue.num 0.0))
-        if dataValue.truthy _q_t4
-          mut _q_t5 = (dataValue.seq (dataValue.get (dataValue.get (ui.lookup s "ps") "win") "page") (dataValue.str "attention"))
-          if not (dataValue.truthy _q_t5)
-            _q_t5 = (dataValue.seq (dataValue.get (dataValue.get (ui.lookup s "ps") "win") "page") (dataValue.str "conflicts"))
-          _q_t4 = _q_t5
-        _q_t4
-    ui.Widget "BrowserView"
-      ui.id "browser"
-      ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-      ui.live "win" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "ps") "win")
-      ui.live "visible" fn (s:ui.Scope) -> ui.Value
-        mut _q_t6 = (dataValue.gt (dataValue.get (dataValue.get (dataValue.get (ui.lookup s "ps") "win") "accounts") "length") (dataValue.num 0.0))
-        if dataValue.truthy _q_t6
-          _q_t6 = (dataValue.seq (dataValue.get (dataValue.get (ui.lookup s "ps") "win") "page") (dataValue.str "browse"))
-        _q_t6
-    ui.Widget "BrowserView"
-      ui.id "search"
-      ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-      ui.live "win" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "ps") "win")
-      ui.flag "searching" true
-      ui.live "query" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "ps") "searchText")
-      ui.live "visible" fn (s:ui.Scope) -> ui.Value
-        mut _q_t7 = (dataValue.gt (dataValue.get (dataValue.get (dataValue.get (ui.lookup s "ps") "win") "accounts") "length") (dataValue.num 0.0))
-        if dataValue.truthy _q_t7
-          _q_t7 = (dataValue.seq (dataValue.get (dataValue.get (ui.lookup s "ps") "win") "page") (dataValue.str "search"))
-        _q_t7
-    ui.Widget "FoldersView"
-      ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-      ui.live "win" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "ps") "win")
-      ui.live "visible" fn (s:ui.Scope) -> ui.Value
-        mut _q_t8 = (dataValue.gt (dataValue.get (dataValue.get (dataValue.get (ui.lookup s "ps") "win") "accounts") "length") (dataValue.num 0.0))
-        if dataValue.truthy _q_t8
-          _q_t8 = (dataValue.seq (dataValue.get (dataValue.get (ui.lookup s "ps") "win") "page") (dataValue.str "folders"))
-        _q_t8
+    searchText: ""
+    EmptyState
+      anchors.fill: ui.lookup s "parent"
+      visible:
+        mut value2 = (get (get (ui.lookup s "ps") "win") "loaded")
+        if truthy value2
+          value2 = (seq (get (get (get (ui.lookup s "ps") "win") "accounts") "length") (num 0.0))
+        value2
+      win: get (ui.lookup s "ps") "win"
+    ActivityView
+      @id activity
+      anchors.fill: ui.lookup s "parent"
+      win: get (ui.lookup s "ps") "win"
+      visible:
+        mut value3 = (gt (get (get (get (ui.lookup s "ps") "win") "accounts") "length") (num 0.0))
+        if truthy value3
+          value3 = (seq (get (get (ui.lookup s "ps") "win") "page") (str "activity"))
+        value3
+    IssuesView
+      @id issues
+      anchors.fill: ui.lookup s "parent"
+      win: get (ui.lookup s "ps") "win"
+      conflicts:
+        (seq (get (get (ui.lookup s "ps") "win") "page") (str "conflicts"))
+      visible:
+        mut value4 = (gt (get (get (get (ui.lookup s "ps") "win") "accounts") "length") (num 0.0))
+        if truthy value4
+          mut value5 = (seq (get (get (ui.lookup s "ps") "win") "page") (str "attention"))
+          if not (truthy value5)
+            value5 = (seq (get (get (ui.lookup s "ps") "win") "page") (str "conflicts"))
+          value4 = value5
+        value4
+    BrowserView
+      @id browser
+      anchors.fill: ui.lookup s "parent"
+      win: get (ui.lookup s "ps") "win"
+      visible:
+        mut value6 = (gt (get (get (get (ui.lookup s "ps") "win") "accounts") "length") (num 0.0))
+        if truthy value6
+          value6 = (seq (get (get (ui.lookup s "ps") "win") "page") (str "browse"))
+        value6
+    BrowserView
+      @id search
+      anchors.fill: ui.lookup s "parent"
+      win: get (ui.lookup s "ps") "win"
+      searching: true
+      query: get (ui.lookup s "ps") "searchText"
+      visible:
+        mut value7 = (gt (get (get (get (ui.lookup s "ps") "win") "accounts") "length") (num 0.0))
+        if truthy value7
+          value7 = (seq (get (get (ui.lookup s "ps") "win") "page") (str "search"))
+        value7
+    FoldersView
+      anchors.fill: ui.lookup s "parent"
+      win: get (ui.lookup s "ps") "win"
+      visible:
+        mut value8 = (gt (get (get (get (ui.lookup s "ps") "win") "accounts") "length") (num 0.0))
+        if truthy value8
+          value8 = (seq (get (get (ui.lookup s "ps") "win") "page") (str "folders"))
+        value8
 
 pub def register -> ()
   ui_items.init
