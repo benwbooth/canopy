@@ -5,3 +5,6 @@ gcm.cache/
 .parity/
 
 /out/
+
+/tests/features
+/tests/validate
