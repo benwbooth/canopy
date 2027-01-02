@@ -499,8 +499,7 @@ pub def size context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       if not (truthy value44)
         break
     value43 = false
-    mut value45 = lookup context scopeObject locals "n"
-    value45 = assign context scopeObject locals "n" (div value45 (num 1000.0))
+    assign context scopeObject locals "n" (div (lookup context scopeObject locals "n") (num 1000.0))
     value46 = num (to_num (lookup context scopeObject locals "i"))
     value47 = add value46 (num 1.0)
     assign context scopeObject locals "i" value47
