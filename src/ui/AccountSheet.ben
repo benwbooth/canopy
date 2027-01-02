@@ -209,15 +209,13 @@ def view4 -> ui.Entry
     page: "general"
     ui.bind "a" fn (context:i64, scopeObject:i64) -> ui.Value
       locals = rootScope
-      value14 = objectOrEmpty (call_method (get (lookup context scopeObject locals "win") "accounts") "find" [(fun "" (fn (invocation:Call) -> Value = (seq (get (arg invocation.args 0) "id") (lookup context scopeObject locals "accountId"))))])
-      value14
+      objectOrEmpty (call_method (get (lookup context scopeObject locals "win") "accounts") "find" [(fun "" (fn (invocation:Call) -> Value = (seq (get (arg invocation.args 0) "id") (lookup context scopeObject locals "accountId"))))])
     google: sne (get (ui.lookup s "a") "kind") (str "rclone")
     cloud:
       if truthy (ui.lookup s "google")
         (str "Google Drive")
       else
-        value17 = orDefault (get (ui.lookup s "a") "name") (str "the cloud")
-        value17
+        orDefault (get (ui.lookup s "a") "name") (str "the cloud")
     resolutions:
       value18 = new_obj
       obj_put value18 "v" (str "keep_both")
@@ -234,8 +232,7 @@ def view4 -> ui.Entry
       (arr [(object value18), (object value19), (object value20), (object value21)])
     title:
       if truthy (ui.lookup s "google")
-        value23 = orDefault (get (ui.lookup s "a") "email") (str "Account")
-        value23
+        orDefault (get (ui.lookup s "a") "email") (str "Account")
       else
         value24 = orDefault (get (ui.lookup s "a") "name") (str "Account")
         value25 = orDefault (get (ui.lookup s "a") "email") (str "")
@@ -286,8 +283,7 @@ def view4 -> ui.Entry
       AccountSheet.Line
         label: "Folder"
         help:
-          value33 = orDefault (get (get (ui.lookup s "as_") "a") "base") (str "")
-          value33
+          orDefault (get (get (ui.lookup s "as_") "a") "base") (str "")
         Row
           spacing: 6.0
           GButton
@@ -358,8 +354,7 @@ def view4 -> ui.Entry
           if truthy (lnot (get (ui.lookup s "as_") "google"))
             (add (add (str "canopy stops syncing it. Your files stay in the folder and in ") (get (ui.lookup s "as_") "cloud")) (str " (rclone keeps its setup, for grove and others)."))
           else
-            value47 = if truthy (get (get (ui.lookup s "as_") "a") "hearth_id") then (str "canopy stops syncing it. The account stays in Settings › Internet Accounts for your other apps; your files stay in the folder and in Google Drive.") else (str "canopy stops syncing it and signs out. Your files stay in the folder and in Google Drive.")
-            value47
+            if truthy (get (get (ui.lookup s "as_") "a") "hearth_id") then (str "canopy stops syncing it. The account stays in Settings › Internet Accounts for your other apps; your files stay in the folder and in Google Drive.") else (str "canopy stops syncing it and signs out. Your files stay in the folder and in Google Drive.")
         PushButton
           destructive: true
           text: "Remove…"

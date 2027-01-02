@@ -196,8 +196,7 @@ def view2 -> ui.Entry
       if truthy (get (ui.lookup s "rowHover") "hovered")
         (get (ui.lookup s "Theme") "hover")
       else
-        value23 = if truthy (mod (ui.lookup s "index") (num 2.0)) then (get (ui.lookup s "Theme") "rowAlt") else (str "transparent")
-        value23
+        if truthy (mod (ui.lookup s "index") (num 2.0)) then (get (ui.lookup s "Theme") "rowAlt") else (str "transparent")
     HoverHandler
       @id rowHover
     MouseArea
@@ -221,8 +220,7 @@ def view2 -> ui.Entry
             if truthy value25
               (get (ui.lookup s "bv") "_chkChecked")
             else
-              value27 = if truthy (seq (get (get (ui.lookup s "row") "it") "sync") (str "partial")) then (get (ui.lookup s "bv") "_chkPartial") else (get (ui.lookup s "bv") "_chkUnchecked")
-              value27
+              if truthy (seq (get (get (ui.lookup s "row") "it") "sync") (str "partial")) then (get (ui.lookup s "bv") "_chkPartial") else (get (ui.lookup s "bv") "_chkUnchecked")
           enabled:
             value29 = andThen (sne (get (get (ui.lookup s "row") "it") "root") nullValue) (fn () -> Value = (sne (get (get (ui.lookup s "row") "it") "root") undefined))
             value28 = orElse (value29) (fn () -> Value = andThen (seq (get (ui.lookup s "bv") "section") (str "shared_drives")) (fn () -> Value = (lnot (get (get (ui.lookup s "bv") "stack") "length"))))
@@ -230,8 +228,7 @@ def view2 -> ui.Entry
           tip:
             value31 = andThen (sne (get (get (ui.lookup s "row") "it") "root") nullValue) (fn () -> Value = (sne (get (get (ui.lookup s "row") "it") "root") undefined))
             if truthy value31
-              value33 = if truthy (seq (ui.lookup s "checkState") (get (ui.lookup s "bv") "_chkChecked")) then (str "Kept on this computer: untick to keep it only in Google Drive") else (str "Only in Google Drive: tick to keep a copy on this computer")
-              value33
+              if truthy (seq (ui.lookup s "checkState") (get (ui.lookup s "bv") "_chkChecked")) then (str "Kept on this computer: untick to keep it only in Google Drive") else (str "Only in Google Drive: tick to keep a copy on this computer")
             else
               (str "Shared items sync once they're added to My Drive")
           ui.bind "nextCheckState" fn (context:i64, scopeObject:i64) -> ui.Value
@@ -258,8 +255,7 @@ def view2 -> ui.Entry
       Row
         @id acts
         opacity:
-          value36 = if truthy (get (ui.lookup s "rowHover") "hovered") then (num 1.0) else (num 0.0)
-          value36
+          if truthy (get (ui.lookup s "rowHover") "hovered") then (num 1.0) else (num 0.0)
         enabled: get (ui.lookup s "rowHover") "hovered"
         spacing: 2.0
         anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
@@ -316,12 +312,10 @@ def view2 -> ui.Entry
             value40 = andThen (lnot (lnot (get (get (ui.lookup s "row") "it") "id"))) (fn () -> Value = (sne (get (get (ui.lookup s "row") "it") "starred") undefined))
             andThen (lnot (lnot (get (get (ui.lookup s "row") "it") "id"))) (fn () -> Value = (sne (get (get (ui.lookup s "row") "it") "starred") undefined))
           iconName:
-            value41 = if truthy (get (get (ui.lookup s "row") "it") "starred") then (str "starred|emblem-favorite") else (str "non-starred|bookmark-new")
-            value41
+            if truthy (get (get (ui.lookup s "row") "it") "starred") then (str "starred|emblem-favorite") else (str "non-starred|bookmark-new")
           implicitHeight: 24.0
           tip:
-            value42 = if truthy (get (get (ui.lookup s "row") "it") "starred") then (str "Remove the star") else (str "Star it (find it under Starred)")
-            value42
+            if truthy (get (get (ui.lookup s "row") "it") "starred") then (str "Remove the star") else (str "Star it (find it under Starred)")
           ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
             locals = rootScope
             value43 = new_obj
@@ -333,8 +327,7 @@ def view2 -> ui.Entry
       GLabel
         width: get (ui.lookup s "cols") "sizeW"
         text:
-          value44 = if truthy (get (get (ui.lookup s "row") "it") "folder") then (str "—") else (call_method (get (ui.lookup s "bv") "win") "size" [(get (get (ui.lookup s "row") "it") "size")])
-          value44
+          if truthy (get (get (ui.lookup s "row") "it") "folder") then (str "—") else (call_method (get (ui.lookup s "bv") "win") "size" [(get (get (ui.lookup s "row") "it") "size")])
         color: get (ui.lookup s "Theme") "fgSecondary"
         horizontalAlignment: get (ui.lookup s "Text") "AlignRight"
         anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
@@ -346,14 +339,12 @@ def view2 -> ui.Entry
         GLabel
           width: sub (get (ui.lookup s "cols") "dateW") (num 48.0)
           text:
-            value45 = if truthy (get (get (ui.lookup s "row") "it") "mtime") then (call_method (construct (ui.lookup s "Date") [(mul (get (get (ui.lookup s "row") "it") "mtime") (num 1000.0))]) "toLocaleDateString" [(call_method (ui.lookup s "Qt") "locale" []), (get (ui.lookup s "Locale") "ShortFormat")]) else (str "")
-            value45
+            if truthy (get (get (ui.lookup s "row") "it") "mtime") then (call_method (construct (ui.lookup s "Date") [(mul (get (get (ui.lookup s "row") "it") "mtime") (num 1000.0))]) "toLocaleDateString" [(call_method (ui.lookup s "Qt") "locale" []), (get (ui.lookup s "Locale") "ShortFormat")]) else (str "")
           color: get (ui.lookup s "Theme") "fgSecondary"
           anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
         SyncBadge
           sync:
-            value46 = if truthy (seq (get (get (ui.lookup s "row") "it") "sync") (str "pending")) then (str "P") else (get (get (ui.lookup s "row") "it") "sync")
-            value46
+            if truthy (seq (get (get (ui.lookup s "row") "it") "sync") (str "pending")) then (str "P") else (get (get (ui.lookup s "row") "it") "sync")
           size: 14.0
           tip:
             (call_method (ui.lookup s "bv") "stateTip" [(get (get (ui.lookup s "row") "it") "sync")])
@@ -476,8 +467,7 @@ def view3 -> ui.Entry
     loading: false
     stack: arr []
     account:
-      value47 = if truthy (get (ui.lookup s "win") "acct") then (get (get (ui.lookup s "win") "acct") "id") else (str "")
-      value47
+      if truthy (get (ui.lookup s "win") "acct") then (get (get (ui.lookup s "win") "acct") "id") else (str "")
     cl: call_method (ui.lookup s "win") "cloudName" [(ui.lookup s "account")]
     google:
       value48 = orElse (lnot (get (ui.lookup s "win") "acct")) (fn () -> Value = (sne (get (get (ui.lookup s "win") "acct") "kind") (str "rclone")))
@@ -490,17 +480,13 @@ def view3 -> ui.Entry
       obj_put value50 "shared" (str "Shared with Me")
       obj_put value50 "shared_drives" (str "Shared Drives")
       obj_put value50 "starred" (str "Starred")
-      value49 = orDefault (get_idx (object value50) (ui.lookup s "section")) (str "My Drive")
-      value49
+      orDefault (get_idx (object value50) (ui.lookup s "section")) (str "My Drive")
     _chkUnchecked:
-      value52 = if truthy (sne (get (ui.lookup s "Qt") "Unchecked") undefined) then (get (ui.lookup s "Qt") "Unchecked") else (num 0.0)
-      value52
+      if truthy (sne (get (ui.lookup s "Qt") "Unchecked") undefined) then (get (ui.lookup s "Qt") "Unchecked") else (num 0.0)
     _chkPartial:
-      value53 = if truthy (sne (get (ui.lookup s "Qt") "PartiallyChecked") undefined) then (get (ui.lookup s "Qt") "PartiallyChecked") else (num 1.0)
-      value53
+      if truthy (sne (get (ui.lookup s "Qt") "PartiallyChecked") undefined) then (get (ui.lookup s "Qt") "PartiallyChecked") else (num 1.0)
     _chkChecked:
-      value54 = if truthy (sne (get (ui.lookup s "Qt") "Checked") undefined) then (get (ui.lookup s "Qt") "Checked") else (num 2.0)
-      value54
+      if truthy (sne (get (ui.lookup s "Qt") "Checked") undefined) then (get (ui.lookup s "Qt") "Checked") else (num 2.0)
     ui.on "visibleChanged" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
       locals = rootScope
       if truthy (lookup context scopeObject locals "visible")
@@ -577,8 +563,7 @@ def view3 -> ui.Entry
           iconName: "list-add|document-new"
           flat: false
           tip:
-            value60 = if truthy (get (ui.lookup s "bv") "google") then (str "Make a new folder, Google Doc, Sheet or Slides here in Google Drive") else (add (str "Make a new folder here in ") (get (ui.lookup s "bv") "cl"))
-            value60
+            if truthy (get (ui.lookup s "bv") "google") then (str "Make a new folder, Google Doc, Sheet or Slides here in Google Drive") else (add (str "Make a new folder here in ") (get (ui.lookup s "bv") "cl"))
           checked: get (ui.lookup s "newMenu") "visible"
           ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "newMenu") "toggle" []))
         GButton
@@ -668,16 +653,12 @@ def view3 -> ui.Entry
           andThen (lnot (get (ui.lookup s "bv") "loading")) (fn () -> Value = (seq (get (get (ui.lookup s "bv") "items") "length") (num 0.0)))
         text:
           if truthy (get (ui.lookup s "bv") "searching")
-            value73 = if truthy (call_method (get (ui.lookup s "bv") "query") "trim" []) then (add (add (str "Nothing found for “") (get (ui.lookup s "bv") "query")) (str "”.")) else (str "Type in the search field to find files.")
-            value73
+            if truthy (call_method (get (ui.lookup s "bv") "query") "trim" []) then (add (add (str "Nothing found for “") (get (ui.lookup s "bv") "query")) (str "”.")) else (str "Type in the search field to find files.")
           else
-            mut value74 = undefined
             if truthy (seq (get (ui.lookup s "bv") "section") (str "shared_drives"))
-              value74 = (str "No shared drives.")
+              (str "No shared drives.")
             else
-              value75 = if truthy (seq (get (ui.lookup s "bv") "section") (str "starred")) then (str "Nothing starred yet.") else (str "This folder is empty.")
-              value74 = value75
-            value74
+              if truthy (seq (get (ui.lookup s "bv") "section") (str "starred")) then (str "Nothing starred yet.") else (str "This folder is empty.")
         color: get (ui.lookup s "Theme") "fgSecondary"
 
 pub def register -> ()

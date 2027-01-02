@@ -267,8 +267,7 @@ def view1 -> ui.Entry
     lastPixelTime: 0.0
     pixelVelocity: 0.0
     debugLeft:
-      value36 = if truthy (get (ui.lookup s "Theme") "wheelDebug") then (num 40.0) else (num 0.0)
-      value36
+      if truthy (get (ui.lookup s "Theme") "wheelDebug") then (num 40.0) else (num 0.0)
     ui.reference "release" 1
     ui.reference "anim" 2
     Timer

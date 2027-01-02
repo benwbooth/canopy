@@ -147,8 +147,7 @@ def view2 -> ui.Entry
           model:
             (arr [(str "Delete in the cloud too"), (str "Only stop syncing them")])
           currentIndex:
-            value13 = if truthy (seq (get (get (ui.lookup s "ss") "s") "sync_offline_deletions") (bool false)) then (num 1.0) else (num 0.0)
-            value13
+            if truthy (seq (get (get (ui.lookup s "ss") "s") "sync_offline_deletions") (bool false)) then (num 1.0) else (num 0.0)
           tip: "What a deletion made while canopy was off means"
           ui.on "activated" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
             locals = rootScope
@@ -275,8 +274,7 @@ def view2 -> ui.Entry
         placeholderText: "socks5://host:1080 or http://user:password@host:3128"
         text:
           value34 = objectOrEmpty (get (get (ui.lookup s "ss") "s") "proxy")
-          value33 = orDefault (get value34 "url") (str "")
-          value33
+          orDefault (get value34 "url") (str "")
         tip: "The proxy's address"
         ui.on "editingFinished" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
           locals = rootScope
@@ -321,8 +319,7 @@ def view2 -> ui.Entry
       GField
         width: get (ui.lookup s "parent") "width"
         text:
-          value37 = orDefault (get (get (ui.lookup s "ss") "s") "client_id") (str "")
-          value37
+          orDefault (get (get (ui.lookup s "ss") "s") "client_id") (str "")
         placeholderText: "1234567890-abc….apps.googleusercontent.com"
         tip: "From Credentials › OAuth 2.0 Client IDs"
         ui.on "editingFinished" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
@@ -336,8 +333,7 @@ def view2 -> ui.Entry
       GField
         width: get (ui.lookup s "parent") "width"
         text:
-          value39 = orDefault (get (get (ui.lookup s "ss") "s") "client_secret") (str "")
-          value39
+          orDefault (get (get (ui.lookup s "ss") "s") "client_secret") (str "")
         echoMode: get (ui.lookup s "TextInput") "Password"
         placeholderText: "GOCSPX-…"
         tip: "Shown next to the client ID (for desktop apps it isn't really secret)"

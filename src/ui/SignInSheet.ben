@@ -244,21 +244,17 @@ pub def GLabel_value_text context:i64 scopeObject:i64 -> Value
 pub def GLabel_value_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value16 = andThen (get (lookup context scopeObject locals "a") "can_sync") (fn () -> Value = (lnot (get (lookup context scopeObject locals "a") "signed_out")))
-  value17 = if truthy value16 then (get (lookup context scopeObject locals "Theme") "fgSecondary") else (get (lookup context scopeObject locals "Theme") "danger")
-  value17
+  if truthy value16 then (get (lookup context scopeObject locals "Theme") "fgSecondary") else (get (lookup context scopeObject locals "Theme") "danger")
 
 pub def GLabel_value_text2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
   if truthy (get (lookup context scopeObject locals "a") "linked")
     (str "Already syncing")
   else
-    mut value19 = undefined
     if truthy (get (lookup context scopeObject locals "a") "signed_out")
-      value19 = (str "Signed out: sign in again")
+      (str "Signed out: sign in again")
     else
-      value20 = if truthy (get (lookup context scopeObject locals "a") "can_sync") then (str "Ready to sync") else (str "Needs permission to see and change all your Drive files")
-      value19 = value20
-    value19
+      if truthy (get (lookup context scopeObject locals "a") "can_sync") then (str "Ready to sync") else (str "Needs permission to see and change all your Drive files")
 
 pub def act_value_primary context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -269,16 +265,14 @@ pub def act_value_text context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value22 = andThen (get (lookup context scopeObject locals "a") "can_sync") (fn () -> Value = (lnot (get (lookup context scopeObject locals "a") "signed_out")))
   if truthy value22
-    value24 = if truthy (get (lookup context scopeObject locals "a") "in_canopy") then (str "Use This") else (str "Sync")
-    value24
+    if truthy (get (lookup context scopeObject locals "a") "in_canopy") then (str "Use This") else (str "Sync")
   else
     (str "Sign In Again…")
 
 pub def act_value_tip context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value25 = andThen (get (lookup context scopeObject locals "a") "can_sync") (fn () -> Value = (lnot (get (lookup context scopeObject locals "a") "signed_out")))
-  value26 = if truthy value25 then (add (str "Keep this account's Google Drive in sync with ~/Canopy/") (get (lookup context scopeObject locals "a") "email")) else (str "Opens Google in your browser: allow “See, edit, create and delete all of your Google Drive files” (canopy syncs every file)")
-  value26
+  if truthy value25 then (add (str "Keep this account's Google Drive in sync with ~/Canopy/") (get (lookup context scopeObject locals "a") "email")) else (str "Opens Google in your browser: allow “See, edit, create and delete all of your Google Drive files” (canopy syncs every file)")
 
 pub def act_clicked context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -381,8 +375,7 @@ pub def PushButton_value_visible context:i64 scopeObject:i64 -> Value
 
 pub def PushButton_value_tip context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value38 = if truthy (get (lookup context scopeObject locals "si") "hasClient") then (str "Open Google's sign-in in your browser") else (str "Paste your client ID and secret first")
-  value38
+  if truthy (get (lookup context scopeObject locals "si") "hasClient") then (str "Open Google's sign-in in your browser") else (str "Paste your client ID and secret first")
 
 pub def si_opened context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -473,8 +466,7 @@ pub def PushButton_value_primary context:i64 scopeObject:i64 -> Value
 
 pub def PushButton_value_tip2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value54 = if truthy (get (get (get (lookup context scopeObject locals "si") "win") "status") "hearth") then (str "Opens Settings › Accounts › Cloud Drives: pick the service (Dropbox, OneDrive, S3…) and sign in, once for all your apps") else (str "Opens grove's Connect to Server, where cloud drives are set up")
-  value54
+  if truthy (get (get (get (lookup context scopeObject locals "si") "win") "status") "hearth") then (str "Opens Settings › Accounts › Cloud Drives: pick the service (Dropbox, OneDrive, S3…) and sign in, once for all your apps") else (str "Opens grove's Connect to Server, where cloud drives are set up")
 
 pub def BusyDots_value_running context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -503,13 +495,11 @@ pub def GLabel_value_visible context:i64 scopeObject:i64 -> Value
 
 pub def GLabel_value_text4 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value60 = if truthy (get (get (lookup context scopeObject locals "si") "hearth") "registered") then (str "No Google account in Internet Accounts yet.") else (str "Google sign-in isn't set up in Internet Accounts yet: Settings walks you through it once (about five minutes).")
-  value60
+  if truthy (get (get (lookup context scopeObject locals "si") "hearth") "registered") then (str "No Google account in Internet Accounts yet.") else (str "Google sign-in isn't set up in Internet Accounts yet: Settings walks you through it once (about five minutes).")
 
 pub def GButton_value_text context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value61 = if truthy (get (get (lookup context scopeObject locals "si") "hearth") "registered") then (str "Add a Google Account in Settings…") else (str "Set Up Google in Settings…")
-  value61
+  if truthy (get (get (lookup context scopeObject locals "si") "hearth") "registered") then (str "Add a Google Account in Settings…") else (str "Set Up Google in Settings…")
 
 pub def GButton_clicked context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope

@@ -32,8 +32,7 @@ def view1 -> ui.Entry
     tip: ""
     indent: 0.0
     width:
-      value0 = if truthy (get (ui.lookup s "ListView") "view") then (get (get (ui.lookup s "ListView") "view") "width") else (get (ui.lookup s "parent") "width")
-      value0
+      if truthy (get (ui.lookup s "ListView") "view") then (get (get (ui.lookup s "ListView") "view") "width") else (get (ui.lookup s "parent") "width")
     height: get (ui.lookup s "Theme") "sidebarRow"
     Rectangle
       anchors.fill: ui.lookup s "parent"
@@ -44,8 +43,7 @@ def view1 -> ui.Entry
         if truthy (get (ui.lookup s "r") "selected")
           (get (ui.lookup s "Theme") "accent")
         else
-          value2 = if truthy (get (ui.lookup s "ma") "containsMouse") then (get (ui.lookup s "Theme") "hover") else (str "transparent")
-          value2
+          if truthy (get (ui.lookup s "ma") "containsMouse") then (get (ui.lookup s "Theme") "hover") else (str "transparent")
     Row
       anchors.left: get (ui.lookup s "parent") "left"
       anchors.leftMargin: add (num 16.0) (get (ui.lookup s "r") "indent")
@@ -56,13 +54,11 @@ def view1 -> ui.Entry
         size: 16.0
         anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
         tint:
-          value3 = if truthy (get (ui.lookup s "r") "selected") then (get (ui.lookup s "Theme") "accentText") else (str "transparent")
-          value3
+          if truthy (get (ui.lookup s "r") "selected") then (get (ui.lookup s "Theme") "accentText") else (str "transparent")
       GLabel
         text: get (ui.lookup s "r") "label"
         color:
-          value4 = if truthy (get (ui.lookup s "r") "selected") then (get (ui.lookup s "Theme") "accentText") else (get (ui.lookup s "Theme") "fg")
-          value4
+          if truthy (get (ui.lookup s "r") "selected") then (get (ui.lookup s "Theme") "accentText") else (get (ui.lookup s "Theme") "fg")
         width:
           (call_method (ui.lookup s "Math") "min" [(ui.lookup s "implicitWidth"), (sub (sub (get (ui.lookup s "sb") "width") (num 90.0)) (get (ui.lookup s "r") "indent"))])
     Rectangle
@@ -78,8 +74,7 @@ def view1 -> ui.Entry
         if truthy (get (ui.lookup s "r") "selected")
           (call_method (ui.lookup s "Qt") "rgba" [(num 1.0), (num 1.0), (num 1.0), (num 0.25)])
         else
-          value6 = if truthy (get (ui.lookup s "r") "alert") then (get (ui.lookup s "Theme") "danger") else (get (ui.lookup s "Theme") "field")
-          value6
+          if truthy (get (ui.lookup s "r") "alert") then (get (ui.lookup s "Theme") "danger") else (get (ui.lookup s "Theme") "field")
       GLabel
         @id n
         anchors.centerIn: ui.lookup s "parent"
@@ -90,8 +85,7 @@ def view1 -> ui.Entry
         ui.value "bold" (bool true) "font"
         color:
           value7 = orElse (get (ui.lookup s "r") "alert") (fn () -> Value = (get (ui.lookup s "r") "selected"))
-          value8 = if truthy value7 then (str "white") else (get (ui.lookup s "Theme") "fgSecondary")
-          value8
+          if truthy value7 then (str "white") else (get (ui.lookup s "Theme") "fgSecondary")
     MouseArea
       @id ma
       anchors.fill: ui.lookup s "parent"
@@ -174,8 +168,7 @@ def view3 -> ui.Entry
       value10
     phase:
       value14 = objectOrEmpty (get (ui.lookup s "a") "state")
-      value13 = orDefault (get value14 "phase") (str "")
-      value13
+      orDefault (get value14 "phase") (str "")
     google: sne (get (ui.lookup s "a") "kind") (str "rclone")
     width: get (ui.lookup s "col") "width"
     Sidebar.Header_
@@ -183,31 +176,24 @@ def view3 -> ui.Entry
         if truthy (ui.lookup s "google")
           (get (ui.lookup s "a") "email")
         else
-          value17 = orElse (get (ui.lookup s "a") "name") (fn () -> Value = (get (ui.lookup s "a") "email"))
-          value17
+          orElse (get (ui.lookup s "a") "name") (fn () -> Value = (get (ui.lookup s "a") "email"))
       menu: true
       sync:
         if truthy (get (ui.lookup s "a") "paused")
           (str "paused")
         else
-          value19 = if truthy (seq (ui.lookup s "phase") (str "idle")) then (str "synced") else (ui.lookup s "phase")
-          value19
+          if truthy (seq (ui.lookup s "phase") (str "idle")) then (str "synced") else (ui.lookup s "phase")
       tip:
         if truthy (seq (ui.lookup s "phase") (str "signed_out"))
           (str "Sign in again to keep syncing")
         else
-          mut value21 = undefined
           if truthy (seq (ui.lookup s "phase") (str "offline"))
-            value21 = (str "Offline")
+            (str "Offline")
           else
-            mut value22 = undefined
             if (truthy (get (ui.lookup s "a") "paused")) or (truthy (seq (ui.lookup s "phase") (str "paused")))
-              value22 = (str "Paused")
+              (str "Paused")
             else
-              value23 = if truthy (seq (ui.lookup s "phase") (str "syncing")) then (str "Syncing…") else (str "Up to date")
-              value22 = value23
-            value21 = value22
-          value21
+              if truthy (seq (ui.lookup s "phase") (str "syncing")) then (str "Syncing…") else (str "Up to date")
       ui.on "settings" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
         locals = rootScope
         invoke context scopeObject locals "accountSheetOpen" [(get (lookup context scopeObject locals "a") "id")]
@@ -223,8 +209,7 @@ def view3 -> ui.Entry
     Sidebar.Row_
       width: get (ui.lookup s "col") "width"
       label:
-        value24 = if truthy (ui.lookup s "google") then (str "My Drive") else (str "All Files")
-        value24
+        if truthy (ui.lookup s "google") then (str "My Drive") else (str "All Files")
       icon: "folder-cloud|folder-remote"
       selected:
         value26 = andThen (seq (get (get (ui.lookup s "sb") "win") "page") (str "browse")) (fn () -> Value = (seq (get (get (ui.lookup s "sb") "win") "account") (get (ui.lookup s "a") "id")))

@@ -71,8 +71,7 @@ def view1 -> ui.Entry
       spacing: 8.0
       GLabel
         text:
-          value5 = if truthy (get (ui.lookup s "h") "signin") then (str "Sign in again") else (add (add (str "Syncing “") (get (ui.lookup s "h") "name")) (str "” is paused"))
-          value5
+          if truthy (get (ui.lookup s "h") "signin") then (str "Sign in again") else (add (add (str "Syncing “") (get (ui.lookup s "h") "name")) (str "” is paused"))
         font.weight: get (ui.lookup s "Font") "DemiBold"
       GLabel
         width: get (ui.lookup s "parent") "width"
@@ -188,8 +187,7 @@ def view2 -> ui.Entry
         width: get (ui.lookup s "parent") "width"
         SyncBadge
           sync:
-            value17 = if truthy (seq (get (get (ui.lookup s "card") "r") "kind") (str "conflict")) then (str "C") else (str "E")
-            value17
+            if truthy (seq (get (get (ui.lookup s "card") "r") "kind") (str "conflict")) then (str "C") else (str "E")
           size: 16.0
           anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
         GLabel
@@ -267,22 +265,18 @@ def view2 -> ui.Entry
               undefined
           PushButton
             text:
-              value24 = if truthy (seq (get (get (ui.lookup s "card") "r") "sub") (str "local_delete_cloud_edit")) then (str "Delete It") else (str "Keep This Computer's")
-              value24
+              if truthy (seq (get (get (ui.lookup s "card") "r") "sub") (str "local_delete_cloud_edit")) then (str "Delete It") else (str "Keep This Computer's")
             tip:
-              value25 = if truthy (seq (get (get (ui.lookup s "card") "r") "sub") (str "local_delete_cloud_edit")) then (add (add (add (add (str "Delete it in ") (call_method (get (ui.lookup s "iv") "win") "cloudName" [(get (get (ui.lookup s "card") "r") "account")])) (str " too (it goes to ")) (call_method (get (ui.lookup s "iv") "win") "trashName" [(get (get (ui.lookup s "card") "r") "account")])) (str ")")) else (add (add (str "Upload this computer's version over ") (call_method (get (ui.lookup s "iv") "win") "cloudName" [(get (get (ui.lookup s "card") "r") "account")])) (str "'s"))
-              value25
+              if truthy (seq (get (get (ui.lookup s "card") "r") "sub") (str "local_delete_cloud_edit")) then (add (add (add (add (str "Delete it in ") (call_method (get (ui.lookup s "iv") "win") "cloudName" [(get (get (ui.lookup s "card") "r") "account")])) (str " too (it goes to ")) (call_method (get (ui.lookup s "iv") "win") "trashName" [(get (get (ui.lookup s "card") "r") "account")])) (str ")")) else (add (add (str "Upload this computer's version over ") (call_method (get (ui.lookup s "iv") "win") "cloudName" [(get (get (ui.lookup s "card") "r") "account")])) (str "'s"))
             ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
               locals = rootScope
               call_method (lookup context scopeObject locals "iv") "resolve" [(get (lookup context scopeObject locals "card") "r"), (str "keep_local"), (get (lookup context scopeObject locals "always") "checked")]
               undefined
           PushButton
             text:
-              value26 = if truthy (seq (get (get (ui.lookup s "card") "r") "sub") (str "local_edit_cloud_delete")) then (str "Delete It") else (add (add (str "Keep ") (call_method (get (ui.lookup s "iv") "win") "cloudName" [(get (get (ui.lookup s "card") "r") "account")])) (str "'s"))
-              value26
+              if truthy (seq (get (get (ui.lookup s "card") "r") "sub") (str "local_edit_cloud_delete")) then (str "Delete It") else (add (add (str "Keep ") (call_method (get (ui.lookup s "iv") "win") "cloudName" [(get (get (ui.lookup s "card") "r") "account")])) (str "'s"))
             tip:
-              value27 = if truthy (seq (get (get (ui.lookup s "card") "r") "sub") (str "local_edit_cloud_delete")) then (str "Delete it here too (it goes to the Trash)") else (add (add (str "Download ") (call_method (get (ui.lookup s "iv") "win") "cloudName" [(get (get (ui.lookup s "card") "r") "account")])) (str "'s version; this computer's goes to the Trash"))
-              value27
+              if truthy (seq (get (get (ui.lookup s "card") "r") "sub") (str "local_edit_cloud_delete")) then (str "Delete it here too (it goes to the Trash)") else (add (add (str "Download ") (call_method (get (ui.lookup s "iv") "win") "cloudName" [(get (get (ui.lookup s "card") "r") "account")])) (str "'s version; this computer's goes to the Trash"))
             ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
               locals = rootScope
               call_method (lookup context scopeObject locals "iv") "resolve" [(get (lookup context scopeObject locals "card") "r"), (str "keep_cloud"), (get (lookup context scopeObject locals "always") "checked")]
@@ -295,8 +289,7 @@ def view2 -> ui.Entry
 pub def iv_shownCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
   locals = childScope parentEnv
   obj_put locals "r" (arg arguments 0)
-  value28 = if truthy (lookup context scopeObject locals "conflicts") then (seq (get (lookup context scopeObject locals "r") "kind") (str "conflict")) else (sne (get (lookup context scopeObject locals "r") "kind") (str "conflict"))
-  value28
+  if truthy (lookup context scopeObject locals "conflicts") then (seq (get (lookup context scopeObject locals "r") "kind") (str "conflict")) else (sne (get (lookup context scopeObject locals "r") "kind") (str "conflict"))
 
 pub def iv_heldNowCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
   locals = childScope parentEnv
@@ -376,8 +369,7 @@ def view3 -> ui.Entry
       locals = rootScope
       (call_method (lookup context scopeObject locals "rows") "filter" [(fun "" (fn (invocation:Call) -> Value = iv_shownCallback context scopeObject locals invocation.args))])
     held:
-      value29 = if truthy (ui.lookup s "heldKey") then (call_method (ui.lookup s "JSON") "parse" [(ui.lookup s "heldKey")]) else (arr [])
-      value29
+      if truthy (ui.lookup s "heldKey") then (call_method (ui.lookup s "JSON") "parse" [(ui.lookup s "heldKey")]) else (arr [])
     heldKey: call_method (ui.lookup s "JSON") "stringify" [(ui.lookup s "heldNow")]
     ui.bind "heldNow" fn (context:i64, scopeObject:i64) -> ui.Value
       locals = rootScope
@@ -397,8 +389,7 @@ def view3 -> ui.Entry
         ui.value "leftMargin" (num 20.0) "anchors"
         anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
         text:
-          value45 = if truthy (get (ui.lookup s "iv") "conflicts") then (str "Conflicts") else (str "Needs Attention")
-          value45
+          if truthy (get (ui.lookup s "iv") "conflicts") then (str "Conflicts") else (str "Needs Attention")
         font.pixelSize: get (ui.lookup s "Theme") "title"
         font.weight: get (ui.lookup s "Font") "DemiBold"
       Row
@@ -453,8 +444,7 @@ def view3 -> ui.Entry
         Item
           width: 1.0
           height:
-            value50 = if truthy (get (get (ui.lookup s "iv") "held") "length") then (num 4.0) else (num 0.0)
-            value50
+            if truthy (get (get (ui.lookup s "iv") "held") "length") then (num 4.0) else (num 0.0)
       KineticWheel
         flickable: ui.lookup s "list"
         notch: 120.0
@@ -464,8 +454,7 @@ def view3 -> ui.Entry
           value51 = andThen (seq (get (get (ui.lookup s "iv") "shown") "length") (num 0.0)) (fn () -> Value = (seq (get (get (ui.lookup s "iv") "held") "length") (num 0.0)))
           andThen (seq (get (get (ui.lookup s "iv") "shown") "length") (num 0.0)) (fn () -> Value = (seq (get (get (ui.lookup s "iv") "held") "length") (num 0.0)))
         text:
-          value52 = if truthy (get (ui.lookup s "iv") "conflicts") then (str "No conflicts. When a file changes in two places, you'll choose here (or canopy keeps both, as set in Account settings).") else (str "Everything is syncing fine.")
-          value52
+          if truthy (get (ui.lookup s "iv") "conflicts") then (str "No conflicts. When a file changes in two places, you'll choose here (or canopy keeps both, as set in Account settings).") else (str "Everything is syncing fine.")
         color: get (ui.lookup s "Theme") "fgSecondary"
         width:
           (call_method (ui.lookup s "Math") "min" [(ui.lookup s "implicitWidth"), (sub (get (ui.lookup s "list") "width") (num 60.0))])

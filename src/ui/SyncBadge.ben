@@ -13,29 +13,21 @@ pub def Rectangle_value_color context:i64 scopeObject:i64 -> Value
   if truthy (seq (get (lookup context scopeObject locals "b") "kind") (str "ok"))
     (get (lookup context scopeObject locals "Theme") "good")
   else
-    mut value3 = undefined
     if truthy (seq (get (lookup context scopeObject locals "b") "kind") (str "busy"))
-      value3 = (get (lookup context scopeObject locals "Theme") "accent")
+      (get (lookup context scopeObject locals "Theme") "accent")
     else
       value4 = orElse (seq (get (lookup context scopeObject locals "b") "kind") (str "error")) (fn () -> Value = (seq (get (lookup context scopeObject locals "b") "kind") (str "conflict")))
-      mut value5 = undefined
       if truthy value4
-        value5 = (get (lookup context scopeObject locals "Theme") "danger")
+        (get (lookup context scopeObject locals "Theme") "danger")
       else
-        mut value6 = undefined
         if truthy (seq (get (lookup context scopeObject locals "b") "kind") (str "partial"))
-          value6 = (call_method (lookup context scopeObject locals "Qt") "rgba" [(get (get (lookup context scopeObject locals "Theme") "good") "r"), (get (get (lookup context scopeObject locals "Theme") "good") "g"), (get (get (lookup context scopeObject locals "Theme") "good") "b"), (num 0.55)])
+          (call_method (lookup context scopeObject locals "Qt") "rgba" [(get (get (lookup context scopeObject locals "Theme") "good") "r"), (get (get (lookup context scopeObject locals "Theme") "good") "g"), (get (get (lookup context scopeObject locals "Theme") "good") "b"), (num 0.55)])
         else
-          value7 = if truthy (seq (get (lookup context scopeObject locals "b") "kind") (str "cloud")) then (str "transparent") else (get (lookup context scopeObject locals "Theme") "fgTertiary")
-          value6 = value7
-        value5 = value6
-      value3 = value5
-    value3
+          if truthy (seq (get (lookup context scopeObject locals "b") "kind") (str "cloud")) then (str "transparent") else (get (lookup context scopeObject locals "Theme") "fgTertiary")
 
 pub def Rectangle_border_width context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value8 = if truthy (seq (get (lookup context scopeObject locals "b") "kind") (str "cloud")) then (num 1.2) else (num 0.0)
-  value8
+  if truthy (seq (get (lookup context scopeObject locals "b") "kind") (str "cloud")) then (num 1.2) else (num 0.0)
 
 pub def mark_font_pixelSize context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -74,8 +66,7 @@ def view1 -> ui.Entry
       obj_put value1 "partial" (str "partial")
       obj_put value1 "cloud" (str "cloud")
       obj_put value1 "empty" (str "cloud")
-      value0 = orDefault (get_idx (object value1) (ui.lookup s "sync")) (str "")
-      value0
+      orDefault (get_idx (object value1) (ui.lookup s "sync")) (str "")
     width: ui.lookup s "size"
     height: ui.lookup s "size"
     visible: sne (ui.lookup s "kind") (str "")
@@ -102,11 +93,9 @@ def view1 -> ui.Entry
         obj_put value10 "ignored" (str "–")
         obj_put value10 "partial" (str "✓")
         obj_put value10 "cloud" (str "☁")
-        value9 = orDefault (get_idx (object value10) (get (ui.lookup s "b") "kind")) (str "")
-        value9
+        orDefault (get_idx (object value10) (get (ui.lookup s "b") "kind")) (str "")
       color:
-        value11 = if truthy (seq (get (ui.lookup s "b") "kind") (str "cloud")) then (get (ui.lookup s "Theme") "fgSecondary") else (str "white")
-        value11
+        if truthy (seq (get (ui.lookup s "b") "kind") (str "cloud")) then (get (ui.lookup s "Theme") "fgSecondary") else (str "white")
       ui.bind "pixelSize" mark_font_pixelSize "font"
       ui.value "bold" (bool true) "font"
       ui.on "textChanged" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value

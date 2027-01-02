@@ -35,8 +35,7 @@ def view1 -> ui.Entry
     font.family: get (ui.lookup s "Theme") "mono"
     font.pixelSize: get (ui.lookup s "Theme") "small"
     color:
-      value5 = if truthy (call_method (new_regexp "trash|Trash|stop syncing" "") "test" [(ui.lookup s "modelData")]) then (get (ui.lookup s "Theme") "danger") else (get (ui.lookup s "Theme") "fgSecondary")
-      value5
+      if truthy (call_method (new_regexp "trash|Trash|stop syncing" "") "test" [(ui.lookup s "modelData")]) then (get (ui.lookup s "Theme") "danger") else (get (ui.lookup s "Theme") "fgSecondary")
     elide: get (ui.lookup s "Text") "ElideMiddle"
 
 pub def buildColumn_delegate buildRequest:ui_core.BuildReq -> i64
@@ -61,8 +60,7 @@ def view2 -> ui.Entry
       visible: lnot (lnot (get (ui.lookup s "modelData") "held"))
       width: get (ui.lookup s "parent") "width"
       text:
-        value8 = orDefault (get (ui.lookup s "modelData") "held") (str "")
-        value8
+        orDefault (get (ui.lookup s "modelData") "held") (str "")
       color: get (ui.lookup s "Theme") "danger"
       wrapMode: get (ui.lookup s "Text") "Wrap"
       elide: get (ui.lookup s "Text") "ElideNone"

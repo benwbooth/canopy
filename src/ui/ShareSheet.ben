@@ -83,13 +83,11 @@ def view1 -> ui.Entry
         text:
           value7 = orElse (get (ui.lookup s "p") "displayName") (fn () -> Value = (get (ui.lookup s "p") "emailAddress"))
           value6 = orElse (value7) (fn () -> Value = (get (ui.lookup s "p") "domain"))
-          value5 = orDefault value6 (str "")
-          value5
+          orDefault value6 (str "")
       GLabel
         width: get (ui.lookup s "parent") "width"
         text:
-          value8 = orDefault (get (ui.lookup s "p") "emailAddress") (str "")
-          value8
+          orDefault (get (ui.lookup s "p") "emailAddress") (str "")
         color: get (ui.lookup s "Theme") "fgSecondary"
         font.pixelSize: get (ui.lookup s "Theme") "small"
     GLabel
@@ -176,8 +174,7 @@ def view2 -> ui.Entry
     error: ""
     ui.bind "anyone" fn (context:i64, scopeObject:i64) -> ui.Value
       locals = rootScope
-      value12 = orDefault (call_method (lookup context scopeObject locals "perms") "find" [(fun "" (fn (invocation:Call) -> Value = (seq (get (arg invocation.args 0) "type") (str "anyone"))))]) nullValue
-      value12
+      orDefault (call_method (lookup context scopeObject locals "perms") "find" [(fun "" (fn (invocation:Call) -> Value = (seq (get (arg invocation.args 0) "type") (str "anyone"))))]) nullValue
     ui.bind "people" fn (context:i64, scopeObject:i64) -> ui.Value
       locals = rootScope
       (call_method (lookup context scopeObject locals "perms") "filter" [(fun "" (fn (invocation:Call) -> Value = (sne (get (arg invocation.args 0) "type") (str "anyone"))))])
@@ -193,8 +190,7 @@ def view2 -> ui.Entry
       obj_put value15 "t" (str "Editor")
       (arr [(object value13), (object value14), (object value15)])
     title:
-      value16 = if truthy (ui.lookup s "item") then (add (add (str "Share “") (get (ui.lookup s "item") "name")) (str "”")) else (str "Share")
-      value16
+      if truthy (ui.lookup s "item") then (add (add (str "Share “") (get (ui.lookup s "item") "name")) (str "”")) else (str "Share")
     width:
       value17 = if truthy (ui.lookup s "parent") then (sub (get (ui.lookup s "parent") "width") (num 40.0)) else (num 600.0)
       (call_method (ui.lookup s "Math") "min" [value17, (call_method (ui.lookup s "Math") "round" [(mul (num 540.0) (get (ui.lookup s "Theme") "pt"))])])
@@ -221,8 +217,7 @@ def view2 -> ui.Entry
             (sub (sub (get (ui.lookup s "parent") "width") (get (ui.lookup s "copy") "width")) (num 8.0))
           readOnly: true
           text:
-            value19 = if truthy (get (ui.lookup s "sh") "item") then (get (get (ui.lookup s "sh") "item") "web") else (str "")
-            value19
+            if truthy (get (ui.lookup s "sh") "item") then (get (get (ui.lookup s "sh") "item") "web") else (str "")
           tip: "This file's address on Google Drive"
         PushButton
           @id copy
@@ -244,8 +239,7 @@ def view2 -> ui.Entry
           model:
             (arr [(str "Only people added below"), (str "Anyone with the link")])
           currentIndex:
-            value20 = if truthy (get (ui.lookup s "sh") "anyone") then (num 1.0) else (num 0.0)
-            value20
+            if truthy (get (ui.lookup s "sh") "anyone") then (num 1.0) else (num 0.0)
           tip: "Who can open it with just the link"
           ui.on "activated" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
             locals = rootScope
@@ -263,8 +257,7 @@ def view2 -> ui.Entry
             locals = rootScope
             (call_method (get (lookup context scopeObject locals "sh") "roles") "map" [(fun "" (fn (invocation:Call) -> Value = (get (arg invocation.args 0) "t")))])
           currentIndex:
-            value23 = if truthy (get (ui.lookup s "sh") "anyone") then (call_method (ui.lookup s "sh") "roleIndex" [(get (get (ui.lookup s "sh") "anyone") "role")]) else (num 0.0)
-            value23
+            if truthy (get (ui.lookup s "sh") "anyone") then (call_method (ui.lookup s "sh") "roleIndex" [(get (get (ui.lookup s "sh") "anyone") "role")]) else (num 0.0)
           tip: "What people with the link can do"
           ui.on "activated" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
             locals = rootScope

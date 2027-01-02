@@ -177,8 +177,7 @@ def view2 -> ui.Entry
       ui.value "rightMargin" (num 10.0) "anchors"
       radius: get (ui.lookup s "Theme") "radius"
       color:
-        value18 = if truthy (get (ui.lookup s "rowHover") "hovered") then (get (ui.lookup s "Theme") "hover") else (str "transparent")
-        value18
+        if truthy (get (ui.lookup s "rowHover") "hovered") then (get (ui.lookup s "Theme") "hover") else (str "transparent")
     GIcon
       @id ic
       x: 22.0
@@ -220,8 +219,7 @@ def view2 -> ui.Entry
       ui.value "rightMargin" (num 18.0) "anchors"
       anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
       opacity:
-        value22 = if truthy (get (ui.lookup s "rowHover") "hovered") then (num 1.0) else (num 0.0)
-        value22
+        if truthy (get (ui.lookup s "rowHover") "hovered") then (num 1.0) else (num 0.0)
       iconName: "folder-open"
       tip: "Show in its folder"
       ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
@@ -337,8 +335,7 @@ def view3 -> ui.Entry
     ui.bind "filters" av_value_filters
     ui.bind "shown" fn (context:i64, scopeObject:i64) -> ui.Value
       locals = rootScope
-      value29 = if truthy (seq (lookup context scopeObject locals "filter") (num 0.0)) then (lookup context scopeObject locals "rows") else (call_method (lookup context scopeObject locals "rows") "filter" [(fun "" (fn (invocation:Call) -> Value = av_shownCallback context scopeObject locals invocation.args))])
-      value29
+      if truthy (seq (lookup context scopeObject locals "filter") (num 0.0)) then (lookup context scopeObject locals "rows") else (call_method (lookup context scopeObject locals "rows") "filter" [(fun "" (fn (invocation:Call) -> Value = av_shownCallback context scopeObject locals invocation.args))])
     shownFilter: neg (num 1.0)
     ui.on "shownChanged" av_shownChanged
     ui.on "visibleChanged" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
@@ -396,8 +393,7 @@ def view3 -> ui.Entry
         visible:
           (seq (get (get (ui.lookup s "av") "shown") "length") (num 0.0))
         text:
-          value42 = if truthy (get (get (ui.lookup s "av") "rows") "length") then (str "Nothing of this kind yet.") else (str "Nothing has happened yet. Changes show up here as canopy syncs them.")
-          value42
+          if truthy (get (get (ui.lookup s "av") "rows") "length") then (str "Nothing of this kind yet.") else (str "Nothing has happened yet. Changes show up here as canopy syncs them.")
         color: get (ui.lookup s "Theme") "fgSecondary"
 
 pub def register -> ()

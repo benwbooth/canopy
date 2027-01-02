@@ -75,8 +75,7 @@ def view1 -> ui.Entry
     mode: 0.0
     acctIndex: 0.0
     cl:
-      value3 = if truthy (get (get (ui.lookup s "win") "accounts") "length") then (call_method (ui.lookup s "win") "cloudName" [(get (get_idx (get (ui.lookup s "win") "accounts") (call_method (ui.lookup s "Math") "min" [(ui.lookup s "acctIndex"), (sub (get (get (ui.lookup s "win") "accounts") "length") (num 1.0))])) "id")]) else (str "Google Drive")
-      value3
+      if truthy (get (get (ui.lookup s "win") "accounts") "length") then (call_method (ui.lookup s "win") "cloudName" [(get (get_idx (get (ui.lookup s "win") "accounts") (call_method (ui.lookup s "Math") "min" [(ui.lookup s "acctIndex"), (sub (get (get (ui.lookup s "win") "accounts") "length") (num 1.0))])) "id")]) else (str "Google Drive")
     error: ""
     modes:
       value4 = new_obj

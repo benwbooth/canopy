@@ -62,8 +62,7 @@ def view1 -> ui.Entry
     held:
       value4 = objectOrEmpty (get (get (ui.lookup s "fv") "acct") "state")
       value3 = objectOrEmpty (get value4 "held")
-      value2 = orDefault (get_idx value3 (get (ui.lookup s "r") "id")) (str "")
-      value2
+      orDefault (get_idx value3 (get (ui.lookup s "r") "id")) (str "")
     width: get (ui.lookup s "list") "width"
     height:
       (add (get (ui.lookup s "col") "implicitHeight") (num 24.0))
@@ -84,8 +83,7 @@ def view1 -> ui.Entry
             if truthy (seq (get (get (ui.lookup s "card") "r") "kind") (str "my_drive"))
               (str "folder-cloud|folder-remote")
             else
-              value8 = if truthy (seq (get (get (ui.lookup s "card") "r") "kind") (str "shared_drive")) then (str "network-server|folder-remote") else (str "folder-sync|folder")
-              value8
+              if truthy (seq (get (get (ui.lookup s "card") "r") "kind") (str "shared_drive")) then (str "network-server|folder-remote") else (str "folder-sync|folder")
           size: 28.0
           anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
         Column
@@ -107,19 +105,15 @@ def view1 -> ui.Entry
             if truthy (get (ui.lookup s "card") "held")
               (str "error")
             else
-              mut value10 = undefined
               if truthy (get (get (ui.lookup s "fv") "acct") "paused")
-                value10 = (str "paused")
+                (str "paused")
               else
                 value11 = objectOrEmpty (get (get (ui.lookup s "fv") "acct") "state")
-                value13 = if truthy (seq (get value11 "phase") (str "syncing")) then (str "syncing") else (str "synced")
-                value10 = value13
-              value10
+                if truthy (seq (get value11 "phase") (str "syncing")) then (str "syncing") else (str "synced")
           size: 18.0
           anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
           tip:
-            value14 = orDefault (get (ui.lookup s "card") "held") (str "")
-            value14
+            orDefault (get (ui.lookup s "card") "held") (str "")
         GButton
           text: "Review"
           flat: false
@@ -208,8 +202,7 @@ def view2 -> ui.Entry
       (call_method (ui.lookup s "win") "cloudName" [value19])
     roots:
       if truthy (ui.lookup s "acct")
-        value21 = orElse (get (ui.lookup s "acct") "roots") (fn () -> Value = (arr []))
-        value21
+        orElse (get (ui.lookup s "acct") "roots") (fn () -> Value = (arr []))
       else
         (arr [])
     ui.bind "rootKey" fn (context:i64, scopeObject:i64) -> ui.Value
@@ -261,8 +254,7 @@ def view2 -> ui.Entry
       clip: true
       spacing: 10.0
       model:
-        value25 = if truthy (get (ui.lookup s "fv") "rootKey") then (call_method (get (ui.lookup s "fv") "rootKey") "split" [(str "\n")]) else (arr [])
-        value25
+        if truthy (get (ui.lookup s "fv") "rootKey") then (call_method (get (ui.lookup s "fv") "rootKey") "split" [(str "\n")]) else (arr [])
       @attached ScrollBar
         ui.reference "vertical" 5
       ui.delegate "delegate" "Rectangle" buildRectangle_delegate

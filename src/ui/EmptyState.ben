@@ -60,12 +60,10 @@ def view1 -> ui.Entry
           if truthy (get (get (get (ui.lookup s "es") "win") "status") "hearth")
             (str "Your Google accounts from Settings › Internet Accounts are offered there.")
           else
-            mut value1 = undefined
             if truthy (get (get (get (ui.lookup s "es") "win") "status") "has_client")
-              value1 = (str "")
+              (str "")
             else
-              value1 = (str "First time? canopy needs a Google Cloud sign-in client of your own (five minutes, once). Add Google Account walks you through it.")
-            value1
+              (str "First time? canopy needs a Google Cloud sign-in client of your own (five minutes, once). Add Google Account walks you through it.")
 
 pub def register -> ()
   ui_items.init

@@ -522,8 +522,7 @@ pub def cloudName context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "a" (call_method (lookup context scopeObject locals "accounts") "find" [(fun "" onResult7)])
   value49 = andThen (lookup context scopeObject locals "a") (fn () -> Value = (seq (get (lookup context scopeObject locals "a") "kind") (str "rclone")))
   value50 = if truthy value49
-    value51 = orDefault (get (lookup context scopeObject locals "a") "name") (str "the cloud")
-    value51
+    orDefault (get (lookup context scopeObject locals "a") "name") (str "the cloud")
   else
     (str "Google Drive")
   return value50
@@ -534,11 +533,9 @@ pub def accountLabel context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "a" (arg arguments 0)
   value52 = andThen (lookup context scopeObject locals "a") (fn () -> Value = (seq (get (lookup context scopeObject locals "a") "kind") (str "rclone")))
   value53 = if truthy value52
-    value54 = orElse (get (lookup context scopeObject locals "a") "name") (fn () -> Value = (get (lookup context scopeObject locals "a") "email"))
-    value54
+    orElse (get (lookup context scopeObject locals "a") "name") (fn () -> Value = (get (lookup context scopeObject locals "a") "email"))
   else
-    value55 = if truthy (lookup context scopeObject locals "a") then (get (lookup context scopeObject locals "a") "email") else (str "")
-    value55
+    if truthy (lookup context scopeObject locals "a") then (get (lookup context scopeObject locals "a") "email") else (str "")
   return value53
   undefined
 
@@ -552,8 +549,7 @@ pub def trashName context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "a" (call_method (lookup context scopeObject locals "accounts") "find" [(fun "" onResult8)])
   value56 = andThen (lookup context scopeObject locals "a") (fn () -> Value = (seq (get (lookup context scopeObject locals "a") "kind") (str "rclone")))
   value57 = if truthy value56
-    value58 = orDefault (get (lookup context scopeObject locals "a") "trash_label") (str "the cloud's trash")
-    value58
+    orDefault (get (lookup context scopeObject locals "a") "trash_label") (str "the cloud's trash")
   else
     (str "Google Drive's trash (kept 30 days)")
   return value57
@@ -644,8 +640,7 @@ pub def win_value_accountKey context:i64 scopeObject:i64 -> Value
 
 pub def win_value_accountIds context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value70 = if truthy (lookup context scopeObject locals "accountKey") then (call_method (lookup context scopeObject locals "accountKey") "split" [(str "\n")]) else (arr [])
-  value70
+  if truthy (lookup context scopeObject locals "accountKey") then (call_method (lookup context scopeObject locals "accountKey") "split" [(str "\n")]) else (arr [])
 
 pub def win_value_overall context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -667,8 +662,7 @@ pub def win_value_defaultSidebarWidth context:i64 scopeObject:i64 -> Value
 
 pub def win_value_sidebarReveal context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value74 = if truthy (get (lookup context scopeObject locals "win") "sidebarShown") then (num 1.0) else (num 0.0)
-  value74
+  if truthy (get (lookup context scopeObject locals "win") "sidebarShown") then (num 1.0) else (num 0.0)
 
 pub def win_value_transfers context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -684,8 +678,7 @@ pub def win_value_acct context:i64 scopeObject:i64 -> Value
   mut value77 = (call_method (lookup context scopeObject locals "accounts") "find" [(fun "" (fn (invocation:Call) -> Value = (seq (get (arg invocation.args 0) "id") (lookup context scopeObject locals "account"))))])
   if not (truthy value77)
     value77 = (get_idx (lookup context scopeObject locals "accounts") (num 0.0))
-  value76 = orDefault value77 nullValue
-  value76
+  orDefault value77 nullValue
 
 pub def bind_errorCount_65Callback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
   locals = childScope parentEnv
@@ -770,8 +763,7 @@ pub def win_value_testing context:i64 scopeObject:i64 -> Value
 
 pub def win_value_testSteps context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value108 = if truthy (lookup context scopeObject locals "testSpec") then (call_method (call_method (lookup context scopeObject locals "testSpec") "split" [(str ";")]) "filter" [(fun "" (fn (invocation:Call) -> Value = (arg invocation.args 0)))]) else (arr [])
-  value108
+  if truthy (lookup context scopeObject locals "testSpec") then (call_method (call_method (lookup context scopeObject locals "testSpec") "split" [(str ";")]) "filter" [(fun "" (fn (invocation:Call) -> Value = (arg invocation.args 0)))]) else (arr [])
 
 pub def win_value_flags context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -907,8 +899,7 @@ pub def canopy_activateRequested context:i64 scopeObject:i64 arguments:Array[Val
 
 pub def Binding_value_value context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value131 = orDefault (get (get (lookup context scopeObject locals "win") "settings") "appearance") (str "auto")
-  value131
+  orDefault (get (get (lookup context scopeObject locals "win") "settings") "appearance") (str "auto")
 
 pub def globalMenu_triggered context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -958,8 +949,7 @@ pub def searchField_value_visible context:i64 scopeObject:i64 -> Value
 pub def searchField_value_placeholderText context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value138 = andThen (get (get (lookup context scopeObject locals "win") "accounts") "length") (fn () -> Value = (call_method (get (lookup context scopeObject locals "win") "accounts") "every" [(fun "" (fn (invocation:Call) -> Value = (sne (get (arg invocation.args 0) "kind") (str "rclone"))))]))
-  value139 = if truthy value138 then (str "Search Google Drive") else (str "Search")
-  value139
+  if truthy value138 then (str "Search Google Drive") else (str "Search")
 
 pub def searchField_value_tip context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -980,8 +970,7 @@ pub def searchField_textChanged context:i64 scopeObject:i64 arguments:Array[Valu
 
 pub def progressButton_value_text context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value141 = if truthy (gt (get (lookup context scopeObject locals "win") "transferCount") (num 0.0)) then (invoke context scopeObject locals "String" [(get (lookup context scopeObject locals "win") "transferCount")]) else (str "")
-  value141
+  if truthy (gt (get (lookup context scopeObject locals "win") "transferCount") (num 0.0)) then (invoke context scopeObject locals "String" [(get (lookup context scopeObject locals "win") "transferCount")]) else (str "")
 
 pub def progressButton_value_visible context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -999,13 +988,11 @@ pub def progressButton_clicked context:i64 scopeObject:i64 arguments:Array[Value
 
 pub def GButton_value_text context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value144 = if truthy (get (lookup context scopeObject locals "win") "paused") then (str "Resume") else (str "Pause")
-  value144
+  if truthy (get (lookup context scopeObject locals "win") "paused") then (str "Resume") else (str "Pause")
 
 pub def GButton_value_iconName context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value145 = if truthy (get (lookup context scopeObject locals "win") "paused") then (str "media-playback-start") else (str "media-playback-pause")
-  value145
+  if truthy (get (lookup context scopeObject locals "win") "paused") then (str "media-playback-start") else (str "media-playback-pause")
 
 pub def GButton_value_visible context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -1022,8 +1009,7 @@ pub def GButton_value_tip3 context:i64 scopeObject:i64 -> Value
 
 pub def sidebarWrap_value_width context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value147 = if truthy (lookup context scopeObject locals "visible") then (call_method (lookup context scopeObject locals "Math") "round" [(mul (get (lookup context scopeObject locals "win") "sidebarWidth") (get (lookup context scopeObject locals "win") "sidebarReveal"))]) else (num 0.0)
-  value147
+  if truthy (lookup context scopeObject locals "visible") then (call_method (lookup context scopeObject locals "Math") "round" [(mul (get (lookup context scopeObject locals "win") "sidebarWidth") (get (lookup context scopeObject locals "win") "sidebarReveal"))]) else (num 0.0)
 
 pub def sidebarWrap_value_visible context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -1040,16 +1026,14 @@ pub def sidebarDivider_value_x context:i64 scopeObject:i64 -> Value
 pub def sidebarDivider_value_width context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value148 = orElse (get (lookup context scopeObject locals "sidebarResizeHandle") "containsMouse") (fn () -> Value = (get (lookup context scopeObject locals "sidebarResizeHandle") "dragging"))
-  value149 = if truthy value148 then (num 2.0) else (num 1.0)
-  value149
+  if truthy value148 then (num 2.0) else (num 1.0)
 
 pub def sidebarDivider_value_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
   if truthy (get (lookup context scopeObject locals "sidebarResizeHandle") "dragging")
     (get (lookup context scopeObject locals "Theme") "accent")
   else
-    value151 = if truthy (get (lookup context scopeObject locals "sidebarResizeHandle") "containsMouse") then (call_method (lookup context scopeObject locals "Qt") "rgba" [(get (get (lookup context scopeObject locals "Theme") "accent") "r"), (get (get (lookup context scopeObject locals "Theme") "accent") "g"), (get (get (lookup context scopeObject locals "Theme") "accent") "b"), (num 0.7)]) else (get (lookup context scopeObject locals "Theme") "separator")
-    value151
+    if truthy (get (lookup context scopeObject locals "sidebarResizeHandle") "containsMouse") then (call_method (lookup context scopeObject locals "Qt") "rgba" [(get (get (lookup context scopeObject locals "Theme") "accent") "r"), (get (get (lookup context scopeObject locals "Theme") "accent") "g"), (get (get (lookup context scopeObject locals "Theme") "accent") "b"), (num 0.7)]) else (get (lookup context scopeObject locals "Theme") "separator")
 
 pub def sidebarResizeHandle_value_visible context:i64 scopeObject:i64 -> Value
   locals = rootScope
