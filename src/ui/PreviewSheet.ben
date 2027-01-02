@@ -50,12 +50,11 @@ def view2 -> ui.Entry
     spacing: 4.0
     GLabel
       text:
-        mut value6 = undefined
-        if truthy (get (get (ui.lookup s "modelData") "plan") "length")
+        value6 = if truthy (get (get (ui.lookup s "modelData") "plan") "length")
           value7 = if truthy (seq (get (get (ui.lookup s "modelData") "plan") "length") (num 1.0)) then (str "") else (str "s")
-          value6 = (add (add (get (get (ui.lookup s "modelData") "plan") "length") (str " change")) value7)
+          (add (add (get (get (ui.lookup s "modelData") "plan") "length") (str " change")) value7)
         else
-          value6 = (str "nothing to do")
+          (str "nothing to do")
         (add (add (add (get (ui.lookup s "modelData") "name") (str "  (")) value6) (str ")"))
       font.weight: get (ui.lookup s "Font") "DemiBold"
     GLabel

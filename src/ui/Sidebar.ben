@@ -1,3 +1,4 @@
+from ui_values import andThen, orElse
 from ui_values import objectOrEmpty
 from ui_values import orDefault
 import ui_component as ui
@@ -40,13 +41,11 @@ def view1 -> ui.Entry
       ui.value "rightMargin" (num 8.0) "anchors"
       radius: get (ui.lookup s "Theme") "radius"
       color:
-        mut value1 = undefined
         if truthy (get (ui.lookup s "r") "selected")
-          value1 = (get (ui.lookup s "Theme") "accent")
+          (get (ui.lookup s "Theme") "accent")
         else
           value2 = if truthy (get (ui.lookup s "ma") "containsMouse") then (get (ui.lookup s "Theme") "hover") else (str "transparent")
-          value1 = value2
-        value1
+          value2
     Row
       anchors.left: get (ui.lookup s "parent") "left"
       anchors.leftMargin: add (num 16.0) (get (ui.lookup s "r") "indent")
@@ -76,13 +75,11 @@ def view1 -> ui.Entry
         (call_method (ui.lookup s "Math") "max" [(num 17.0), (add (get (ui.lookup s "n") "implicitWidth") (num 10.0))])
       radius: 8.5
       color:
-        mut value5 = undefined
         if truthy (get (ui.lookup s "r") "selected")
-          value5 = (call_method (ui.lookup s "Qt") "rgba" [(num 1.0), (num 1.0), (num 1.0), (num 0.25)])
+          (call_method (ui.lookup s "Qt") "rgba" [(num 1.0), (num 1.0), (num 1.0), (num 0.25)])
         else
           value6 = if truthy (get (ui.lookup s "r") "alert") then (get (ui.lookup s "Theme") "danger") else (get (ui.lookup s "Theme") "field")
-          value5 = value6
-        value5
+          value6
       GLabel
         @id n
         anchors.centerIn: ui.lookup s "parent"
@@ -92,9 +89,7 @@ def view1 -> ui.Entry
         font.pixelSize: get (ui.lookup s "Theme") "caption"
         ui.value "bold" (bool true) "font"
         color:
-          mut value7 = (get (ui.lookup s "r") "alert")
-          if not (truthy value7)
-            value7 = (get (ui.lookup s "r") "selected")
+          value7 = orElse (get (ui.lookup s "r") "alert") (fn () -> Value = (get (ui.lookup s "r") "selected"))
           value8 = if truthy value7 then (str "white") else (get (ui.lookup s "Theme") "fgSecondary")
           value8
     MouseArea
@@ -104,10 +99,8 @@ def view1 -> ui.Entry
       ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "r") "clicked" []))
     GTip
       visible:
-        mut value9 = (get (ui.lookup s "ma") "containsMouse")
-        if truthy value9
-          value9 = (sne (get (ui.lookup s "r") "tip") (str ""))
-        value9
+        value9 = andThen (get (ui.lookup s "ma") "containsMouse") (fn () -> Value = (sne (get (ui.lookup s "r") "tip") (str "")))
+        andThen (get (ui.lookup s "ma") "containsMouse") (fn () -> Value = (sne (get (ui.lookup s "r") "tip") (str "")))
       text: get (ui.lookup s "r") "tip"
 
 pub def buildSidebarHeader_Header_ buildRequest:ui_core.BuildReq -> i64
@@ -187,28 +180,21 @@ def view3 -> ui.Entry
     width: get (ui.lookup s "col") "width"
     Sidebar.Header_
       label:
-        mut value16 = undefined
         if truthy (ui.lookup s "google")
-          value16 = (get (ui.lookup s "a") "email")
+          (get (ui.lookup s "a") "email")
         else
-          mut value17 = (get (ui.lookup s "a") "name")
-          if not (truthy value17)
-            value17 = (get (ui.lookup s "a") "email")
-          value16 = value17
-        value16
+          value17 = orElse (get (ui.lookup s "a") "name") (fn () -> Value = (get (ui.lookup s "a") "email"))
+          value17
       menu: true
       sync:
-        mut value18 = undefined
         if truthy (get (ui.lookup s "a") "paused")
-          value18 = (str "paused")
+          (str "paused")
         else
           value19 = if truthy (seq (ui.lookup s "phase") (str "idle")) then (str "synced") else (ui.lookup s "phase")
-          value18 = value19
-        value18
+          value19
       tip:
-        mut value20 = undefined
         if truthy (seq (ui.lookup s "phase") (str "signed_out"))
-          value20 = (str "Sign in again to keep syncing")
+          (str "Sign in again to keep syncing")
         else
           mut value21 = undefined
           if truthy (seq (ui.lookup s "phase") (str "offline"))
@@ -221,8 +207,7 @@ def view3 -> ui.Entry
               value23 = if truthy (seq (ui.lookup s "phase") (str "syncing")) then (str "Syncing…") else (str "Up to date")
               value22 = value23
             value21 = value22
-          value20 = value21
-        value20
+          value21
       ui.on "settings" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
         locals = rootScope
         invoke context scopeObject locals "accountSheetOpen" [(get (lookup context scopeObject locals "a") "id")]
@@ -242,21 +227,15 @@ def view3 -> ui.Entry
         value24
       icon: "folder-cloud|folder-remote"
       selected:
-        mut value26 = (seq (get (get (ui.lookup s "sb") "win") "page") (str "browse"))
-        if truthy value26
-          value26 = (seq (get (get (ui.lookup s "sb") "win") "account") (get (ui.lookup s "a") "id"))
-        mut value25 = value26
-        if truthy value25
-          value25 = (seq (get (get (ui.lookup s "sb") "win") "section") (str "my_drive"))
-        value25
+        value26 = andThen (seq (get (get (ui.lookup s "sb") "win") "page") (str "browse")) (fn () -> Value = (seq (get (get (ui.lookup s "sb") "win") "account") (get (ui.lookup s "a") "id")))
+        value25 = andThen (value26) (fn () -> Value = (seq (get (get (ui.lookup s "sb") "win") "section") (str "my_drive")))
+        andThen (value26) (fn () -> Value = (seq (get (get (ui.lookup s "sb") "win") "section") (str "my_drive")))
       tip:
-        mut value27 = undefined
         if truthy (ui.lookup s "google")
-          value27 = (str "Everything in your Drive: tick what to keep on this computer")
+          (str "Everything in your Drive: tick what to keep on this computer")
         else
           value28 = orDefault (get (ui.lookup s "a") "name") (str "this cloud")
-          value27 = (add (add (add (add (str "Everything in ") value28) (str " (")) (get (ui.lookup s "a") "email")) (str "): tick what to keep on this computer"))
-        value27
+          (add (add (add (add (str "Everything in ") value28) (str " (")) (get (ui.lookup s "a") "email")) (str "): tick what to keep on this computer"))
       ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
         locals = rootScope
         call_method (get (lookup context scopeObject locals "sb") "win") "go" [(str "browse"), (get (lookup context scopeObject locals "a") "id"), (str "my_drive")]
@@ -267,13 +246,9 @@ def view3 -> ui.Entry
       label: "Shared with Me"
       icon: "folder-publicshare|folder-remote"
       selected:
-        mut value30 = (seq (get (get (ui.lookup s "sb") "win") "page") (str "browse"))
-        if truthy value30
-          value30 = (seq (get (get (ui.lookup s "sb") "win") "account") (get (ui.lookup s "a") "id"))
-        mut value29 = value30
-        if truthy value29
-          value29 = (seq (get (get (ui.lookup s "sb") "win") "section") (str "shared"))
-        value29
+        value30 = andThen (seq (get (get (ui.lookup s "sb") "win") "page") (str "browse")) (fn () -> Value = (seq (get (get (ui.lookup s "sb") "win") "account") (get (ui.lookup s "a") "id")))
+        value29 = andThen (value30) (fn () -> Value = (seq (get (get (ui.lookup s "sb") "win") "section") (str "shared")))
+        andThen (value30) (fn () -> Value = (seq (get (get (ui.lookup s "sb") "win") "section") (str "shared")))
       tip: "Files other people shared with you"
       ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
         locals = rootScope
@@ -285,13 +260,9 @@ def view3 -> ui.Entry
       label: "Shared Drives"
       icon: "network-server|folder-remote"
       selected:
-        mut value32 = (seq (get (get (ui.lookup s "sb") "win") "page") (str "browse"))
-        if truthy value32
-          value32 = (seq (get (get (ui.lookup s "sb") "win") "account") (get (ui.lookup s "a") "id"))
-        mut value31 = value32
-        if truthy value31
-          value31 = (seq (get (get (ui.lookup s "sb") "win") "section") (str "shared_drives"))
-        value31
+        value32 = andThen (seq (get (get (ui.lookup s "sb") "win") "page") (str "browse")) (fn () -> Value = (seq (get (get (ui.lookup s "sb") "win") "account") (get (ui.lookup s "a") "id")))
+        value31 = andThen (value32) (fn () -> Value = (seq (get (get (ui.lookup s "sb") "win") "section") (str "shared_drives")))
+        andThen (value32) (fn () -> Value = (seq (get (get (ui.lookup s "sb") "win") "section") (str "shared_drives")))
       tip: "Your team's shared drives"
       ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
         locals = rootScope
@@ -303,13 +274,9 @@ def view3 -> ui.Entry
       label: "Starred"
       icon: "starred|emblem-favorite"
       selected:
-        mut value34 = (seq (get (get (ui.lookup s "sb") "win") "page") (str "browse"))
-        if truthy value34
-          value34 = (seq (get (get (ui.lookup s "sb") "win") "account") (get (ui.lookup s "a") "id"))
-        mut value33 = value34
-        if truthy value33
-          value33 = (seq (get (get (ui.lookup s "sb") "win") "section") (str "starred"))
-        value33
+        value34 = andThen (seq (get (get (ui.lookup s "sb") "win") "page") (str "browse")) (fn () -> Value = (seq (get (get (ui.lookup s "sb") "win") "account") (get (ui.lookup s "a") "id")))
+        value33 = andThen (value34) (fn () -> Value = (seq (get (get (ui.lookup s "sb") "win") "section") (str "starred")))
+        andThen (value34) (fn () -> Value = (seq (get (get (ui.lookup s "sb") "win") "section") (str "starred")))
       tip: "Files you starred in Google Drive"
       ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
         locals = rootScope
@@ -320,15 +287,11 @@ def view3 -> ui.Entry
       label: "Synced Folders"
       icon: "folder-sync|folder"
       count:
-        mut value35 = (get (ui.lookup s "a") "roots")
-        if not (truthy value35)
-          value35 = (arr [])
+        value35 = orElse (get (ui.lookup s "a") "roots") (fn () -> Value = (arr []))
         (get value35 "length")
       selected:
-        mut value36 = (seq (get (get (ui.lookup s "sb") "win") "page") (str "folders"))
-        if truthy value36
-          value36 = (seq (get (get (ui.lookup s "sb") "win") "account") (get (ui.lookup s "a") "id"))
-        value36
+        value36 = andThen (seq (get (get (ui.lookup s "sb") "win") "page") (str "folders")) (fn () -> Value = (seq (get (get (ui.lookup s "sb") "win") "account") (get (ui.lookup s "a") "id")))
+        andThen (seq (get (get (ui.lookup s "sb") "win") "page") (str "folders")) (fn () -> Value = (seq (get (get (ui.lookup s "sb") "win") "account") (get (ui.lookup s "a") "id")))
       tip:
         (call_method (ui.lookup s "Help") "tip" [(str "The folders on this computer kept in sync with this account"), (str "folders")])
       ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (get (ui.lookup s "sb") "win") "go" [(str "folders"), (get (ui.lookup s "a") "id")]))

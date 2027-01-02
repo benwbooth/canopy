@@ -1,3 +1,4 @@
+from ui_values import andThen, orElse
 from ui_values import objectOrEmpty
 from ui_values import orDefault
 import ui_component as ui
@@ -28,9 +29,7 @@ pub def GButton_clickedCallback2 context:i64 scopeObject:i64 parentEnv:Arc[Objec
 pub def GButton_clickedCallback3 context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
   locals = childScope parentEnv
   obj_put locals "res" (arg arguments 0)
-  mut value17 = (lookup context scopeObject locals "res")
-  if truthy value17
-    value17 = (get (lookup context scopeObject locals "res") "folder")
+  value17 = andThen (lookup context scopeObject locals "res") (fn () -> Value = (get (lookup context scopeObject locals "res") "folder"))
   if truthy value17
     value18 = new_obj
     obj_put value18 "account" (get (get (lookup context scopeObject locals "fv") "acct") "id")
@@ -82,13 +81,11 @@ def view1 -> ui.Entry
         spacing: 10.0
         GIcon
           name:
-            mut value7 = undefined
             if truthy (seq (get (get (ui.lookup s "card") "r") "kind") (str "my_drive"))
-              value7 = (str "folder-cloud|folder-remote")
+              (str "folder-cloud|folder-remote")
             else
               value8 = if truthy (seq (get (get (ui.lookup s "card") "r") "kind") (str "shared_drive")) then (str "network-server|folder-remote") else (str "folder-sync|folder")
-              value7 = value8
-            value7
+              value8
           size: 28.0
           anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
         Column
@@ -107,9 +104,8 @@ def view1 -> ui.Entry
             elide: get (ui.lookup s "Text") "ElideMiddle"
         SyncBadge
           sync:
-            mut value9 = undefined
             if truthy (get (ui.lookup s "card") "held")
-              value9 = (str "error")
+              (str "error")
             else
               mut value10 = undefined
               if truthy (get (get (ui.lookup s "fv") "acct") "paused")
@@ -118,8 +114,7 @@ def view1 -> ui.Entry
                 value11 = objectOrEmpty (get (get (ui.lookup s "fv") "acct") "state")
                 value13 = if truthy (seq (get value11 "phase") (str "syncing")) then (str "syncing") else (str "synced")
                 value10 = value13
-              value9 = value10
-            value9
+              value10
           size: 18.0
           anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
           tip:
@@ -212,15 +207,11 @@ def view2 -> ui.Entry
       value19 = if truthy (ui.lookup s "acct") then (get (ui.lookup s "acct") "id") else (str "")
       (call_method (ui.lookup s "win") "cloudName" [value19])
     roots:
-      mut value20 = undefined
       if truthy (ui.lookup s "acct")
-        mut value21 = (get (ui.lookup s "acct") "roots")
-        if not (truthy value21)
-          value21 = (arr [])
-        value20 = value21
+        value21 = orElse (get (ui.lookup s "acct") "roots") (fn () -> Value = (arr []))
+        value21
       else
-        value20 = (arr [])
-      value20
+        (arr [])
     ui.bind "rootKey" fn (context:i64, scopeObject:i64) -> ui.Value
       locals = rootScope
       (call_method (call_method (lookup context scopeObject locals "roots") "map" [(fun "" (fn (invocation:Call) -> Value = (get (arg invocation.args 0) "id")))]) "join" [(str "\n")])

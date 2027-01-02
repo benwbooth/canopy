@@ -1,3 +1,4 @@
+from ui_values import andThen, orElse
 import ui_component as ui
 import ui_core
 import ui_items
@@ -7,12 +8,8 @@ from ui_values import str, nullValue, add, sne
 
 pub def Rectangle_border_width context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value4 = (get (lookup context scopeObject locals "c") "checked")
-  if not (truthy value4)
-    value4 = (seq (get (lookup context scopeObject locals "c") "checkState") (num 1.0))
-  mut value3 = value4
-  if not (truthy value3)
-    value3 = (seq (get (lookup context scopeObject locals "c") "checkState") (num 2.0))
+  value4 = orElse (get (lookup context scopeObject locals "c") "checked") (fn () -> Value = (seq (get (lookup context scopeObject locals "c") "checkState") (num 1.0)))
+  value3 = orElse (value4) (fn () -> Value = (seq (get (lookup context scopeObject locals "c") "checkState") (num 2.0)))
   value5 = if truthy value3 then (num 0.0) else (num 1.0)
   if truthy value3 then (num 0.0) else (num 1.0)
 
@@ -37,12 +34,8 @@ def view1 -> ui.Entry
       height: 16.0
       radius: 4.0
       color:
-        mut value1 = (get (ui.lookup s "c") "checked")
-        if not (truthy value1)
-          value1 = (seq (get (ui.lookup s "c") "checkState") (num 1.0))
-        mut value0 = value1
-        if not (truthy value0)
-          value0 = (seq (get (ui.lookup s "c") "checkState") (num 2.0))
+        value1 = orElse (get (ui.lookup s "c") "checked") (fn () -> Value = (seq (get (ui.lookup s "c") "checkState") (num 1.0)))
+        value0 = orElse (value1) (fn () -> Value = (seq (get (ui.lookup s "c") "checkState") (num 2.0)))
         value2 = if truthy value0 then (get (ui.lookup s "Theme") "accent") else (get (ui.lookup s "Theme") "field")
         if truthy value0 then (get (ui.lookup s "Theme") "accent") else (get (ui.lookup s "Theme") "field")
       ui.bind "width" Rectangle_border_width "border"
@@ -54,13 +47,9 @@ def view1 -> ui.Entry
           if truthy (seq (get (ui.lookup s "c") "checkState") (num 1.0)) then (str "−") else (str "✓")
         color: "white"
         visible:
-          mut value8 = (get (ui.lookup s "c") "checked")
-          if not (truthy value8)
-            value8 = (seq (get (ui.lookup s "c") "checkState") (num 1.0))
-          mut value7 = value8
-          if not (truthy value7)
-            value7 = (seq (get (ui.lookup s "c") "checkState") (num 2.0))
-          value7
+          value8 = orElse (get (ui.lookup s "c") "checked") (fn () -> Value = (seq (get (ui.lookup s "c") "checkState") (num 1.0)))
+          value7 = orElse (value8) (fn () -> Value = (seq (get (ui.lookup s "c") "checkState") (num 2.0)))
+          orElse (value8) (fn () -> Value = (seq (get (ui.lookup s "c") "checkState") (num 2.0)))
         ui.value "pixelSize" (num 12.0) "font"
     GLabel
       leftPadding:
@@ -70,10 +59,8 @@ def view1 -> ui.Entry
       elide: get (ui.lookup s "Text") "ElideNone"
     GTip
       visible:
-        mut value9 = (get (ui.lookup s "c") "hovered")
-        if truthy value9
-          value9 = (sne (get (ui.lookup s "c") "tip") (str ""))
-        value9
+        value9 = andThen (get (ui.lookup s "c") "hovered") (fn () -> Value = (sne (get (ui.lookup s "c") "tip") (str "")))
+        andThen (get (ui.lookup s "c") "hovered") (fn () -> Value = (sne (get (ui.lookup s "c") "tip") (str "")))
       text: get (ui.lookup s "c") "tip"
 
 pub def register -> ()

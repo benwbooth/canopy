@@ -1,3 +1,4 @@
+from ui_values import andThen, orElse
 from ui_values import objectOrEmpty
 from ui_values import orDefault
 import ui_component as ui
@@ -12,13 +13,9 @@ from ui_values import Call, sne, for_of_values, for_in_keys, get_idx, invoke, mu
 pub def iv_reloadCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
   locals = childScope parentEnv
   obj_put locals "r" (arg arguments 0)
-  mut value1 = (lookup context scopeObject locals "r")
-  if not (truthy value1)
-    value1 = (arr [])
+  value1 = orElse (lookup context scopeObject locals "r") (fn () -> Value = (arr []))
   if truthy (lnot (call_method (lookup context scopeObject locals "win") "same" [(get (lookup context scopeObject locals "iv") "rows"), value1]))
-    mut value2 = (lookup context scopeObject locals "r")
-    if not (truthy value2)
-      value2 = (arr [])
+    value2 = orElse (lookup context scopeObject locals "r") (fn () -> Value = (arr []))
     set (lookup context scopeObject locals "iv") "rows" value2
   undefined
 
@@ -40,9 +37,7 @@ pub def PushButton_clickedCallback context:i64 scopeObject:i64 parentEnv:Arc[Obj
 pub def PushButton_clickedCallback2 context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
   locals = childScope parentEnv
   obj_put locals "r" (arg arguments 0)
-  mut value8 = (lookup context scopeObject locals "r")
-  if truthy value8
-    value8 = (get (lookup context scopeObject locals "r") "folder")
+  value8 = andThen (lookup context scopeObject locals "r") (fn () -> Value = (get (lookup context scopeObject locals "r") "folder"))
   if truthy value8
     value9 = new_obj
     obj_put value9 "account" (get (lookup context scopeObject locals "h") "account")
@@ -98,10 +93,8 @@ def view1 -> ui.Entry
             undefined
         PushButton
           visible:
-            mut value7 = (lnot (get (ui.lookup s "h") "signin"))
-            if truthy value7
-              value7 = (ge (call_method (get (ui.lookup s "h") "message") "indexOf" [(str "missing")]) (num 0.0))
-            value7
+            value7 = andThen (lnot (get (ui.lookup s "h") "signin")) (fn () -> Value = (ge (call_method (get (ui.lookup s "h") "message") "indexOf" [(str "missing")]) (num 0.0)))
+            andThen (lnot (get (ui.lookup s "h") "signin")) (fn () -> Value = (ge (call_method (get (ui.lookup s "h") "message") "indexOf" [(str "missing")]) (num 0.0)))
           primary: true
           text: "Locate…"
           tip: "Show canopy where the folder is now"
@@ -111,10 +104,8 @@ def view1 -> ui.Entry
             undefined
         PushButton
           visible:
-            mut value10 = (lnot (get (ui.lookup s "h") "signin"))
-            if truthy value10
-              value10 = (ge (call_method (get (ui.lookup s "h") "message") "indexOf" [(str "first sync")]) (num 0.0))
-            value10
+            value10 = andThen (lnot (get (ui.lookup s "h") "signin")) (fn () -> Value = (ge (call_method (get (ui.lookup s "h") "message") "indexOf" [(str "first sync")]) (num 0.0)))
+            andThen (lnot (get (ui.lookup s "h") "signin")) (fn () -> Value = (ge (call_method (get (ui.lookup s "h") "message") "indexOf" [(str "first sync")]) (num 0.0)))
           primary: true
           text: "Start Syncing"
           tip: "Go ahead: upload, download and keep both versions where they differ, as listed"
@@ -128,10 +119,8 @@ def view1 -> ui.Entry
             undefined
         GButton
           visible:
-            mut value12 = (lnot (get (ui.lookup s "h") "signin"))
-            if truthy value12
-              value12 = (sne (get (ui.lookup s "h") "root") (str ""))
-            value12
+            value12 = andThen (lnot (get (ui.lookup s "h") "signin")) (fn () -> Value = (sne (get (ui.lookup s "h") "root") (str "")))
+            andThen (lnot (get (ui.lookup s "h") "signin")) (fn () -> Value = (sne (get (ui.lookup s "h") "root") (str "")))
           flat: false
           text: "Review…"
           tip: "See every change syncing would make (nothing is done)"
@@ -141,10 +130,8 @@ def view1 -> ui.Entry
             undefined
         PushButton
           visible:
-            mut value13 = (lnot (get (ui.lookup s "h") "signin"))
-            if truthy value13
-              value13 = (ge (call_method (get (ui.lookup s "h") "message") "indexOf" [(str "is empty")]) (num 0.0))
-            value13
+            value13 = andThen (lnot (get (ui.lookup s "h") "signin")) (fn () -> Value = (ge (call_method (get (ui.lookup s "h") "message") "indexOf" [(str "is empty")]) (num 0.0)))
+            andThen (lnot (get (ui.lookup s "h") "signin")) (fn () -> Value = (ge (call_method (get (ui.lookup s "h") "message") "indexOf" [(str "is empty")]) (num 0.0)))
           destructive: true
           text:
             (add (str "Yes, Delete Them in ") (call_method (get (ui.lookup s "iv") "win") "cloudName" [(get (ui.lookup s "h") "account")]))
@@ -160,10 +147,8 @@ def view1 -> ui.Entry
             undefined
         PushButton
           visible:
-            mut value15 = (lnot (get (ui.lookup s "h") "signin"))
-            if truthy value15
-              value15 = (ge (call_method (get (ui.lookup s "h") "message") "indexOf" [(str "would be deleted")]) (num 0.0))
-            value15
+            value15 = andThen (lnot (get (ui.lookup s "h") "signin")) (fn () -> Value = (ge (call_method (get (ui.lookup s "h") "message") "indexOf" [(str "would be deleted")]) (num 0.0)))
+            andThen (lnot (get (ui.lookup s "h") "signin")) (fn () -> Value = (ge (call_method (get (ui.lookup s "h") "message") "indexOf" [(str "would be deleted")]) (num 0.0)))
           destructive: true
           text: "Delete Them"
           tip:
@@ -209,14 +194,10 @@ def view2 -> ui.Entry
           anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
         GLabel
           text:
-            mut value20 = (get (get (ui.lookup s "card") "r") "path")
-            if not (truthy value20)
-              value20 = (get (get (ui.lookup s "card") "r") "root_name")
+            value20 = orElse (get (get (ui.lookup s "card") "r") "path") (fn () -> Value = (get (get (ui.lookup s "card") "r") "root_name"))
             value19 = orDefault value20 (str "")
-            mut value18 = (call_method (call_method value19 "split" [(str "/")]) "pop" [])
-            if not (truthy value18)
-              value18 = (get (get (ui.lookup s "card") "r") "root_name")
-            value18
+            value18 = orElse (call_method (call_method value19 "split" [(str "/")]) "pop" []) (fn () -> Value = (get (get (ui.lookup s "card") "r") "root_name"))
+            orElse (call_method (call_method value19 "split" [(str "/")]) "pop" []) (fn () -> Value = (get (get (ui.lookup s "card") "r") "root_name"))
           font.weight: get (ui.lookup s "Font") "DemiBold"
           width:
             (sub (get (ui.lookup s "parent") "width") (num 30.0))
@@ -228,10 +209,8 @@ def view2 -> ui.Entry
       GLabel
         width: get (ui.lookup s "parent") "width"
         text:
-          mut value21 = (get (get (ui.lookup s "card") "r") "local")
-          if not (truthy value21)
-            value21 = (get (get (ui.lookup s "card") "r") "path")
-          value21
+          value21 = orElse (get (get (ui.lookup s "card") "r") "local") (fn () -> Value = (get (get (ui.lookup s "card") "r") "path"))
+          orElse (get (get (ui.lookup s "card") "r") "local") (fn () -> Value = (get (get (ui.lookup s "card") "r") "path"))
         color: get (ui.lookup s "Theme") "fgTertiary"
         font.pixelSize: get (ui.lookup s "Theme") "small"
         elide: get (ui.lookup s "Text") "ElideMiddle"
@@ -331,9 +310,7 @@ pub def iv_heldNowCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arg
     obj_put locals "h" value31
     for value35 in for_in_keys (lookup context scopeObject locals "h")
       obj_put locals "rid" value35
-      mut value37 = (get (lookup context scopeObject locals "a") "roots")
-      if not (truthy value37)
-        value37 = (arr [])
+      value37 = orElse (get (lookup context scopeObject locals "a") "roots") (fn () -> Value = (arr []))
       onResult1 = fn (inputs1:Call) -> Value
         callbackScope1 = childScope locals
         obj_put callbackScope1 "r" (arg inputs1.args 0)
@@ -343,9 +320,7 @@ pub def iv_heldNowCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arg
       value39 = new_obj
       obj_put value39 "account" (get (lookup context scopeObject locals "a") "id")
       obj_put value39 "root" (lookup context scopeObject locals "rid")
-      mut value40 = (get (lookup context scopeObject locals "root") "name")
-      if not (truthy value40)
-        value40 = (lookup context scopeObject locals "rid")
+      value40 = orElse (get (lookup context scopeObject locals "root") "name") (fn () -> Value = (lookup context scopeObject locals "rid"))
       obj_put value39 "name" value40
       value41 = orDefault (get (lookup context scopeObject locals "root") "local") (str "")
       obj_put value39 "local" value41
@@ -432,10 +407,8 @@ def view3 -> ui.Entry
         anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
         spacing: 8.0
         visible:
-          mut value46 = (lnot (get (ui.lookup s "iv") "conflicts"))
-          if truthy value46
-            value46 = (gt (get (get (ui.lookup s "iv") "shown") "length") (num 0.0))
-          value46
+          value46 = andThen (lnot (get (ui.lookup s "iv") "conflicts")) (fn () -> Value = (gt (get (get (ui.lookup s "iv") "shown") "length") (num 0.0)))
+          andThen (lnot (get (ui.lookup s "iv") "conflicts")) (fn () -> Value = (gt (get (get (ui.lookup s "iv") "shown") "length") (num 0.0)))
         GButton
           text: "Retry All"
           flat: false
@@ -488,10 +461,8 @@ def view3 -> ui.Entry
       GLabel
         anchors.centerIn: ui.lookup s "parent"
         visible:
-          mut value51 = (seq (get (get (ui.lookup s "iv") "shown") "length") (num 0.0))
-          if truthy value51
-            value51 = (seq (get (get (ui.lookup s "iv") "held") "length") (num 0.0))
-          value51
+          value51 = andThen (seq (get (get (ui.lookup s "iv") "shown") "length") (num 0.0)) (fn () -> Value = (seq (get (get (ui.lookup s "iv") "held") "length") (num 0.0)))
+          andThen (seq (get (get (ui.lookup s "iv") "shown") "length") (num 0.0)) (fn () -> Value = (seq (get (get (ui.lookup s "iv") "held") "length") (num 0.0)))
         text:
           value52 = if truthy (get (ui.lookup s "iv") "conflicts") then (str "No conflicts. When a file changes in two places, you'll choose here (or canopy keeps both, as set in Account settings).") else (str "Everything is syncing fine.")
           value52

@@ -1,3 +1,4 @@
+from ui_values import andThen
 from ui_values import orDefault
 import ui_component as ui
 import ui_core
@@ -16,15 +17,11 @@ pub def af_chooseCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] argu
 pub def af_chooseCallback2 context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
   locals = childScope parentEnv
   obj_put locals "r" (arg arguments 0)
-  mut value1 = (lookup context scopeObject locals "r")
-  if truthy value1
-    value1 = (get (lookup context scopeObject locals "r") "folder")
+  value1 = andThen (lookup context scopeObject locals "r") (fn () -> Value = (get (lookup context scopeObject locals "r") "folder"))
   if truthy value1
     set (lookup context scopeObject locals "af") "folder" (get (lookup context scopeObject locals "r") "folder")
   else
-    mut value2 = (lookup context scopeObject locals "r")
-    if truthy value2
-      value2 = (get (lookup context scopeObject locals "r") "error")
+    value2 = andThen (lookup context scopeObject locals "r") (fn () -> Value = (get (lookup context scopeObject locals "r") "error"))
     if truthy value2
       set (lookup context scopeObject locals "af") "error" (get (lookup context scopeObject locals "r") "error")
   undefined
@@ -107,10 +104,8 @@ def view1 -> ui.Entry
       primary: true
       text: "Sync"
       enabled:
-        mut value8 = (sne (get (ui.lookup s "af") "folder") (str ""))
-        if truthy value8
-          value8 = (gt (get (get (get (ui.lookup s "af") "win") "accounts") "length") (num 0.0))
-        value8
+        value8 = andThen (sne (get (ui.lookup s "af") "folder") (str "")) (fn () -> Value = (gt (get (get (get (ui.lookup s "af") "win") "accounts") "length") (num 0.0)))
+        andThen (sne (get (ui.lookup s "af") "folder") (str "")) (fn () -> Value = (gt (get (get (get (ui.lookup s "af") "win") "accounts") "length") (num 0.0)))
       ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
         locals = rootScope
         value9 = new_obj

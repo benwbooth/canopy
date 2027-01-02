@@ -1,3 +1,4 @@
+from ui_values import andThen, orElse
 from ui_values import orDefault
 import ui_component as ui
 import ui_core
@@ -21,13 +22,9 @@ pub def reload context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     onResult1 = fn (inputs1:Call) -> Value
       callbackScope1 = childScope locals
       obj_put callbackScope1 "r" (arg inputs1.args 0)
-      mut value1 = (lookup context scopeObject callbackScope1 "r")
-      if not (truthy value1)
-        value1 = (arr [])
+      value1 = orElse (lookup context scopeObject callbackScope1 "r") (fn () -> Value = (arr []))
       if truthy (lnot (call_method (lookup context scopeObject callbackScope1 "win") "same" [(get (lookup context scopeObject callbackScope1 "bv") "items"), value1]))
-        mut value2 = (lookup context scopeObject callbackScope1 "r")
-        if not (truthy value2)
-          value2 = (arr [])
+        value2 = orElse (lookup context scopeObject callbackScope1 "r") (fn () -> Value = (arr []))
         set (lookup context scopeObject callbackScope1 "bv") "items" value2
       set (lookup context scopeObject callbackScope1 "bv") "loading" (bool false)
       undefined
@@ -51,13 +48,9 @@ pub def reload context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   onResult3 = fn (inputs3:Call) -> Value
     callbackScope3 = childScope locals
     obj_put callbackScope3 "r" (arg inputs3.args 0)
-    mut value4 = (lookup context scopeObject callbackScope3 "r")
-    if not (truthy value4)
-      value4 = (arr [])
+    value4 = orElse (lookup context scopeObject callbackScope3 "r") (fn () -> Value = (arr []))
     if truthy (lnot (call_method (lookup context scopeObject callbackScope3 "win") "same" [(get (lookup context scopeObject callbackScope3 "bv") "items"), value4]))
-      mut value5 = (lookup context scopeObject callbackScope3 "r")
-      if not (truthy value5)
-        value5 = (arr [])
+      value5 = orElse (lookup context scopeObject callbackScope3 "r") (fn () -> Value = (arr []))
       set (lookup context scopeObject callbackScope3 "bv") "items" value5
     set (lookup context scopeObject callbackScope3 "bv") "loading" (bool false)
     undefined
@@ -73,18 +66,14 @@ pub def reload context:i64 scopeObject:i64 arguments:Array[Value] -> Value
 pub def bv_openNamedCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
   locals = childScope parentEnv
   obj_put locals "i" (arg arguments 0)
-  mut value7 = (seq (get (lookup context scopeObject locals "i") "name") (lookup context scopeObject locals "n"))
-  if truthy value7
-    value7 = (get (lookup context scopeObject locals "i") "folder")
-  value7
+  value7 = andThen (seq (get (lookup context scopeObject locals "i") "name") (lookup context scopeObject locals "n")) (fn () -> Value = (get (lookup context scopeObject locals "i") "folder"))
+  andThen (seq (get (lookup context scopeObject locals "i") "name") (lookup context scopeObject locals "n")) (fn () -> Value = (get (lookup context scopeObject locals "i") "folder"))
 
 pub def setSynced context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "it" (arg arguments 0)
   obj_put locals "on" (arg arguments 1)
-  mut value9 = (seq (lookup context scopeObject locals "section") (str "shared_drives"))
-  if truthy value9
-    value9 = (lnot (get (lookup context scopeObject locals "stack") "length"))
+  value9 = andThen (seq (lookup context scopeObject locals "section") (str "shared_drives")) (fn () -> Value = (lnot (get (lookup context scopeObject locals "stack") "length")))
   if truthy value9
     value10 = new_obj
     obj_put value10 "account" (lookup context scopeObject locals "account")
@@ -95,9 +84,7 @@ pub def setSynced context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       (call_method (get (lookup context scopeObject callbackScope6 "win") "toast") "show" [value11])
     call_method (lookup context scopeObject locals "win") "api" [(str "set_account"), (object value10), (fun "" onResult6)]
     return undefined
-  mut value12 = (seq (get (lookup context scopeObject locals "it") "root") nullValue)
-  if not (truthy value12)
-    value12 = (seq (get (lookup context scopeObject locals "it") "root") undefined)
+  value12 = orElse (seq (get (lookup context scopeObject locals "it") "root") nullValue) (fn () -> Value = (seq (get (lookup context scopeObject locals "it") "root") undefined))
   if truthy value12
     value13 = new_obj
     obj_put value13 "text" (str "Open")
@@ -122,12 +109,7 @@ pub def setSynced context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       undefined
     (call_method (lookup context scopeObject replyScopeStage11 "win") "api" [(str "select"), (object value14), (fun "" onResult5)])
   obj_put locals "go" (fun "" onResultStage11)
-  mut value16 = (lnot (lookup context scopeObject locals "on"))
-  if truthy value16
-    mut value17 = (seq (get (lookup context scopeObject locals "it") "sync") (str "synced"))
-    if not (truthy value17)
-      value17 = (seq (get (lookup context scopeObject locals "it") "sync") (str "partial"))
-    value16 = value17
+  value16 = andThen (lnot (lookup context scopeObject locals "on")) (fn () -> Value = orElse (seq (get (lookup context scopeObject locals "it") "sync") (str "synced")) (fn () -> Value = (seq (get (lookup context scopeObject locals "it") "sync") (str "partial"))))
   if truthy value16
     call_method (lookup context scopeObject locals "win") "confirmSheet" [(add (add (str "Remove “") (get (lookup context scopeObject locals "it") "name")) (str "” from this computer?")), (add (add (str "It stays in ") (get (lookup context scopeObject locals "bv") "cl")) (str ", and you can tick it again any time. The copy on this computer goes to the Trash.")), (str "Remove from This Computer"), (lookup context scopeObject locals "go")]
   else
@@ -211,13 +193,11 @@ def view2 -> ui.Entry
     height:
       (add (get (ui.lookup s "Theme") "rowHeight") (num 8.0))
     color:
-      mut value22 = undefined
       if truthy (get (ui.lookup s "rowHover") "hovered")
-        value22 = (get (ui.lookup s "Theme") "hover")
+        (get (ui.lookup s "Theme") "hover")
       else
         value23 = if truthy (mod (ui.lookup s "index") (num 2.0)) then (get (ui.lookup s "Theme") "rowAlt") else (str "transparent")
-        value22 = value23
-      value22
+        value23
     HoverHandler
       @id rowHover
     MouseArea
@@ -234,51 +214,32 @@ def view2 -> ui.Entry
           anchors.centerIn: ui.lookup s "parent"
           tristate: true
           checked:
-            mut value24 = (seq (get (get (ui.lookup s "row") "it") "sync") (str "synced"))
-            if not (truthy value24)
-              value24 = (seq (get (get (ui.lookup s "row") "it") "sync") (str "pending"))
-            value24
+            value24 = orElse (seq (get (get (ui.lookup s "row") "it") "sync") (str "synced")) (fn () -> Value = (seq (get (get (ui.lookup s "row") "it") "sync") (str "pending")))
+            orElse (seq (get (get (ui.lookup s "row") "it") "sync") (str "synced")) (fn () -> Value = (seq (get (get (ui.lookup s "row") "it") "sync") (str "pending")))
           checkState:
-            mut value25 = (seq (get (get (ui.lookup s "row") "it") "sync") (str "synced"))
-            if not (truthy value25)
-              value25 = (seq (get (get (ui.lookup s "row") "it") "sync") (str "pending"))
-            mut value26 = undefined
+            value25 = orElse (seq (get (get (ui.lookup s "row") "it") "sync") (str "synced")) (fn () -> Value = (seq (get (get (ui.lookup s "row") "it") "sync") (str "pending")))
             if truthy value25
-              value26 = (get (ui.lookup s "bv") "_chkChecked")
+              (get (ui.lookup s "bv") "_chkChecked")
             else
               value27 = if truthy (seq (get (get (ui.lookup s "row") "it") "sync") (str "partial")) then (get (ui.lookup s "bv") "_chkPartial") else (get (ui.lookup s "bv") "_chkUnchecked")
-              value26 = value27
-            value26
+              value27
           enabled:
-            mut value29 = (sne (get (get (ui.lookup s "row") "it") "root") nullValue)
-            if truthy value29
-              value29 = (sne (get (get (ui.lookup s "row") "it") "root") undefined)
-            mut value28 = value29
-            if not (truthy value28)
-              mut value30 = (seq (get (ui.lookup s "bv") "section") (str "shared_drives"))
-              if truthy value30
-                value30 = (lnot (get (get (ui.lookup s "bv") "stack") "length"))
-              value28 = value30
-            value28
+            value29 = andThen (sne (get (get (ui.lookup s "row") "it") "root") nullValue) (fn () -> Value = (sne (get (get (ui.lookup s "row") "it") "root") undefined))
+            value28 = orElse (value29) (fn () -> Value = andThen (seq (get (ui.lookup s "bv") "section") (str "shared_drives")) (fn () -> Value = (lnot (get (get (ui.lookup s "bv") "stack") "length"))))
+            orElse (value29) (fn () -> Value = andThen (seq (get (ui.lookup s "bv") "section") (str "shared_drives")) (fn () -> Value = (lnot (get (get (ui.lookup s "bv") "stack") "length"))))
           tip:
-            mut value31 = (sne (get (get (ui.lookup s "row") "it") "root") nullValue)
-            if truthy value31
-              value31 = (sne (get (get (ui.lookup s "row") "it") "root") undefined)
-            mut value32 = undefined
+            value31 = andThen (sne (get (get (ui.lookup s "row") "it") "root") nullValue) (fn () -> Value = (sne (get (get (ui.lookup s "row") "it") "root") undefined))
             if truthy value31
               value33 = if truthy (seq (ui.lookup s "checkState") (get (ui.lookup s "bv") "_chkChecked")) then (str "Kept on this computer: untick to keep it only in Google Drive") else (str "Only in Google Drive: tick to keep a copy on this computer")
-              value32 = value33
+              value33
             else
-              value32 = (str "Shared items sync once they're added to My Drive")
-            value32
+              (str "Shared items sync once they're added to My Drive")
           ui.bind "nextCheckState" fn (context:i64, scopeObject:i64) -> ui.Value
             locals = rootScope
             (fun "" (fn (invocation:Call) -> Value = GCheck_nextCheckStateCallback context scopeObject locals invocation.args))
           ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
             locals = rootScope
-            mut value35 = (sne (get (get (lookup context scopeObject locals "row") "it") "sync") (str "synced"))
-            if truthy value35
-              value35 = (sne (get (get (lookup context scopeObject locals "row") "it") "sync") (str "pending"))
+            value35 = andThen (sne (get (get (lookup context scopeObject locals "row") "it") "sync") (str "synced")) (fn () -> Value = (sne (get (get (lookup context scopeObject locals "row") "it") "sync") (str "pending")))
             call_method (lookup context scopeObject locals "bv") "setSynced" [(get (lookup context scopeObject locals "row") "it"), value35]
             undefined
       GIcon
@@ -337,13 +298,9 @@ def view2 -> ui.Entry
             undefined
         GButton
           visible:
-            mut value38 = (get (get (ui.lookup s "row") "it") "id")
-            if truthy value38
-              value38 = (sne (get (ui.lookup s "bv") "section") (str "shared_drives"))
-            mut value37 = value38
-            if not (truthy value37)
-              value37 = (gt (get (get (ui.lookup s "bv") "stack") "length") (num 0.0))
-            value37
+            value38 = andThen (get (get (ui.lookup s "row") "it") "id") (fn () -> Value = (sne (get (ui.lookup s "bv") "section") (str "shared_drives")))
+            value37 = orElse (value38) (fn () -> Value = (gt (get (get (ui.lookup s "bv") "stack") "length") (num 0.0)))
+            orElse (value38) (fn () -> Value = (gt (get (get (ui.lookup s "bv") "stack") "length") (num 0.0)))
           iconName: "emblem-shared|document-share|send-to"
           implicitHeight: 24.0
           tip: "Share…"
@@ -356,10 +313,8 @@ def view2 -> ui.Entry
             undefined
         GButton
           visible:
-            mut value40 = (lnot (lnot (get (get (ui.lookup s "row") "it") "id")))
-            if truthy value40
-              value40 = (sne (get (get (ui.lookup s "row") "it") "starred") undefined)
-            value40
+            value40 = andThen (lnot (lnot (get (get (ui.lookup s "row") "it") "id"))) (fn () -> Value = (sne (get (get (ui.lookup s "row") "it") "starred") undefined))
+            andThen (lnot (lnot (get (get (ui.lookup s "row") "it") "id"))) (fn () -> Value = (sne (get (get (ui.lookup s "row") "it") "starred") undefined))
           iconName:
             value41 = if truthy (get (get (ui.lookup s "row") "it") "starred") then (str "starred|emblem-favorite") else (str "non-starred|bookmark-new")
             value41
@@ -407,10 +362,8 @@ def view2 -> ui.Entry
 pub def bind_model_116Callback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
   locals = childScope parentEnv
   obj_put locals "m" (arg arguments 0)
-  mut value65 = (get (lookup context scopeObject locals "bv") "google")
-  if not (truthy value65)
-    value65 = (seq (get (lookup context scopeObject locals "m") "id") (str "folder"))
-  value65
+  value65 = orElse (get (lookup context scopeObject locals "bv") "google") (fn () -> Value = (seq (get (lookup context scopeObject locals "m") "id") (str "folder")))
+  orElse (get (lookup context scopeObject locals "bv") "google") (fn () -> Value = (seq (get (lookup context scopeObject locals "m") "id") (str "folder")))
 
 pub def newMenu_value_model context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -507,9 +460,7 @@ def view3 -> ui.Entry
       if truthy (get (lookup context scopeObject locals "it") "folder")
         invoke context scopeObject locals "enter" [(lookup context scopeObject locals "it")]
       else
-        mut value8 = (get (lookup context scopeObject locals "it") "local")
-        if truthy value8
-          value8 = (lnot (get (lookup context scopeObject locals "it") "google"))
+        value8 = andThen (get (lookup context scopeObject locals "it") "local") (fn () -> Value = (lnot (get (lookup context scopeObject locals "it") "google")))
         if truthy value8
           call_method (get (lookup context scopeObject locals "win") "cn") "openPath" [(get (lookup context scopeObject locals "it") "local")]
         else
@@ -529,10 +480,8 @@ def view3 -> ui.Entry
       value47
     cl: call_method (ui.lookup s "win") "cloudName" [(ui.lookup s "account")]
     google:
-      mut value48 = (lnot (get (ui.lookup s "win") "acct"))
-      if not (truthy value48)
-        value48 = (sne (get (get (ui.lookup s "win") "acct") "kind") (str "rclone"))
-      value48
+      value48 = orElse (lnot (get (ui.lookup s "win") "acct")) (fn () -> Value = (sne (get (get (ui.lookup s "win") "acct") "kind") (str "rclone")))
+      orElse (lnot (get (ui.lookup s "win") "acct")) (fn () -> Value = (sne (get (get (ui.lookup s "win") "acct") "kind") (str "rclone")))
     section: get (ui.lookup s "win") "section"
     sectionName:
       value50 = new_obj
@@ -571,9 +520,7 @@ def view3 -> ui.Entry
       undefined
     ui.on "queryChanged" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
       locals = rootScope
-      mut value55 = (lookup context scopeObject locals "visible")
-      if truthy value55
-        value55 = (lookup context scopeObject locals "searching")
+      value55 = andThen (lookup context scopeObject locals "visible") (fn () -> Value = (lookup context scopeObject locals "searching"))
       if truthy value55
         call_method (lookup context scopeObject locals "searchDelay") "restart" []
       undefined
@@ -601,18 +548,16 @@ def view3 -> ui.Entry
           ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "bv") "up" []))
         Repeater
           model:
-            mut value56 = undefined
             if truthy (get (ui.lookup s "bv") "searching")
               value57 = new_obj
               obj_put value57 "id" (str "")
               obj_put value57 "name" (add (add (str "Search: “") (get (ui.lookup s "bv") "query")) (str "”"))
-              value56 = (arr [(object value57)])
+              (arr [(object value57)])
             else
               value58 = new_obj
               obj_put value58 "id" (str "")
               obj_put value58 "name" (get (ui.lookup s "bv") "sectionName")
-              value56 = (call_method (arr [(object value58)]) "concat" [(get (ui.lookup s "bv") "stack")])
-            value56
+              (call_method (arr [(object value58)]) "concat" [(get (ui.lookup s "bv") "stack")])
           ui.delegate "delegate" "Row" buildRow_delegate
         BusyDots
           running: get (ui.lookup s "bv") "loading"
@@ -626,10 +571,8 @@ def view3 -> ui.Entry
         GButton
           @id newButton
           visible:
-            mut value59 = (lnot (get (ui.lookup s "bv") "searching"))
-            if truthy value59
-              value59 = (seq (get (ui.lookup s "bv") "section") (str "my_drive"))
-            value59
+            value59 = andThen (lnot (get (ui.lookup s "bv") "searching")) (fn () -> Value = (seq (get (ui.lookup s "bv") "section") (str "my_drive")))
+            andThen (lnot (get (ui.lookup s "bv") "searching")) (fn () -> Value = (seq (get (ui.lookup s "bv") "section") (str "my_drive")))
           text: "New"
           iconName: "list-add|document-new"
           flat: false
@@ -721,15 +664,12 @@ def view3 -> ui.Entry
       GLabel
         anchors.centerIn: ui.lookup s "parent"
         visible:
-          mut value71 = (lnot (get (ui.lookup s "bv") "loading"))
-          if truthy value71
-            value71 = (seq (get (get (ui.lookup s "bv") "items") "length") (num 0.0))
-          value71
+          value71 = andThen (lnot (get (ui.lookup s "bv") "loading")) (fn () -> Value = (seq (get (get (ui.lookup s "bv") "items") "length") (num 0.0)))
+          andThen (lnot (get (ui.lookup s "bv") "loading")) (fn () -> Value = (seq (get (get (ui.lookup s "bv") "items") "length") (num 0.0)))
         text:
-          mut value72 = undefined
           if truthy (get (ui.lookup s "bv") "searching")
             value73 = if truthy (call_method (get (ui.lookup s "bv") "query") "trim" []) then (add (add (str "Nothing found for “") (get (ui.lookup s "bv") "query")) (str "”.")) else (str "Type in the search field to find files.")
-            value72 = value73
+            value73
           else
             mut value74 = undefined
             if truthy (seq (get (ui.lookup s "bv") "section") (str "shared_drives"))
@@ -737,8 +677,7 @@ def view3 -> ui.Entry
             else
               value75 = if truthy (seq (get (ui.lookup s "bv") "section") (str "starred")) then (str "Nothing starred yet.") else (str "This folder is empty.")
               value74 = value75
-            value72 = value74
-          value72
+            value74
         color: get (ui.lookup s "Theme") "fgSecondary"
 
 pub def register -> ()

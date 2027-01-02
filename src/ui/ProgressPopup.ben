@@ -33,12 +33,10 @@ def view1 -> ui.Entry
         width: 60.0
         horizontalAlignment: get (ui.lookup s "Text") "AlignRight"
         text:
-          mut value1 = undefined
           if truthy (get (ui.lookup s "t") "total")
-            value1 = (add (call_method (ui.lookup s "Math") "round" [(div (mul (num 100.0) (get (ui.lookup s "t") "done")) (get (ui.lookup s "t") "total"))]) (str "%"))
+            (add (call_method (ui.lookup s "Math") "round" [(div (mul (num 100.0) (get (ui.lookup s "t") "done")) (get (ui.lookup s "t") "total"))]) (str "%"))
           else
-            value1 = (call_method (get (ui.lookup s "pp") "win") "size" [(get (ui.lookup s "t") "done")])
-          value1
+            (call_method (get (ui.lookup s "pp") "win") "size" [(get (ui.lookup s "t") "done")])
         color: get (ui.lookup s "Theme") "fgSecondary"
         font.pixelSize: get (ui.lookup s "Theme") "small"
     Rectangle
@@ -48,12 +46,10 @@ def view1 -> ui.Entry
       color: get (ui.lookup s "Theme") "field"
       Rectangle
         width:
-          mut value2 = undefined
           if truthy (get (ui.lookup s "t") "total")
-            value2 = (mul (get (ui.lookup s "parent") "width") (call_method (ui.lookup s "Math") "min" [(num 1.0), (div (get (ui.lookup s "t") "done") (get (ui.lookup s "t") "total"))]))
+            (mul (get (ui.lookup s "parent") "width") (call_method (ui.lookup s "Math") "min" [(num 1.0), (div (get (ui.lookup s "t") "done") (get (ui.lookup s "t") "total"))]))
           else
-            value2 = (num 0.0)
-          value2
+            (num 0.0)
         height: get (ui.lookup s "parent") "height"
         radius: 2.0
         color: get (ui.lookup s "Theme") "accent"
@@ -72,20 +68,16 @@ def view2 -> ui.Entry
     popupType: get (ui.lookup s "Popup") "Item"
     parent: get (ui.lookup s "Overlay") "overlay"
     x:
-      mut value3 = undefined
       if truthy (ui.lookup s "anchorItem")
         value4 = if truthy (ui.lookup s "parent") then (get (ui.lookup s "parent") "width") else (num 800.0)
-        value3 = (call_method (ui.lookup s "Math") "min" [(sub (add (get (call_method (ui.lookup s "anchorItem") "mapToItem" [nullValue, (num 0.0), (num 0.0)]) "x") (get (ui.lookup s "anchorItem") "width")) (ui.lookup s "width")), (sub (sub value4 (ui.lookup s "width")) (num 8.0))])
+        (call_method (ui.lookup s "Math") "min" [(sub (add (get (call_method (ui.lookup s "anchorItem") "mapToItem" [nullValue, (num 0.0), (num 0.0)]) "x") (get (ui.lookup s "anchorItem") "width")) (ui.lookup s "width")), (sub (sub value4 (ui.lookup s "width")) (num 8.0))])
       else
-        value3 = (num 0.0)
-      value3
+        (num 0.0)
     y:
-      mut value5 = undefined
       if truthy (ui.lookup s "anchorItem")
-        value5 = (add (add (get (call_method (ui.lookup s "anchorItem") "mapToItem" [nullValue, (num 0.0), (num 0.0)]) "y") (get (ui.lookup s "anchorItem") "height")) (num 6.0))
+        (add (add (get (call_method (ui.lookup s "anchorItem") "mapToItem" [nullValue, (num 0.0), (num 0.0)]) "y") (get (ui.lookup s "anchorItem") "height")) (num 6.0))
       else
-        value5 = (num 0.0)
-      value5
+        (num 0.0)
     width:
       (call_method (ui.lookup s "Math") "round" [(mul (num 380.0) (get (ui.lookup s "Theme") "pt"))])
     padding: 12.0

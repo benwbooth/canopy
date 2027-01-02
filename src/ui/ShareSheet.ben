@@ -1,3 +1,4 @@
+from ui_values import andThen, orElse
 from ui_values import orDefault
 import ui_component as ui
 import ui_core
@@ -12,9 +13,7 @@ pub def sh_loadCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] argume
   locals = childScope parentEnv
   obj_put locals "r" (arg arguments 0)
   set (lookup context scopeObject locals "sh") "item" (get (lookup context scopeObject locals "r") "item")
-  mut value0 = (get (lookup context scopeObject locals "r") "permissions")
-  if not (truthy value0)
-    value0 = (arr [])
+  value0 = orElse (get (lookup context scopeObject locals "r") "permissions") (fn () -> Value = (arr []))
   set (lookup context scopeObject locals "sh") "perms" value0
   set (lookup context scopeObject locals "sh") "busy" (bool false)
   undefined
@@ -29,9 +28,7 @@ pub def sh_loadCallback2 context:i64 scopeObject:i64 parentEnv:Arc[Object] argum
 pub def sh_actCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
   locals = childScope parentEnv
   obj_put locals "r" (arg arguments 0)
-  mut value2 = (get (lookup context scopeObject locals "r") "permissions")
-  if not (truthy value2)
-    value2 = (arr [])
+  value2 = orElse (get (lookup context scopeObject locals "r") "permissions") (fn () -> Value = (arr []))
   set (lookup context scopeObject locals "sh") "perms" value2
   set (lookup context scopeObject locals "sh") "busy" (bool false)
   undefined
@@ -72,9 +69,7 @@ def view1 -> ui.Entry
       GLabel
         anchors.centerIn: ui.lookup s "parent"
         text:
-          mut value4 = (get (ui.lookup s "p") "displayName")
-          if not (truthy value4)
-            value4 = (get (ui.lookup s "p") "emailAddress")
+          value4 = orElse (get (ui.lookup s "p") "displayName") (fn () -> Value = (get (ui.lookup s "p") "emailAddress"))
           value3 = orDefault value4 (str "?")
           (call_method (call_method value3 "charAt" [(num 0.0)]) "toUpperCase" [])
         color: "white"
@@ -86,12 +81,8 @@ def view1 -> ui.Entry
       GLabel
         width: get (ui.lookup s "parent") "width"
         text:
-          mut value7 = (get (ui.lookup s "p") "displayName")
-          if not (truthy value7)
-            value7 = (get (ui.lookup s "p") "emailAddress")
-          mut value6 = value7
-          if not (truthy value6)
-            value6 = (get (ui.lookup s "p") "domain")
+          value7 = orElse (get (ui.lookup s "p") "displayName") (fn () -> Value = (get (ui.lookup s "p") "emailAddress"))
+          value6 = orElse (value7) (fn () -> Value = (get (ui.lookup s "p") "domain"))
           value5 = orDefault value6 (str "")
           value5
       GLabel
@@ -215,10 +206,8 @@ def view2 -> ui.Entry
     BusyDots
       running: get (ui.lookup s "sh") "busy"
       visible:
-        mut value18 = (get (ui.lookup s "sh") "busy")
-        if truthy value18
-          value18 = (lnot (get (ui.lookup s "sh") "item"))
-        value18
+        value18 = andThen (get (ui.lookup s "sh") "busy") (fn () -> Value = (lnot (get (ui.lookup s "sh") "item")))
+        andThen (get (ui.lookup s "sh") "busy") (fn () -> Value = (lnot (get (ui.lookup s "sh") "item")))
     Column
       visible: sne (get (ui.lookup s "sh") "item") nullValue
       width: get (ui.lookup s "parent") "width"
@@ -326,10 +315,8 @@ def view2 -> ui.Entry
           primary: true
           text: "Share"
           enabled:
-            mut value25 = (call_method (new_regexp ".+@.+\\..+" "") "test" [(call_method (get (ui.lookup s "email") "text") "trim" [])])
-            if truthy value25
-              value25 = (lnot (get (ui.lookup s "sh") "busy"))
-            value25
+            value25 = andThen (call_method (new_regexp ".+@.+\\..+" "") "test" [(call_method (get (ui.lookup s "email") "text") "trim" [])]) (fn () -> Value = (lnot (get (ui.lookup s "sh") "busy")))
+            andThen (call_method (new_regexp ".+@.+\\..+" "") "test" [(call_method (get (ui.lookup s "email") "text") "trim" [])]) (fn () -> Value = (lnot (get (ui.lookup s "sh") "busy")))
           ui.on "clicked" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
             locals = rootScope
             value26 = new_obj

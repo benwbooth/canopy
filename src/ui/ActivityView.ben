@@ -1,3 +1,4 @@
+from ui_values import andThen, orElse
 from ui_values import orDefault
 import ui_component as ui
 import ui_core
@@ -28,13 +29,9 @@ pub def row context:i64 scopeObject:i64 arguments:Array[Value] -> Value
 pub def av_reloadCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
   locals = childScope parentEnv
   obj_put locals "r" (arg arguments 0)
-  mut value3 = (lookup context scopeObject locals "r")
-  if not (truthy value3)
-    value3 = (arr [])
+  value3 = orElse (lookup context scopeObject locals "r") (fn () -> Value = (arr []))
   if truthy (lnot (call_method (lookup context scopeObject locals "win") "same" [(get (lookup context scopeObject locals "av") "rows"), value3]))
-    mut value4 = (lookup context scopeObject locals "r")
-    if not (truthy value4)
-      value4 = (arr [])
+    value4 = orElse (lookup context scopeObject locals "r") (fn () -> Value = (arr []))
     set (lookup context scopeObject locals "av") "rows" value4
   undefined
 
@@ -46,18 +43,15 @@ pub def rootPath context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     obj_put callbackScope1 "x" (arg inputs1.args 0)
     (seq (get (lookup context scopeObject callbackScope1 "x") "id") (get (lookup context scopeObject callbackScope1 "r") "account"))
   obj_put locals "a" (call_method (get (lookup context scopeObject locals "win") "accounts") "find" [(fun "" onResult1)])
-  mut value5 = undefined
-  if truthy (lookup context scopeObject locals "a")
-    mut value6 = (get (lookup context scopeObject locals "a") "roots")
-    if not (truthy value6)
-      value6 = (arr [])
+  value5 = if truthy (lookup context scopeObject locals "a")
+    value6 = orElse (get (lookup context scopeObject locals "a") "roots") (fn () -> Value = (arr []))
     onResult2 = fn (inputs2:Call) -> Value
       callbackScope2 = childScope locals
       obj_put callbackScope2 "x" (arg inputs2.args 0)
       (seq (get (lookup context scopeObject callbackScope2 "x") "id") (get (lookup context scopeObject callbackScope2 "r") "root"))
-    value5 = (call_method value6 "find" [(fun "" onResult2)])
+    (call_method value6 "find" [(fun "" onResult2)])
   else
-    value5 = nullValue
+    nullValue
   obj_put locals "root" value5
   value7 = if truthy (lookup context scopeObject locals "root") then (add (add (get (lookup context scopeObject locals "root") "local") (str "/")) (get (lookup context scopeObject locals "r") "path")) else (str "")
   return value7
@@ -91,24 +85,19 @@ pub def topName context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     obj_put callbackScope3 "x" (arg inputs3.args 0)
     (seq (get (lookup context scopeObject callbackScope3 "x") "id") (get (lookup context scopeObject callbackScope3 "r") "account"))
   obj_put locals "a" (call_method (get (lookup context scopeObject locals "win") "accounts") "find" [(fun "" onResult3)])
-  mut value10 = undefined
-  if truthy (lookup context scopeObject locals "a")
-    mut value11 = (get (lookup context scopeObject locals "a") "roots")
-    if not (truthy value11)
-      value11 = (arr [])
+  value10 = if truthy (lookup context scopeObject locals "a")
+    value11 = orElse (get (lookup context scopeObject locals "a") "roots") (fn () -> Value = (arr []))
     onResult4 = fn (inputs4:Call) -> Value
       callbackScope4 = childScope locals
       obj_put callbackScope4 "x" (arg inputs4.args 0)
       (seq (get (lookup context scopeObject callbackScope4 "x") "id") (get (lookup context scopeObject callbackScope4 "r") "root"))
-    value10 = (call_method value11 "find" [(fun "" onResult4)])
+    (call_method value11 "find" [(fun "" onResult4)])
   else
-    value10 = nullValue
+    nullValue
   obj_put locals "root" value10
   value12 = if truthy (lookup context scopeObject locals "root") then (get (lookup context scopeObject locals "root") "name") else (str "My Drive")
   obj_put locals "name" value12
-  mut value13 = (lt (get (get (lookup context scopeObject locals "win") "accounts") "length") (num 2.0))
-  if not (truthy value13)
-    value13 = (lnot (lookup context scopeObject locals "a"))
+  value13 = orElse (lt (get (get (lookup context scopeObject locals "win") "accounts") "length") (num 2.0)) (fn () -> Value = (lnot (lookup context scopeObject locals "a")))
   if truthy value13
     return (lookup context scopeObject locals "name")
   value14 = if truthy (seq (get (lookup context scopeObject locals "a") "kind") (str "rclone")) then (lookup context scopeObject locals "name") else (add (add (add (lookup context scopeObject locals "name") (str " (")) (get (lookup context scopeObject locals "a") "email")) (str ")"))
@@ -133,10 +122,7 @@ pub def kindText context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put value16 "conflict" (str "Conflict")
   obj_put value16 "share" (str "Sharing changed")
   obj_put value16 "ignore" (str "Ignored")
-  mut value15 = (get_idx (object value16) (lookup context scopeObject locals "k"))
-  if not (truthy value15)
-    value15 = (lookup context scopeObject locals "k")
-  return value15
+  return (orElse (get_idx (object value16) (lookup context scopeObject locals "k")) (fn () -> Value = (lookup context scopeObject locals "k")))
   undefined
 
 pub def day context:i64 scopeObject:i64 arguments:Array[Value] -> Value
@@ -209,10 +195,8 @@ def view2 -> ui.Entry
       GLabel
         width: get (ui.lookup s "parent") "width"
         text:
-          mut value19 = (call_method (call_method (get (get (ui.lookup s "row") "r") "path") "split" [(str "/")]) "pop" [])
-          if not (truthy value19)
-            value19 = (get (get (ui.lookup s "row") "r") "path")
-          value19
+          value19 = orElse (call_method (call_method (get (get (ui.lookup s "row") "r") "path") "split" [(str "/")]) "pop" []) (fn () -> Value = (get (get (ui.lookup s "row") "r") "path"))
+          orElse (call_method (call_method (get (get (ui.lookup s "row") "r") "path") "split" [(str "/")]) "pop" []) (fn () -> Value = (get (get (ui.lookup s "row") "r") "path"))
       GLabel
         width: get (ui.lookup s "parent") "width"
         font.pixelSize: get (ui.lookup s "Theme") "small"
@@ -301,12 +285,8 @@ pub def av_shownChanged context:i64 scopeObject:i64 arguments:Array[Value] -> Va
     if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "lm") "count")))
       break
     call_method (lookup context scopeObject locals "keys") "add" [(get (call_method (lookup context scopeObject locals "lm") "get" [(lookup context scopeObject locals "i")]) "key")]
-  mut value35 = (seq (lookup context scopeObject locals "shownFilter") (lookup context scopeObject locals "filter"))
-  if truthy value35
-    value35 = (gt (get (lookup context scopeObject locals "lm") "count") (num 0.0))
-  mut value34 = value35
-  if truthy value34
-    value34 = (ge (get (lookup context scopeObject locals "shown") "length") (get (lookup context scopeObject locals "lm") "count"))
+  value35 = andThen (seq (lookup context scopeObject locals "shownFilter") (lookup context scopeObject locals "filter")) (fn () -> Value = (gt (get (lookup context scopeObject locals "lm") "count") (num 0.0)))
+  value34 = andThen (value35) (fn () -> Value = (ge (get (lookup context scopeObject locals "shown") "length") (get (lookup context scopeObject locals "lm") "count")))
   mut value33 = value34
   if truthy value33
     value36 = if truthy (get_idx (lookup context scopeObject locals "shown") (sub (get (lookup context scopeObject locals "shown") "length") (num 1.0))) then (get (invoke context scopeObject locals "row" [(get_idx (lookup context scopeObject locals "shown") (call_method (lookup context scopeObject locals "Math") "min" [(sub (get (lookup context scopeObject locals "shown") "length") (num 1.0)), (sub (get (lookup context scopeObject locals "lm") "count") (num 1.0))]))]) "key") else (str "")

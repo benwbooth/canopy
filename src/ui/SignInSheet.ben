@@ -1,3 +1,4 @@
+from ui_values import andThen, orElse
 from ui_values import orDefault
 import ui_component as ui
 import ui_core
@@ -242,17 +243,14 @@ pub def GLabel_value_text context:i64 scopeObject:i64 -> Value
 
 pub def GLabel_value_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value16 = (get (lookup context scopeObject locals "a") "can_sync")
-  if truthy value16
-    value16 = (lnot (get (lookup context scopeObject locals "a") "signed_out"))
+  value16 = andThen (get (lookup context scopeObject locals "a") "can_sync") (fn () -> Value = (lnot (get (lookup context scopeObject locals "a") "signed_out")))
   value17 = if truthy value16 then (get (lookup context scopeObject locals "Theme") "fgSecondary") else (get (lookup context scopeObject locals "Theme") "danger")
   value17
 
 pub def GLabel_value_text2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value18 = undefined
   if truthy (get (lookup context scopeObject locals "a") "linked")
-    value18 = (str "Already syncing")
+    (str "Already syncing")
   else
     mut value19 = undefined
     if truthy (get (lookup context scopeObject locals "a") "signed_out")
@@ -260,52 +258,40 @@ pub def GLabel_value_text2 context:i64 scopeObject:i64 -> Value
     else
       value20 = if truthy (get (lookup context scopeObject locals "a") "can_sync") then (str "Ready to sync") else (str "Needs permission to see and change all your Drive files")
       value19 = value20
-    value18 = value19
-  value18
+    value19
 
 pub def act_value_primary context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value21 = (get (lookup context scopeObject locals "a") "can_sync")
-  if truthy value21
-    value21 = (lnot (get (lookup context scopeObject locals "a") "signed_out"))
-  value21
+  value21 = andThen (get (lookup context scopeObject locals "a") "can_sync") (fn () -> Value = (lnot (get (lookup context scopeObject locals "a") "signed_out")))
+  andThen (get (lookup context scopeObject locals "a") "can_sync") (fn () -> Value = (lnot (get (lookup context scopeObject locals "a") "signed_out")))
 
 pub def act_value_text context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value22 = (get (lookup context scopeObject locals "a") "can_sync")
-  if truthy value22
-    value22 = (lnot (get (lookup context scopeObject locals "a") "signed_out"))
-  mut value23 = undefined
+  value22 = andThen (get (lookup context scopeObject locals "a") "can_sync") (fn () -> Value = (lnot (get (lookup context scopeObject locals "a") "signed_out")))
   if truthy value22
     value24 = if truthy (get (lookup context scopeObject locals "a") "in_canopy") then (str "Use This") else (str "Sync")
-    value23 = value24
+    value24
   else
-    value23 = (str "Sign In Again…")
-  value23
+    (str "Sign In Again…")
 
 pub def act_value_tip context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value25 = (get (lookup context scopeObject locals "a") "can_sync")
-  if truthy value25
-    value25 = (lnot (get (lookup context scopeObject locals "a") "signed_out"))
+  value25 = andThen (get (lookup context scopeObject locals "a") "can_sync") (fn () -> Value = (lnot (get (lookup context scopeObject locals "a") "signed_out")))
   value26 = if truthy value25 then (add (str "Keep this account's Google Drive in sync with ~/Canopy/") (get (lookup context scopeObject locals "a") "email")) else (str "Opens Google in your browser: allow “See, edit, create and delete all of your Google Drive files” (canopy syncs every file)")
   value26
 
 pub def act_clicked context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
-  mut value27 = (get (lookup context scopeObject locals "a") "can_sync")
-  if truthy value27
-    value27 = (lnot (get (lookup context scopeObject locals "a") "signed_out"))
-  mut value28 = undefined
-  if truthy value27
-    value28 = (call_method (lookup context scopeObject locals "si") "useAccount" [(lookup context scopeObject locals "a")])
+  value27 = andThen (get (lookup context scopeObject locals "a") "can_sync") (fn () -> Value = (lnot (get (lookup context scopeObject locals "a") "signed_out")))
+  value28 = if truthy value27
+    (call_method (lookup context scopeObject locals "si") "useAccount" [(lookup context scopeObject locals "a")])
   else
     value29 = new_obj
     obj_put value29 "id" (get (lookup context scopeObject locals "a") "id")
     onResult14 = fn (inputs14:Call) -> Value
       callbackScope14 = childScope locals
       (call_method (get (get (lookup context scopeObject callbackScope14 "si") "win") "toast") "show" [(str "Finish signing in in your browser; this list updates by itself.")])
-    value28 = (call_method (get (lookup context scopeObject locals "si") "win") "api" [(str "hearth_signin"), (object value29), (fun "" onResult14)])
+    (call_method (get (lookup context scopeObject locals "si") "win") "api" [(str "hearth_signin"), (object value29), (fun "" onResult14)])
   undefined
 
 pub def buildRectangle_delegate2 buildRequest:ui_core.BuildReq -> i64
@@ -368,13 +354,8 @@ pub def si_value_remotes context:i64 scopeObject:i64 -> Value
 
 pub def si_value_hasClient context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value31 = (seq (get (get (lookup context scopeObject locals "win") "status") "has_client") (bool true))
-  if not (truthy value31)
-    mut value32 = (sne (call_method (lookup context scopeObject locals "cid") "trim" []) (str ""))
-    if truthy value32
-      value32 = (sne (call_method (lookup context scopeObject locals "csecret") "trim" []) (str ""))
-    value31 = value32
-  value31
+  value31 = orElse (seq (get (get (lookup context scopeObject locals "win") "status") "has_client") (bool true)) (fn () -> Value = andThen (sne (call_method (lookup context scopeObject locals "cid") "trim" []) (str "")) (fn () -> Value = (sne (call_method (lookup context scopeObject locals "csecret") "trim" []) (str ""))))
+  orElse (seq (get (get (lookup context scopeObject locals "win") "status") "has_client") (bool true)) (fn () -> Value = andThen (sne (call_method (lookup context scopeObject locals "cid") "trim" []) (str "")) (fn () -> Value = (sne (call_method (lookup context scopeObject locals "csecret") "trim" []) (str ""))))
 
 pub def si_value_hearth context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -384,10 +365,8 @@ pub def si_value_hearth context:i64 scopeObject:i64 -> Value
 
 pub def si_value_useHearth context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value34 = (seq (get (lookup context scopeObject locals "hearth") "available") (bool true))
-  if truthy value34
-    value34 = (lnot (lookup context scopeObject locals "own"))
-  value34
+  value34 = andThen (seq (get (lookup context scopeObject locals "hearth") "available") (bool true)) (fn () -> Value = (lnot (lookup context scopeObject locals "own")))
+  andThen (seq (get (lookup context scopeObject locals "hearth") "available") (bool true)) (fn () -> Value = (lnot (lookup context scopeObject locals "own")))
 
 pub def si_value_width context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -396,13 +375,9 @@ pub def si_value_width context:i64 scopeObject:i64 -> Value
 
 pub def PushButton_value_visible context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value37 = (get (lookup context scopeObject locals "si") "google")
-  if truthy value37
-    value37 = (lnot (get (lookup context scopeObject locals "si") "useHearth"))
-  mut value36 = value37
-  if truthy value36
-    value36 = (lnot (get (lookup context scopeObject locals "si") "waiting"))
-  value36
+  value37 = andThen (get (lookup context scopeObject locals "si") "google") (fn () -> Value = (lnot (get (lookup context scopeObject locals "si") "useHearth")))
+  value36 = andThen (value37) (fn () -> Value = (lnot (get (lookup context scopeObject locals "si") "waiting")))
+  andThen (value37) (fn () -> Value = (lnot (get (lookup context scopeObject locals "si") "waiting")))
 
 pub def PushButton_value_tip context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -423,9 +398,7 @@ pub def si_opened context:i64 scopeObject:i64 arguments:Array[Value] -> Value
 
 pub def si_closed context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
-  mut value39 = (lookup context scopeObject locals "login")
-  if truthy value39
-    value39 = (lookup context scopeObject locals "waiting")
+  value39 = andThen (lookup context scopeObject locals "login") (fn () -> Value = (lookup context scopeObject locals "waiting"))
   if truthy value39
     value40 = new_obj
     obj_put value40 "login" (lookup context scopeObject locals "login")
@@ -437,13 +410,9 @@ pub def si_closed context:i64 scopeObject:i64 arguments:Array[Value] -> Value
 
 pub def Timer_value_running context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value42 = (get (lookup context scopeObject locals "si") "visible")
-  if truthy value42
-    value42 = (lnot (get (lookup context scopeObject locals "si") "google"))
-  mut value41 = value42
-  if truthy value41
-    value41 = (lnot (get (lookup context scopeObject locals "si") "waiting"))
-  value41
+  value42 = andThen (get (lookup context scopeObject locals "si") "visible") (fn () -> Value = (lnot (get (lookup context scopeObject locals "si") "google")))
+  value41 = andThen (value42) (fn () -> Value = (lnot (get (lookup context scopeObject locals "si") "waiting")))
+  andThen (value42) (fn () -> Value = (lnot (get (lookup context scopeObject locals "si") "waiting")))
 
 pub def Timer_triggered context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -451,9 +420,7 @@ pub def Timer_triggered context:i64 scopeObject:i64 arguments:Array[Value] -> Va
   onResult16 = fn (inputs16:Call) -> Value
     callbackScope16 = childScope locals
     obj_put callbackScope16 "r" (arg inputs16.args 0)
-    mut value44 = (lookup context scopeObject callbackScope16 "r")
-    if truthy value44
-      value44 = (sne (call_method (lookup context scopeObject callbackScope16 "JSON") "stringify" [(lookup context scopeObject callbackScope16 "r")]) (call_method (lookup context scopeObject callbackScope16 "JSON") "stringify" [(get (lookup context scopeObject callbackScope16 "si") "remotes")]))
+    value44 = andThen (lookup context scopeObject callbackScope16 "r") (fn () -> Value = (sne (call_method (lookup context scopeObject callbackScope16 "JSON") "stringify" [(lookup context scopeObject callbackScope16 "r")]) (call_method (lookup context scopeObject callbackScope16 "JSON") "stringify" [(get (lookup context scopeObject callbackScope16 "si") "remotes")])))
     if truthy value44
       set (lookup context scopeObject callbackScope16 "si") "remotes" (lookup context scopeObject callbackScope16 "r")
     undefined
@@ -482,36 +449,26 @@ pub def Segmented_picked context:i64 scopeObject:i64 arguments:Array[Value] -> V
 
 pub def GLabel_value_text3 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value48 = undefined
   if truthy (seq (get (get (lookup context scopeObject locals "si") "remotes") "available") (bool false))
-    value48 = (str "Other clouds go through rclone, which isn't installed.")
+    (str "Other clouds go through rclone, which isn't installed.")
   else
-    mut value49 = (get (get (lookup context scopeObject locals "si") "remotes") "remotes")
-    if not (truthy value49)
-      value49 = (arr [])
+    value49 = orElse (get (get (lookup context scopeObject locals "si") "remotes") "remotes") (fn () -> Value = (arr []))
     value50 = if truthy (get value49 "length") then (str "Pick one of your cloud drives, or add another:") else (str "First add the cloud drive (once, for all your apps): click Add a Cloud Drive below, pick the service and sign in. It shows up here by itself.")
-    value48 = (add (str "canopy keeps a folder in ~/Canopy and the cloud the same, both ways (no mounting: the files are really here). ") value50)
-  value48
+    (add (str "canopy keeps a folder in ~/Canopy and the cloud the same, both ways (no mounting: the files are really here). ") value50)
 
 pub def Repeater_value_model context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value51 = (get (get (lookup context scopeObject locals "si") "remotes") "remotes")
-  if not (truthy value51)
-    value51 = (arr [])
-  value51
+  value51 = orElse (get (get (lookup context scopeObject locals "si") "remotes") "remotes") (fn () -> Value = (arr []))
+  orElse (get (get (lookup context scopeObject locals "si") "remotes") "remotes") (fn () -> Value = (arr []))
 
 pub def folderField_value_visible context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value52 = (get (get (lookup context scopeObject locals "si") "remotes") "remotes")
-  if not (truthy value52)
-    value52 = (arr [])
+  value52 = orElse (get (get (lookup context scopeObject locals "si") "remotes") "remotes") (fn () -> Value = (arr []))
   (gt (get value52 "length") (num 0.0))
 
 pub def PushButton_value_primary context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value53 = (get (get (lookup context scopeObject locals "si") "remotes") "remotes")
-  if not (truthy value53)
-    value53 = (arr [])
+  value53 = orElse (get (get (lookup context scopeObject locals "si") "remotes") "remotes") (fn () -> Value = (arr []))
   (seq (get value53 "length") (num 0.0))
 
 pub def PushButton_value_tip2 context:i64 scopeObject:i64 -> Value
@@ -521,37 +478,27 @@ pub def PushButton_value_tip2 context:i64 scopeObject:i64 -> Value
 
 pub def BusyDots_value_running context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value55 = (get (lookup context scopeObject locals "si") "waiting")
-  if not (truthy value55)
-    value55 = (get (lookup context scopeObject locals "si") "loadingRemotes")
-  value55
+  value55 = orElse (get (lookup context scopeObject locals "si") "waiting") (fn () -> Value = (get (lookup context scopeObject locals "si") "loadingRemotes"))
+  orElse (get (lookup context scopeObject locals "si") "waiting") (fn () -> Value = (get (lookup context scopeObject locals "si") "loadingRemotes"))
 
 pub def BusyDots_value_visible context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value56 = (get (lookup context scopeObject locals "si") "waiting")
-  if not (truthy value56)
-    value56 = (get (lookup context scopeObject locals "si") "loadingRemotes")
-  value56
+  value56 = orElse (get (lookup context scopeObject locals "si") "waiting") (fn () -> Value = (get (lookup context scopeObject locals "si") "loadingRemotes"))
+  orElse (get (lookup context scopeObject locals "si") "waiting") (fn () -> Value = (get (lookup context scopeObject locals "si") "loadingRemotes"))
 
 pub def Column_value_visible context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value57 = (get (lookup context scopeObject locals "si") "google")
-  if truthy value57
-    value57 = (get (lookup context scopeObject locals "si") "useHearth")
-  value57
+  value57 = andThen (get (lookup context scopeObject locals "si") "google") (fn () -> Value = (get (lookup context scopeObject locals "si") "useHearth"))
+  andThen (get (lookup context scopeObject locals "si") "google") (fn () -> Value = (get (lookup context scopeObject locals "si") "useHearth"))
 
 pub def Repeater_value_model2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value58 = (get (get (lookup context scopeObject locals "si") "hearth") "accounts")
-  if not (truthy value58)
-    value58 = (arr [])
-  value58
+  value58 = orElse (get (get (lookup context scopeObject locals "si") "hearth") "accounts") (fn () -> Value = (arr []))
+  orElse (get (get (lookup context scopeObject locals "si") "hearth") "accounts") (fn () -> Value = (arr []))
 
 pub def GLabel_value_visible context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value59 = (get (get (lookup context scopeObject locals "si") "hearth") "accounts")
-  if not (truthy value59)
-    value59 = (arr [])
+  value59 = orElse (get (get (lookup context scopeObject locals "si") "hearth") "accounts") (fn () -> Value = (arr []))
   (seq (get value59 "length") (num 0.0))
 
 pub def GLabel_value_text4 context:i64 scopeObject:i64 -> Value
@@ -574,16 +521,10 @@ pub def GButton_clicked context:i64 scopeObject:i64 arguments:Array[Value] -> Va
 
 pub def Column_value_visible2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value66 = (get (lookup context scopeObject locals "si") "google")
-  if truthy value66
-    value66 = (lnot (get (lookup context scopeObject locals "si") "useHearth"))
-  mut value65 = value66
-  if truthy value65
-    value65 = (sne (get (get (get (lookup context scopeObject locals "si") "win") "status") "has_client") (bool true))
-  mut value64 = value65
-  if truthy value64
-    value64 = (lnot (get (lookup context scopeObject locals "si") "waiting"))
-  value64
+  value66 = andThen (get (lookup context scopeObject locals "si") "google") (fn () -> Value = (lnot (get (lookup context scopeObject locals "si") "useHearth")))
+  value65 = andThen (value66) (fn () -> Value = (sne (get (get (get (lookup context scopeObject locals "si") "win") "status") "has_client") (bool true)))
+  value64 = andThen (value65) (fn () -> Value = (lnot (get (lookup context scopeObject locals "si") "waiting")))
+  andThen (value65) (fn () -> Value = (lnot (get (lookup context scopeObject locals "si") "waiting")))
 
 pub def GButton_clicked2 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -592,23 +533,15 @@ pub def GButton_clicked2 context:i64 scopeObject:i64 arguments:Array[Value] -> V
 
 pub def GLabel_value_visible2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value68 = (get (lookup context scopeObject locals "si") "google")
-  if truthy value68
-    value68 = (lnot (get (lookup context scopeObject locals "si") "useHearth"))
-  mut value67 = value68
-  if truthy value67
-    value67 = (lnot (get (lookup context scopeObject locals "si") "waiting"))
-  value67
+  value68 = andThen (get (lookup context scopeObject locals "si") "google") (fn () -> Value = (lnot (get (lookup context scopeObject locals "si") "useHearth")))
+  value67 = andThen (value68) (fn () -> Value = (lnot (get (lookup context scopeObject locals "si") "waiting")))
+  andThen (value68) (fn () -> Value = (lnot (get (lookup context scopeObject locals "si") "waiting")))
 
 pub def Column_value_visible3 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value70 = (get (lookup context scopeObject locals "si") "google")
-  if truthy value70
-    value70 = (lnot (get (lookup context scopeObject locals "si") "useHearth"))
-  mut value69 = value70
-  if truthy value69
-    value69 = (get (lookup context scopeObject locals "si") "waiting")
-  value69
+  value70 = andThen (get (lookup context scopeObject locals "si") "google") (fn () -> Value = (lnot (get (lookup context scopeObject locals "si") "useHearth")))
+  value69 = andThen (value70) (fn () -> Value = (get (lookup context scopeObject locals "si") "waiting"))
+  andThen (value70) (fn () -> Value = (get (lookup context scopeObject locals "si") "waiting"))
 
 pub def GButton_clicked3 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -704,9 +637,7 @@ def view3 -> ui.Entry
       ui.connection "event" fn (context:i64, scopeObject:i64, arguments:Array[Value]) -> ui.Value
         locals = rootScope
         obj_put locals "json" (arg arguments 0)
-        mut value45 = (get (lookup context scopeObject locals "si") "visible")
-        if truthy value45
-          value45 = (ge (call_method (lookup context scopeObject locals "json") "indexOf" [(str "hearth_changed")]) (num 0.0))
+        value45 = andThen (get (lookup context scopeObject locals "si") "visible") (fn () -> Value = (ge (call_method (lookup context scopeObject locals "json") "indexOf" [(str "hearth_changed")]) (num 0.0)))
         if truthy value45
           call_method (lookup context scopeObject locals "si") "loadHearth" []
         undefined

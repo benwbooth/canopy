@@ -1,3 +1,4 @@
+from ui_values import andThen, orElse
 import ui_component as ui
 import ui_core
 import ui_items
@@ -12,9 +13,7 @@ pub def firstItemId context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     callbackScope1 = childScope locals
     obj_put callbackScope1 "i" (arg inputs1.args 0)
     (lnot (get (lookup context scopeObject callbackScope1 "i") "folder"))
-  mut value0 = (call_method (get (lookup context scopeObject locals "browser") "items") "find" [(fun "" onResult1)])
-  if not (truthy value0)
-    value0 = (get_idx (get (lookup context scopeObject locals "browser") "items") (num 0.0))
+  value0 = orElse (call_method (get (lookup context scopeObject locals "browser") "items") "find" [(fun "" onResult1)]) (fn () -> Value = (get_idx (get (lookup context scopeObject locals "browser") "items") (num 0.0)))
   obj_put locals "f" value0
   value1 = if truthy (lookup context scopeObject locals "f") then (get (lookup context scopeObject locals "f") "id") else (str "")
   return value1
@@ -57,20 +56,16 @@ def view1 -> ui.Entry
     EmptyState
       anchors.fill: ui.lookup s "parent"
       visible:
-        mut value2 = (get (get (ui.lookup s "ps") "win") "loaded")
-        if truthy value2
-          value2 = (seq (get (get (get (ui.lookup s "ps") "win") "accounts") "length") (num 0.0))
-        value2
+        value2 = andThen (get (get (ui.lookup s "ps") "win") "loaded") (fn () -> Value = (seq (get (get (get (ui.lookup s "ps") "win") "accounts") "length") (num 0.0)))
+        andThen (get (get (ui.lookup s "ps") "win") "loaded") (fn () -> Value = (seq (get (get (get (ui.lookup s "ps") "win") "accounts") "length") (num 0.0)))
       win: get (ui.lookup s "ps") "win"
     ActivityView
       @id activity
       anchors.fill: ui.lookup s "parent"
       win: get (ui.lookup s "ps") "win"
       visible:
-        mut value3 = (gt (get (get (get (ui.lookup s "ps") "win") "accounts") "length") (num 0.0))
-        if truthy value3
-          value3 = (seq (get (get (ui.lookup s "ps") "win") "page") (str "activity"))
-        value3
+        value3 = andThen (gt (get (get (get (ui.lookup s "ps") "win") "accounts") "length") (num 0.0)) (fn () -> Value = (seq (get (get (ui.lookup s "ps") "win") "page") (str "activity")))
+        andThen (gt (get (get (get (ui.lookup s "ps") "win") "accounts") "length") (num 0.0)) (fn () -> Value = (seq (get (get (ui.lookup s "ps") "win") "page") (str "activity")))
     IssuesView
       @id issues
       anchors.fill: ui.lookup s "parent"
@@ -78,22 +73,15 @@ def view1 -> ui.Entry
       conflicts:
         (seq (get (get (ui.lookup s "ps") "win") "page") (str "conflicts"))
       visible:
-        mut value4 = (gt (get (get (get (ui.lookup s "ps") "win") "accounts") "length") (num 0.0))
-        if truthy value4
-          mut value5 = (seq (get (get (ui.lookup s "ps") "win") "page") (str "attention"))
-          if not (truthy value5)
-            value5 = (seq (get (get (ui.lookup s "ps") "win") "page") (str "conflicts"))
-          value4 = value5
-        value4
+        value4 = andThen (gt (get (get (get (ui.lookup s "ps") "win") "accounts") "length") (num 0.0)) (fn () -> Value = orElse (seq (get (get (ui.lookup s "ps") "win") "page") (str "attention")) (fn () -> Value = (seq (get (get (ui.lookup s "ps") "win") "page") (str "conflicts"))))
+        andThen (gt (get (get (get (ui.lookup s "ps") "win") "accounts") "length") (num 0.0)) (fn () -> Value = orElse (seq (get (get (ui.lookup s "ps") "win") "page") (str "attention")) (fn () -> Value = (seq (get (get (ui.lookup s "ps") "win") "page") (str "conflicts"))))
     BrowserView
       @id browser
       anchors.fill: ui.lookup s "parent"
       win: get (ui.lookup s "ps") "win"
       visible:
-        mut value6 = (gt (get (get (get (ui.lookup s "ps") "win") "accounts") "length") (num 0.0))
-        if truthy value6
-          value6 = (seq (get (get (ui.lookup s "ps") "win") "page") (str "browse"))
-        value6
+        value6 = andThen (gt (get (get (get (ui.lookup s "ps") "win") "accounts") "length") (num 0.0)) (fn () -> Value = (seq (get (get (ui.lookup s "ps") "win") "page") (str "browse")))
+        andThen (gt (get (get (get (ui.lookup s "ps") "win") "accounts") "length") (num 0.0)) (fn () -> Value = (seq (get (get (ui.lookup s "ps") "win") "page") (str "browse")))
     BrowserView
       @id search
       anchors.fill: ui.lookup s "parent"
@@ -101,18 +89,14 @@ def view1 -> ui.Entry
       searching: true
       query: get (ui.lookup s "ps") "searchText"
       visible:
-        mut value7 = (gt (get (get (get (ui.lookup s "ps") "win") "accounts") "length") (num 0.0))
-        if truthy value7
-          value7 = (seq (get (get (ui.lookup s "ps") "win") "page") (str "search"))
-        value7
+        value7 = andThen (gt (get (get (get (ui.lookup s "ps") "win") "accounts") "length") (num 0.0)) (fn () -> Value = (seq (get (get (ui.lookup s "ps") "win") "page") (str "search")))
+        andThen (gt (get (get (get (ui.lookup s "ps") "win") "accounts") "length") (num 0.0)) (fn () -> Value = (seq (get (get (ui.lookup s "ps") "win") "page") (str "search")))
     FoldersView
       anchors.fill: ui.lookup s "parent"
       win: get (ui.lookup s "ps") "win"
       visible:
-        mut value8 = (gt (get (get (get (ui.lookup s "ps") "win") "accounts") "length") (num 0.0))
-        if truthy value8
-          value8 = (seq (get (get (ui.lookup s "ps") "win") "page") (str "folders"))
-        value8
+        value8 = andThen (gt (get (get (get (ui.lookup s "ps") "win") "accounts") "length") (num 0.0)) (fn () -> Value = (seq (get (get (ui.lookup s "ps") "win") "page") (str "folders")))
+        andThen (gt (get (get (get (ui.lookup s "ps") "win") "accounts") "length") (num 0.0)) (fn () -> Value = (seq (get (get (ui.lookup s "ps") "win") "page") (str "folders")))
 
 pub def register -> ()
   ui_items.init

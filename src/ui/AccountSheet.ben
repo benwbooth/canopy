@@ -1,3 +1,4 @@
+from ui_values import andThen, orElse
 from ui_values import objectOrEmpty
 from ui_values import orDefault
 import ui_component as ui
@@ -134,10 +135,8 @@ def view3 -> ui.Entry
 pub def Segmented_pagesCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
   locals = childScope parentEnv
   obj_put locals "p" (arg arguments 0)
-  mut value32 = (get (lookup context scopeObject locals "as_") "google")
-  if not (truthy value32)
-    value32 = (sne (get (lookup context scopeObject locals "p") "k") (str "docs"))
-  value32
+  value32 = orElse (get (lookup context scopeObject locals "as_") "google") (fn () -> Value = (sne (get (lookup context scopeObject locals "p") "k") (str "docs")))
+  orElse (get (lookup context scopeObject locals "as_") "google") (fn () -> Value = (sne (get (lookup context scopeObject locals "p") "k") (str "docs")))
 
 pub def GButton_clickedCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
   locals = childScope parentEnv
@@ -147,9 +146,7 @@ pub def GButton_clickedCallback context:i64 scopeObject:i64 parentEnv:Arc[Object
 pub def GButton_clickedCallback2 context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
   locals = childScope parentEnv
   obj_put locals "r" (arg arguments 0)
-  mut value34 = (lookup context scopeObject locals "r")
-  if truthy value34
-    value34 = (get (lookup context scopeObject locals "r") "folder")
+  value34 = andThen (lookup context scopeObject locals "r") (fn () -> Value = (get (lookup context scopeObject locals "r") "folder"))
   if truthy value34
     value35 = orDefault (get (get (lookup context scopeObject locals "as_") "a") "base") (str "")
     obj_put locals "leaf" (call_method (call_method value35 "split" [(str "/")]) "pop" [])
@@ -197,9 +194,7 @@ def view4 -> ui.Entry
       obj_put locals "id" (arg arguments 0)
       assign context scopeObject locals "accountId" (lookup context scopeObject locals "id")
       assign context scopeObject locals "page" (str "general")
-      mut value1 = (get (lookup context scopeObject locals "a") "ignore_rules")
-      if not (truthy value1)
-        value1 = (arr [])
+      value1 = orElse (get (lookup context scopeObject locals "a") "ignore_rules") (fn () -> Value = (arr []))
       set (lookup context scopeObject locals "rules") "text" (call_method value1 "join" [(str "\n")])
       invoke context scopeObject locals "open" []
       undefined
@@ -218,13 +213,11 @@ def view4 -> ui.Entry
       value14
     google: sne (get (ui.lookup s "a") "kind") (str "rclone")
     cloud:
-      mut value16 = undefined
       if truthy (ui.lookup s "google")
-        value16 = (str "Google Drive")
+        (str "Google Drive")
       else
         value17 = orDefault (get (ui.lookup s "a") "name") (str "the cloud")
-        value16 = value17
-      value16
+        value17
     resolutions:
       value18 = new_obj
       obj_put value18 "v" (str "keep_both")
@@ -240,15 +233,13 @@ def view4 -> ui.Entry
       obj_put value21 "t" (add (add (str "Keep ") (ui.lookup s "cloud")) (str "'s"))
       (arr [(object value18), (object value19), (object value20), (object value21)])
     title:
-      mut value22 = undefined
       if truthy (ui.lookup s "google")
         value23 = orDefault (get (ui.lookup s "a") "email") (str "Account")
-        value22 = value23
+        value23
       else
         value24 = orDefault (get (ui.lookup s "a") "name") (str "Account")
         value25 = orDefault (get (ui.lookup s "a") "email") (str "")
-        value22 = (add (add (add value24 (str " (")) value25) (str ")"))
-      value22
+        (add (add (add value24 (str " (")) value25) (str ")"))
     width:
       value26 = if truthy (ui.lookup s "parent") then (sub (get (ui.lookup s "parent") "width") (num 40.0)) else (num 640.0)
       (call_method (ui.lookup s "Math") "min" [value26, (call_method (ui.lookup s "Math") "round" [(mul (num 600.0) (get (ui.lookup s "Theme") "pt"))])])
@@ -346,14 +337,12 @@ def view4 -> ui.Entry
         label: "Storage"
         help:
           value39 = objectOrEmpty (get (get (ui.lookup s "as_") "a") "state")
-          mut value41 = undefined
           if truthy (get value39 "quota_total")
             value42 = objectOrEmpty (get (get (ui.lookup s "as_") "a") "state")
             value44 = objectOrEmpty (get (get (ui.lookup s "as_") "a") "state")
-            value41 = (add (add (add (call_method (get (ui.lookup s "as_") "win") "size" [(get value42 "quota_used")]) (str " of ")) (call_method (get (ui.lookup s "as_") "win") "size" [(get value44 "quota_total")])) (str " used"))
+            (add (add (add (call_method (get (ui.lookup s "as_") "win") "size" [(get value42 "quota_used")]) (str " of ")) (call_method (get (ui.lookup s "as_") "win") "size" [(get value44 "quota_total")])) (str " used"))
           else
-            value41 = (str "")
-          value41
+            (str "")
         GButton
           visible: get (ui.lookup s "as_") "google"
           text: "Manage on Google"
@@ -366,13 +355,11 @@ def view4 -> ui.Entry
       AccountSheet.Line
         label: "Remove this account"
         help:
-          mut value46 = undefined
           if truthy (lnot (get (ui.lookup s "as_") "google"))
-            value46 = (add (add (str "canopy stops syncing it. Your files stay in the folder and in ") (get (ui.lookup s "as_") "cloud")) (str " (rclone keeps its setup, for grove and others)."))
+            (add (add (str "canopy stops syncing it. Your files stay in the folder and in ") (get (ui.lookup s "as_") "cloud")) (str " (rclone keeps its setup, for grove and others)."))
           else
             value47 = if truthy (get (get (ui.lookup s "as_") "a") "hearth_id") then (str "canopy stops syncing it. The account stays in Settings › Internet Accounts for your other apps; your files stay in the folder and in Google Drive.") else (str "canopy stops syncing it and signs out. Your files stay in the folder and in Google Drive.")
-            value46 = value47
-          value46
+            value47
         PushButton
           destructive: true
           text: "Remove…"

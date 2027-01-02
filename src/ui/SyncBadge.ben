@@ -1,3 +1,4 @@
+from ui_values import andThen, orElse
 from ui_values import orDefault
 import ui_component as ui
 import ui_core
@@ -9,17 +10,14 @@ from ui_values import div, sub, bool, assign, lnot
 
 pub def Rectangle_value_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value2 = undefined
   if truthy (seq (get (lookup context scopeObject locals "b") "kind") (str "ok"))
-    value2 = (get (lookup context scopeObject locals "Theme") "good")
+    (get (lookup context scopeObject locals "Theme") "good")
   else
     mut value3 = undefined
     if truthy (seq (get (lookup context scopeObject locals "b") "kind") (str "busy"))
       value3 = (get (lookup context scopeObject locals "Theme") "accent")
     else
-      mut value4 = (seq (get (lookup context scopeObject locals "b") "kind") (str "error"))
-      if not (truthy value4)
-        value4 = (seq (get (lookup context scopeObject locals "b") "kind") (str "conflict"))
+      value4 = orElse (seq (get (lookup context scopeObject locals "b") "kind") (str "error")) (fn () -> Value = (seq (get (lookup context scopeObject locals "b") "kind") (str "conflict")))
       mut value5 = undefined
       if truthy value4
         value5 = (get (lookup context scopeObject locals "Theme") "danger")
@@ -32,8 +30,7 @@ pub def Rectangle_value_color context:i64 scopeObject:i64 -> Value
           value6 = value7
         value5 = value6
       value3 = value5
-    value2 = value3
-  value2
+    value3
 
 pub def Rectangle_border_width context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -118,10 +115,8 @@ def view1 -> ui.Entry
         undefined
       RotationAnimation
         running:
-          mut value12 = (seq (get (ui.lookup s "b") "kind") (str "busy"))
-          if truthy value12
-            value12 = (lnot (get (ui.lookup s "Theme") "reduceMotion"))
-          value12
+          value12 = andThen (seq (get (ui.lookup s "b") "kind") (str "busy")) (fn () -> Value = (lnot (get (ui.lookup s "Theme") "reduceMotion")))
+          andThen (seq (get (ui.lookup s "b") "kind") (str "busy")) (fn () -> Value = (lnot (get (ui.lookup s "Theme") "reduceMotion")))
         loops: get (ui.lookup s "Animation") "Infinite"
         from: 0.0
         to: 360.0
@@ -135,10 +130,8 @@ def view1 -> ui.Entry
       acceptedButtons: get (ui.lookup s "Qt") "NoButton"
     GTip
       visible:
-        mut value13 = (get (ui.lookup s "ma") "containsMouse")
-        if truthy value13
-          value13 = (sne (get (ui.lookup s "b") "tip") (str ""))
-        value13
+        value13 = andThen (get (ui.lookup s "ma") "containsMouse") (fn () -> Value = (sne (get (ui.lookup s "b") "tip") (str "")))
+        andThen (get (ui.lookup s "ma") "containsMouse") (fn () -> Value = (sne (get (ui.lookup s "b") "tip") (str "")))
       text: get (ui.lookup s "b") "tip"
 
 pub def register -> ()
