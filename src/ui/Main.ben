@@ -166,162 +166,53 @@ pub def act context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "id" (arg arguments 0)
   value18 = (lookup context scopeObject locals "id")
-  mut value19: i64 = -1
-  if value19 < 0
-    if strict_eq value18 (str "activity")
-      value19 = 0
-  if value19 < 0
-    if strict_eq value18 (str "attention")
-      value19 = 1
-  if value19 < 0
-    if strict_eq value18 (str "conflicts")
-      value19 = 2
-  if value19 < 0
-    if strict_eq value18 (str "mydrive")
-      value19 = 3
-  if value19 < 0
-    if strict_eq value18 (str "folders")
-      value19 = 4
-  if value19 < 0
-    if strict_eq value18 (str "search")
-      value19 = 5
-  if value19 < 0
-    if strict_eq value18 (str "back")
-      value19 = 6
-  if value19 < 0
-    if strict_eq value18 (str "pause")
-      value19 = 7
-  if value19 < 0
-    if strict_eq value18 (str "syncnow")
-      value19 = 8
-  if value19 < 0
-    if strict_eq value18 (str "progress")
-      value19 = 9
-  if value19 < 0
-    if strict_eq value18 (str "addfolder")
-      value19 = 10
-  if value19 < 0
-    if strict_eq value18 (str "openbase")
-      value19 = 11
-  if value19 < 0
-    if strict_eq value18 (str "addaccount")
-      value19 = 12
-  if value19 < 0
-    if strict_eq value18 (str "accountsettings")
-      value19 = 13
-  if value19 < 0
-    if strict_eq value18 (str "settings")
-      value19 = 14
-  if value19 < 0
-    if strict_eq value18 (str "sidebar")
-      value19 = 15
-  if value19 < 0
-    if strict_eq value18 (str "close")
-      value19 = 16
-  if value19 < 0
-    if strict_eq value18 (str "quit")
-      value19 = 17
-  if value19 < 0
-    if strict_eq value18 (str "help")
-      value19 = 18
-  if value19 < 0
-    if strict_eq value18 (str "shortcutlist")
-      value19 = 19
-  if value19 < 0
-    if strict_eq value18 (str "about")
-      value19 = 20
-  mut value20 = false
-  while true
-    if value20 or value19 == 0
-      value20 = true
-      invoke context scopeObject locals "go" [(str "activity")]
-      break
-    if value20 or value19 == 1
-      value20 = true
-      invoke context scopeObject locals "go" [(str "attention")]
-      break
-    if value20 or value19 == 2
-      value20 = true
-      invoke context scopeObject locals "go" [(str "conflicts")]
-      break
-    if value20 or value19 == 3
-      value20 = true
-      invoke context scopeObject locals "go" [(str "browse"), (lookup context scopeObject locals "account"), (str "my_drive")]
-      break
-    if value20 or value19 == 4
-      value20 = true
-      invoke context scopeObject locals "go" [(str "folders")]
-      break
-    if value20 or value19 == 5
-      value20 = true
-      call_method (lookup context scopeObject locals "searchField") "forceActiveFocus" []
-      break
-    if value20 or value19 == 6
-      value20 = true
-      if truthy (seq (lookup context scopeObject locals "page") (str "browse"))
-        call_method (lookup context scopeObject locals "pageStack") "browseUp" []
-      break
-    if value20 or value19 == 7
-      value20 = true
-      invoke context scopeObject locals "pauseResume" []
-      break
-    if value20 or value19 == 8
-      value20 = true
-      value21 = new_obj
-      invoke context scopeObject locals "api" [(str "sync_now"), (object value21), (fun "" (fn (invocation:Call) -> Value = (call_method (lookup context scopeObject locals "toast") "show" [(str "Looking for changes…")])))]
-      break
-    if value20 or value19 == 9
-      value20 = true
-      call_method (lookup context scopeObject locals "progress") "open" []
-      break
-    if value20 or value19 == 10
-      value20 = true
-      call_method (lookup context scopeObject locals "addFolder") "openWith" [(str "")]
-      break
-    if value20 or value19 == 11
-      value20 = true
-      invoke context scopeObject locals "openBase" []
-      break
-    if value20 or value19 == 12
-      value20 = true
-      invoke context scopeObject locals "addAccount" [(num 0.0)]
-      break
-    if value20 or value19 == 13
-      value20 = true
-      if truthy (lookup context scopeObject locals "acct")
-        call_method (lookup context scopeObject locals "accountSheet") "openFor" [(get (lookup context scopeObject locals "acct") "id")]
-      break
-    if value20 or value19 == 14
-      value20 = true
-      call_method (lookup context scopeObject locals "settingsSheet") "open" []
-      break
-    if value20 or value19 == 15
-      value20 = true
-      assign context scopeObject locals "sidebarShown" (lnot (lookup context scopeObject locals "sidebarShown"))
-      break
-    if value20 or value19 == 16
-      value20 = true
-      call_method (lookup context scopeObject locals "win") "close" []
-      break
-    if value20 or value19 == 17
-      value20 = true
-      value22 = new_obj
-      invoke context scopeObject locals "api" [(str "quit"), (object value22), (fun "" (fn (invocation:Call) -> Value = (call_method (lookup context scopeObject locals "Qt") "quit" []))), (fun "" (fn (invocation:Call) -> Value = (call_method (lookup context scopeObject locals "Qt") "quit" [])))]
-      break
-    if value20 or value19 == 18
-      value20 = true
-      call_method (lookup context scopeObject locals "helpWindow") "openAt" [(num 0.0)]
-      break
-    if value20 or value19 == 19
-      value20 = true
-      call_method (lookup context scopeObject locals "helpWindow") "openAt" [(num 1.0)]
-      break
-    if value20 or value19 == 20
-      value20 = true
-      value23 = orDefault (get (lookup context scopeObject locals "status") "version") (str "")
-      call_method (lookup context scopeObject locals "toast") "show" [(add (add (str "Canopy ") value23) (str ": cloud sync for Linux (Google Drive, and Dropbox, OneDrive, S3… through rclone). Open source (MIT)."))]
-      break
-    break
+  if strict_eq value18 (str "activity")
+    invoke context scopeObject locals "go" [(str "activity")]
+  else if strict_eq value18 (str "attention")
+    invoke context scopeObject locals "go" [(str "attention")]
+  else if strict_eq value18 (str "conflicts")
+    invoke context scopeObject locals "go" [(str "conflicts")]
+  else if strict_eq value18 (str "mydrive")
+    invoke context scopeObject locals "go" [(str "browse"), (lookup context scopeObject locals "account"), (str "my_drive")]
+  else if strict_eq value18 (str "folders")
+    invoke context scopeObject locals "go" [(str "folders")]
+  else if strict_eq value18 (str "search")
+    call_method (lookup context scopeObject locals "searchField") "forceActiveFocus" []
+  else if strict_eq value18 (str "back")
+    if truthy (seq (lookup context scopeObject locals "page") (str "browse"))
+      call_method (lookup context scopeObject locals "pageStack") "browseUp" []
+  else if strict_eq value18 (str "pause")
+    invoke context scopeObject locals "pauseResume" []
+  else if strict_eq value18 (str "syncnow")
+    value21 = new_obj
+    invoke context scopeObject locals "api" [(str "sync_now"), (object value21), (fun "" (fn (invocation:Call) -> Value = (call_method (lookup context scopeObject locals "toast") "show" [(str "Looking for changes…")])))]
+  else if strict_eq value18 (str "progress")
+    call_method (lookup context scopeObject locals "progress") "open" []
+  else if strict_eq value18 (str "addfolder")
+    call_method (lookup context scopeObject locals "addFolder") "openWith" [(str "")]
+  else if strict_eq value18 (str "openbase")
+    invoke context scopeObject locals "openBase" []
+  else if strict_eq value18 (str "addaccount")
+    invoke context scopeObject locals "addAccount" [(num 0.0)]
+  else if strict_eq value18 (str "accountsettings")
+    if truthy (lookup context scopeObject locals "acct")
+      call_method (lookup context scopeObject locals "accountSheet") "openFor" [(get (lookup context scopeObject locals "acct") "id")]
+  else if strict_eq value18 (str "settings")
+    call_method (lookup context scopeObject locals "settingsSheet") "open" []
+  else if strict_eq value18 (str "sidebar")
+    assign context scopeObject locals "sidebarShown" (lnot (lookup context scopeObject locals "sidebarShown"))
+  else if strict_eq value18 (str "close")
+    call_method (lookup context scopeObject locals "win") "close" []
+  else if strict_eq value18 (str "quit")
+    value22 = new_obj
+    invoke context scopeObject locals "api" [(str "quit"), (object value22), (fun "" (fn (invocation:Call) -> Value = (call_method (lookup context scopeObject locals "Qt") "quit" []))), (fun "" (fn (invocation:Call) -> Value = (call_method (lookup context scopeObject locals "Qt") "quit" [])))]
+  else if strict_eq value18 (str "help")
+    call_method (lookup context scopeObject locals "helpWindow") "openAt" [(num 0.0)]
+  else if strict_eq value18 (str "shortcutlist")
+    call_method (lookup context scopeObject locals "helpWindow") "openAt" [(num 1.0)]
+  else if strict_eq value18 (str "about")
+    value23 = orDefault (get (lookup context scopeObject locals "status") "version") (str "")
+    call_method (lookup context scopeObject locals "toast") "show" [(add (add (str "Canopy ") value23) (str ": cloud sync for Linux (Google Drive, and Dropbox, OneDrive, S3… through rclone). Open source (MIT)."))]
   undefined
 
 pub def same context:i64 scopeObject:i64 arguments:Array[Value] -> Value
@@ -1117,143 +1008,64 @@ pub def testTimer_triggered context:i64 scopeObject:i64 arguments:Array[Value] -
   call_method (lookup context scopeObject locals "console") "log" [(str "canopy test:"), (lookup context scopeObject locals "s")]
   set (lookup context scopeObject locals "win") "testWait" (num 4.0)
   value160 = (lookup context scopeObject locals "cmd")
-  mut value161: i64 = -1
-  if value161 < 0
-    if strict_eq value160 (str "page")
-      value161 = 0
-  if value161 < 0
-    if strict_eq value160 (str "folder")
-      value161 = 1
-  if value161 < 0
-    if strict_eq value160 (str "search")
-      value161 = 2
-  if value161 < 0
-    if strict_eq value160 (str "wait")
-      value161 = 3
-  if value161 < 0
-    if strict_eq value160 (str "shot")
-      value161 = 4
-  if value161 < 0
-    if strict_eq value160 (str "light")
-      value161 = 5
-  if value161 < 0
-    if strict_eq value160 (str "dark")
-      value161 = 6
-  if value161 < 0
-    if strict_eq value160 (str "sheet")
-      value161 = 7
-  if value161 < 0
-    if strict_eq value160 (str "newmenu")
-      value161 = 8
-  if value161 < 0
-    if strict_eq value160 (str "appmenu")
-      value161 = 9
-  if value161 < 0
-    if strict_eq value160 (str "addcloud")
-      value161 = 10
-  if value161 < 0
-    if strict_eq value160 (str "helptopic")
-      value161 = 11
-  if value161 < 0
-    if strict_eq value160 (str "helppage")
-      value161 = 12
-  if value161 < 0
-    if strict_eq value160 (str "review")
-      value161 = 13
-  if value161 < 0
-    if strict_eq value160 (str "close")
-      value161 = 14
-  mut value162 = false
-  while true
-    if value162 or value161 == 0
-      value162 = true
-      obj_put locals "p" (call_method (lookup context scopeObject locals "arg") "split" [(str ":")])
-      call_method (lookup context scopeObject locals "win") "go" [(get_idx (lookup context scopeObject locals "p") (num 0.0)), undefined, (get_idx (lookup context scopeObject locals "p") (num 1.0))]
-      break
-    if value162 or value161 == 1
-      value162 = true
-      call_method (lookup context scopeObject locals "pageStack") "openFolderNamed" [(lookup context scopeObject locals "arg")]
-      break
-    if value162 or value161 == 2
-      value162 = true
-      set (lookup context scopeObject locals "searchField") "text" (lookup context scopeObject locals "arg")
-      call_method (lookup context scopeObject locals "win") "go" [(str "search")]
-      break
-    if value162 or value161 == 3
-      value162 = true
-      value163 = orDefault (lookup context scopeObject locals "arg") (num 8.0)
-      set (lookup context scopeObject locals "win") "testWait" (invoke context scopeObject locals "Number" [value163])
-      break
-    if value162 or value161 == 4
-      value162 = true
-      call_method (lookup context scopeObject locals "canopy") "grabWindows" [(call_method (get (lookup context scopeObject locals "win") "shotPath") "replace" [(str ".png"), (add (add (str "-") (lookup context scopeObject locals "arg")) (str ".png"))])]
-      break
-    if value162 or value161 == 5
-      value162 = true
-      value164 = new_obj
-      value165 = new_obj
-      obj_put value165 "appearance" (str "light")
-      set (lookup context scopeObject locals "win") "settings" (call_method (lookup context scopeObject locals "Object") "assign" [(object value164), (get (lookup context scopeObject locals "win") "settings"), (object value165)])
-      break
-    if value162 or value161 == 6
-      value162 = true
-      value166 = new_obj
-      value167 = new_obj
-      obj_put value167 "appearance" (str "dark")
-      set (lookup context scopeObject locals "win") "settings" (call_method (lookup context scopeObject locals "Object") "assign" [(object value166), (get (lookup context scopeObject locals "win") "settings"), (object value167)])
-      break
-    if value162 or value161 == 7
-      value162 = true
-      value168 = new_obj
-      obj_put value168 "settings" (lookup context scopeObject locals "settingsSheet")
-      obj_put value168 "signin" (lookup context scopeObject locals "signIn")
-      obj_put value168 "help" (lookup context scopeObject locals "helpWindow")
-      obj_put value168 "progress" (lookup context scopeObject locals "progress")
-      obj_put value168 "add" (lookup context scopeObject locals "addFolder")
-      obj_put locals "m" (object value168)
-      if truthy (seq (lookup context scopeObject locals "arg") (str "account"))
-        call_method (lookup context scopeObject locals "accountSheet") "openFor" [(get (get (lookup context scopeObject locals "win") "acct") "id")]
+  if strict_eq value160 (str "page")
+    obj_put locals "p" (call_method (lookup context scopeObject locals "arg") "split" [(str ":")])
+    call_method (lookup context scopeObject locals "win") "go" [(get_idx (lookup context scopeObject locals "p") (num 0.0)), undefined, (get_idx (lookup context scopeObject locals "p") (num 1.0))]
+  else if strict_eq value160 (str "folder")
+    call_method (lookup context scopeObject locals "pageStack") "openFolderNamed" [(lookup context scopeObject locals "arg")]
+  else if strict_eq value160 (str "search")
+    set (lookup context scopeObject locals "searchField") "text" (lookup context scopeObject locals "arg")
+    call_method (lookup context scopeObject locals "win") "go" [(str "search")]
+  else if strict_eq value160 (str "wait")
+    value163 = orDefault (lookup context scopeObject locals "arg") (num 8.0)
+    set (lookup context scopeObject locals "win") "testWait" (invoke context scopeObject locals "Number" [value163])
+  else if strict_eq value160 (str "shot")
+    call_method (lookup context scopeObject locals "canopy") "grabWindows" [(call_method (get (lookup context scopeObject locals "win") "shotPath") "replace" [(str ".png"), (add (add (str "-") (lookup context scopeObject locals "arg")) (str ".png"))])]
+  else if strict_eq value160 (str "light")
+    value164 = new_obj
+    value165 = new_obj
+    obj_put value165 "appearance" (str "light")
+    set (lookup context scopeObject locals "win") "settings" (call_method (lookup context scopeObject locals "Object") "assign" [(object value164), (get (lookup context scopeObject locals "win") "settings"), (object value165)])
+  else if strict_eq value160 (str "dark")
+    value166 = new_obj
+    value167 = new_obj
+    obj_put value167 "appearance" (str "dark")
+    set (lookup context scopeObject locals "win") "settings" (call_method (lookup context scopeObject locals "Object") "assign" [(object value166), (get (lookup context scopeObject locals "win") "settings"), (object value167)])
+  else if strict_eq value160 (str "sheet")
+    value168 = new_obj
+    obj_put value168 "settings" (lookup context scopeObject locals "settingsSheet")
+    obj_put value168 "signin" (lookup context scopeObject locals "signIn")
+    obj_put value168 "help" (lookup context scopeObject locals "helpWindow")
+    obj_put value168 "progress" (lookup context scopeObject locals "progress")
+    obj_put value168 "add" (lookup context scopeObject locals "addFolder")
+    obj_put locals "m" (object value168)
+    if truthy (seq (lookup context scopeObject locals "arg") (str "account"))
+      call_method (lookup context scopeObject locals "accountSheet") "openFor" [(get (get (lookup context scopeObject locals "win") "acct") "id")]
+    else
+      if truthy (seq (lookup context scopeObject locals "arg") (str "share"))
+        value169 = new_obj
+        obj_put value169 "account" (get (get (lookup context scopeObject locals "win") "acct") "id")
+        obj_put value169 "id" (call_method (lookup context scopeObject locals "pageStack") "firstItemId" [])
+        call_method (lookup context scopeObject locals "shareSheet") "openFor" [(object value169)]
       else
-        if truthy (seq (lookup context scopeObject locals "arg") (str "share"))
-          value169 = new_obj
-          obj_put value169 "account" (get (get (lookup context scopeObject locals "win") "acct") "id")
-          obj_put value169 "id" (call_method (lookup context scopeObject locals "pageStack") "firstItemId" [])
-          call_method (lookup context scopeObject locals "shareSheet") "openFor" [(object value169)]
-        else
-          call_method (get_idx (lookup context scopeObject locals "m") (lookup context scopeObject locals "arg")) "open" []
-      break
-    if value162 or value161 == 8
-      value162 = true
-      call_method (lookup context scopeObject locals "pageStack") "openNewMenu" []
-      break
-    if value162 or value161 == 9
-      value162 = true
-      call_method (lookup context scopeObject locals "menuButton") "toggle" []
-      break
-    if value162 or value161 == 10
-      value162 = true
-      invoke context scopeObject locals "addAccount" [(num 1.0)]
-      break
-    if value162 or value161 == 11
-      value162 = true
-      set (lookup context scopeObject locals "helpWindow") "current" (invoke context scopeObject locals "Number" [(lookup context scopeObject locals "arg")])
-      break
-    if value162 or value161 == 12
-      value162 = true
-      set (lookup context scopeObject locals "helpWindow") "page" (invoke context scopeObject locals "Number" [(lookup context scopeObject locals "arg")])
-      break
-    if value162 or value161 == 13
-      value162 = true
-      call_method (lookup context scopeObject locals "win") "openPreview" [(get (get (lookup context scopeObject locals "win") "acct") "id"), (str "")]
-      set (lookup context scopeObject locals "win") "testWait" (num 10.0)
-      break
-    if value162 or value161 == 14
-      value162 = true
-      for value170 in for_of_values (arr [(lookup context scopeObject locals "previewSheet"), (lookup context scopeObject locals "settingsSheet"), (lookup context scopeObject locals "accountSheet"), (lookup context scopeObject locals "signIn"), (lookup context scopeObject locals "shareSheet"), (lookup context scopeObject locals "addFolder"), (lookup context scopeObject locals "helpWindow"), (lookup context scopeObject locals "progress")])
-        obj_put locals "sh" value170
-        call_method (lookup context scopeObject locals "sh") "close" []
-      break
-    break
+        call_method (get_idx (lookup context scopeObject locals "m") (lookup context scopeObject locals "arg")) "open" []
+  else if strict_eq value160 (str "newmenu")
+    call_method (lookup context scopeObject locals "pageStack") "openNewMenu" []
+  else if strict_eq value160 (str "appmenu")
+    call_method (lookup context scopeObject locals "menuButton") "toggle" []
+  else if strict_eq value160 (str "addcloud")
+    invoke context scopeObject locals "addAccount" [(num 1.0)]
+  else if strict_eq value160 (str "helptopic")
+    set (lookup context scopeObject locals "helpWindow") "current" (invoke context scopeObject locals "Number" [(lookup context scopeObject locals "arg")])
+  else if strict_eq value160 (str "helppage")
+    set (lookup context scopeObject locals "helpWindow") "page" (invoke context scopeObject locals "Number" [(lookup context scopeObject locals "arg")])
+  else if strict_eq value160 (str "review")
+    call_method (lookup context scopeObject locals "win") "openPreview" [(get (get (lookup context scopeObject locals "win") "acct") "id"), (str "")]
+    set (lookup context scopeObject locals "win") "testWait" (num 10.0)
+  else if strict_eq value160 (str "close")
+    for value170 in for_of_values (arr [(lookup context scopeObject locals "previewSheet"), (lookup context scopeObject locals "settingsSheet"), (lookup context scopeObject locals "accountSheet"), (lookup context scopeObject locals "signIn"), (lookup context scopeObject locals "shareSheet"), (lookup context scopeObject locals "addFolder"), (lookup context scopeObject locals "helpWindow"), (lookup context scopeObject locals "progress")])
+      obj_put locals "sh" value170
+      call_method (lookup context scopeObject locals "sh") "close" []
   undefined
 
 pub def build_Main buildRequest:ui_core.BuildReq -> i64
