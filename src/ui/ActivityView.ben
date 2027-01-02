@@ -274,17 +274,9 @@ pub def av_shownChanged context:i64 scopeObject:i64 arguments:Array[Value] -> Va
   locals = rootScope
   obj_put locals "keys" (construct (lookup context scopeObject locals "Set") [])
   obj_put locals "i" (num 0.0)
-  mut value30 = true
-  while true
-    if not value30
-      value31 = num (to_num (lookup context scopeObject locals "i"))
-      value32 = add value31 (num 1.0)
-      assign context scopeObject locals "i" value32
-      value31
-    value30 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "lm") "count")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "lm") "count"))
     call_method (lookup context scopeObject locals "keys") "add" [(get (call_method (lookup context scopeObject locals "lm") "get" [(lookup context scopeObject locals "i")]) "key")]
+    assign context scopeObject locals "i" (add (num (to_num (lookup context scopeObject locals "i"))) (num 1.0))
   value35 = andThen (seq (lookup context scopeObject locals "shownFilter") (lookup context scopeObject locals "filter")) (fn () -> Value = (gt (get (lookup context scopeObject locals "lm") "count") (num 0.0)))
   value34 = andThen (value35) (fn () -> Value = (ge (get (lookup context scopeObject locals "shown") "length") (get (lookup context scopeObject locals "lm") "count")))
   mut value33 = value34
